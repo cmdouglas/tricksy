@@ -1040,6 +1040,18 @@ an ISO-8601 **string**, and DynamoDB TTL reads only a Number of epoch seconds, s
   test in that file). Fixed in passing - scoped to `module`, matching
   `test_api_function.py`'s already-correct scope - which also cut the whole `tests/infra/`
   integration run from the 30-second range down to about 14 seconds.
+- **Revised before the first deploy**, once a domain was registered (on Route 53): the sending
+  identity is the from-address's whole domain rather than the address itself. `EmailIdentity`
+  over `Identity.public_hosted_zone` writes Easy DKIM's three CNAMEs into the zone named by a new
+  required synth-time `TRICKSY_HOSTED_ZONE_ID`, so the domain verifies itself within minutes of
+  the deploy. That removes the one confirmation click that needed an inbox at a `noreply@`
+  address, signs every message (most of what keeps it out of spam), and is the verified domain
+  leaving the sandbox wants behind it. The zone is named by ID through
+  `HostedZone.from_hosted_zone_attributes` rather than `from_lookup`, which would force the stack
+  to pin an account and region and cache the lookup in `cdk.context.json`. The `ses:SendEmail`
+  grant now also lists each dogfood recipient's identity: in the sandbox, SES authorizes a send
+  against the recipient's identity as well as the sender's, which the original scoping above
+  would have refused on the first real email.
 
 ### 5.5 Operations — done
 
@@ -1124,8 +1136,8 @@ at DynamoDB Local, which is what keeps `uv run pytest` free and offline.
 - The stack's table and `schema.py`'s cannot drift apart without a test failing
 - Verification and reset tokens leave the table on their own
 - A function error, a poison record and a surprising bill each reach the operator
-- Recorded and not built: leaving the SES sandbox (the one item that needs a domain), a custom API
-  domain, a CI deploy, a second environment
+- Recorded and not built: leaving the SES sandbox (a support request; the verified domain it wants
+  is in place), a custom API domain, a CI deploy, a second environment
 
 ---
 

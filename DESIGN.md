@@ -793,6 +793,10 @@ only to addresses that have themselves been verified, capped at 200 messages a d
 sufficient to dogfood a four-player game and insufficient to let a stranger sign up. Leaving the
 sandbox is a support request that in practice wants a verified sending domain behind it, so **the
 one thing a domain is needed for is emailing players who did not verify their own address**. The
+sending identity is therefore the from-address's whole domain, verified by Easy DKIM records the
+stack writes into its Route 53 zone, rather than a single address: it needs no inbox at a
+`noreply@` address, signs every message, and is already the verified domain that support request
+wants. Recipient addresses stay per-address identities, which exist only for the sandbox. The
 API needs none: an `execute-api` URL is a working endpoint, and section 7.3 already committed to a
 real one being a `--api-url` change and nothing else. A custom domain for the API is therefore
 cosmetic and deliberately out of scope.

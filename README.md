@@ -121,17 +121,26 @@ deployed by hand: no pipeline, no staging environment.
 
 ### Before the first deploy
 
-`cdk synth`/`cdk deploy` read three environment variables to build SES identities and the
+You need a domain with a Route 53 public hosted zone, in the same AWS account. SES verifies the
+whole domain through Easy DKIM records the stack writes into that zone, so the from-address needs
+no inbox of its own.
+
+`cdk synth`/`cdk deploy` read four environment variables to build SES identities and the
 alarm/budget subscription. None of these are committed to source - this repo is public:
 
 ```bash
-export TRICKSY_SES_FROM_ADDRESS=noreply@yourdomain.example       # the sending identity
+export TRICKSY_SES_FROM_ADDRESS=noreply@yourdomain.example       # any address at your domain
+export TRICKSY_HOSTED_ZONE_ID=Z0123456789ABCDEFGHIJ              # that domain's hosted zone
 export TRICKSY_SES_DOGFOOD_RECIPIENTS=you@example.com,a-friend@example.com  # optional
 export TRICKSY_OPERATOR_EMAIL=you@example.com                    # alarms and budget go here
 ```
 
-`TRICKSY_SES_FROM_ADDRESS` and `TRICKSY_OPERATOR_EMAIL` are required - `cdk synth` fails loudly
-if either is unset. `TRICKSY_SES_DOGFOOD_RECIPIENTS` is optional: it only pre-registers addresses
+Find the zone ID with
+`aws route53 list-hosted-zones-by-name --dns-name yourdomain.example --query 'HostedZones[0].Id'`
+(drop the `/hostedzone/` prefix). The zone must be for exactly the from-address's domain.
+
+`TRICKSY_SES_FROM_ADDRESS`, `TRICKSY_HOSTED_ZONE_ID` and `TRICKSY_OPERATOR_EMAIL` are required -
+`cdk synth` fails loudly if any is unset. `TRICKSY_SES_DOGFOOD_RECIPIENTS` is optional: it only pre-registers addresses
 as SES identities so the SES sandbox will accept sending to them, and can be added in a later
 deploy once you've recruited players.
 
@@ -142,10 +151,11 @@ cd infra
 uv run --extra infra cdk deploy
 ```
 
-This provisions everything, but SES and SNS both mail a confirmation link to every address you
-gave them - the from-address, each dogfood recipient, and the operator's own address for the
-alerts topic - and each is unusable until a human clicks its link. That's the one step a
-deploy can't do for you: check every inbox above after the first deploy.
+This provisions everything, including the DKIM records that verify your domain on their own,
+usually within minutes. But SES and SNS both mail a confirmation link to every individual address
+you gave them - each dogfood recipient, and the operator's own address for the alerts topic - and
+each is unusable until a human clicks its link. That's the one step a deploy can't do for you:
+check every inbox above after the first deploy.
 
 `cdk deploy`'s output includes `ApiUrl`, the stack's HTTP API endpoint - point the CLI at it and
 nothing else about using it changes:
@@ -175,14 +185,15 @@ aws sts get-caller-identity          # the account and region you mean to deploy
 **2. Choose addresses.** The SES sandbox delivers only to verified identities, so every player's
 inbox must be listed in `TRICKSY_SES_DOGFOOD_RECIPIENTS` - adding it as a contact in the app is not
 enough. Playing all four seats yourself, plus-addressing (`you+p1@gmail.com`, ...) gives four
-identities, each confirmed separately, landing in one inbox. The from-address must be one you can
-receive mail at, since SES mails it a confirmation link too. Sent through SES without a domain of
-your own, mail may land in spam - check there before deciding a notification never arrived.
+identities, each confirmed separately, landing in one inbox. The from-address only needs to be at
+your domain; DKIM signing keeps most mail out of spam, but check there before deciding a
+notification never arrived.
 
 **3. Deploy** as above, and confirm `cdk deploy` needed no console clicking at all.
 
-**4. Confirm every identity.** Click each SES confirmation (the from-address and every dogfood
-recipient) and the SNS subscription mailed to `TRICKSY_OPERATOR_EMAIL`, then check:
+**4. Confirm every identity.** Click each SES confirmation (every dogfood recipient) and the SNS
+subscription mailed to `TRICKSY_OPERATOR_EMAIL`, then check - the domain itself should show
+`SUCCESS` with no click once its DKIM records have propagated:
 
 ```bash
 aws sesv2 list-email-identities \
@@ -271,7 +282,7 @@ provisioning - by default it's granted `AdministratorAccess`. Two narrower polic
   stack-lifecycle calls, and `iam:PassRole` on the execution role. The same for any CDK app, not
   specific to this stack.
 
-Replace every `ACCOUNT_ID` placeholder, then bootstrap with the narrower execution policy in
+Replace every `ACCOUNT_ID` placeholder (and `HOSTED_ZONE_ID` with your zone's ID), then bootstrap with the narrower execution policy in
 place:
 
 ```bash

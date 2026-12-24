@@ -101,6 +101,20 @@
       "Resource": "arn:aws:ses:*:ACCOUNT_ID:identity/*"
     },
     {
+      "Sid": "Route53DkimRecords",
+      "Effect": "Allow",
+      "Action": [
+        "route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets", "route53:GetHostedZone"
+      ],
+      "Resource": "arn:aws:route53:::hostedzone/HOSTED_ZONE_ID"
+    },
+    {
+      "Sid": "Route53ChangeStatus",
+      "Effect": "Allow",
+      "Action": "route53:GetChange",
+      "Resource": "arn:aws:route53:::change/*"
+    },
+    {
       "Sid": "CloudWatchAlarms",
       "Effect": "Allow",
       "Action": [
