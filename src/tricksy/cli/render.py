@@ -77,8 +77,12 @@ def _render_lobby(game: dict[str, Any]) -> str:
         entry = seats_by_index.get(seat)
         name = entry["username"] if entry is not None else "(open)"
         suffix = " (you)" if seat == my_seat else ""
+        if entry is not None and entry.get("is_bot"):
+            suffix = " (bot)"
         lines.append(f"  {(_seat_name(seat) + ':'):<7}{name}{suffix}")
     lines.append(f"house rules: {_render_house_rules(game['house_rules'])}")
+    if not game.get("allow_bots", True):
+        lines.append("no bots allowed")
     return "\n".join(lines)
 
 

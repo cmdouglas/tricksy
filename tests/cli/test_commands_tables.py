@@ -214,3 +214,28 @@ def test_invites_lists_own_pending_invites(
     assert transport.calls[0].method == "GET"
     assert transport.calls[0].url == "/players/me/invites"
     assert "ABC123" in capsys.readouterr().out
+
+
+def test_no_bots_is_sent_only_when_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    for argv, expected in (([], None), (["--no-bots"], False)):
+        transport = fake_transport(_GAME)
+        monkeypatch.setattr(context, "transport_factory", lambda url, t=transport: t)
+        assert _command("create-game").handler(_parse("create-game", argv)) == 0
+        assert transport.calls[0].json.get("allow_bots") is expected
+
+
+def test_add_bot_shows_who_is_a_bot(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bot = {"seat": 1, "player_id": "p2", "username": "ace-bot", "is_bot": True}
+    person = {"seat": 0, "player_id": "p1", "username": "alice", "is_bot": False}
+    transport = fake_transport({**_GAME, "seats": [person, bot]})
+    monkeypatch.setattr(context, "transport_factory", lambda url: transport)
+
+    assert _command("add-bot").handler(_parse("add-bot", ["ABC123", "--seat", "east"])) == 0
+
+    assert transport.calls[0].url == "/games/ABC123/bots"
+    assert transport.calls[0].json == {"seat": 1}
+    out = capsys.readouterr().out
+    assert "ace-bot (bot)" in out
+    assert "alice (bot)" not in out

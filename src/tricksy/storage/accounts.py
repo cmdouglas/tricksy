@@ -209,6 +209,9 @@ class Player:
     username: str
     contacts: tuple[ContactChannel, ...]
     created_at: str
+    #: Whether a program plays for this account (DESIGN.md §13). For people to see; nothing about
+    #: seating or play depends on it.
+    is_bot: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +257,7 @@ def _player_from_item(item: Mapping[str, Any]) -> Player:
         username=item["username"],
         contacts=_decode_contacts(item.get("contacts")),
         created_at=item["created_at"],
+        is_bot=bool(item.get("is_bot", False)),
     )
 
 
@@ -263,6 +267,7 @@ def create_player(
     password: str,
     contacts: Iterable[ContactChannel] = (),
     *,
+    is_bot: bool = False,
     now: Callable[[], datetime] = _utcnow,
 ) -> Player:
     """Registers a player, reserving ``username`` in the same transaction that writes the profile.
@@ -303,6 +308,7 @@ def create_player(
                             "password_hash": _hash_password(password),
                             "contacts": _encode_contacts(contacts),
                             "created_at": timestamp,
+                            "is_bot": is_bot,
                         },
                         "ConditionExpression": "attribute_not_exists(PK)",
                     }
@@ -319,6 +325,7 @@ def create_player(
         username=username.strip(),
         contacts=tuple(contacts),
         created_at=timestamp,
+        is_bot=is_bot,
     )
 
 

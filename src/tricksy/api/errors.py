@@ -29,6 +29,7 @@ from fastapi.responses import JSONResponse
 from tricksy.games.texas42.errors import IllegalMove, OutOfTurn, RulesError, UnknownContract
 from tricksy.storage.errors import (
     AlreadySeated,
+    BotsNotAllowed,
     ContactAlreadyExists,
     ContactNotFound,
     GameAlreadyExists,
@@ -38,6 +39,7 @@ from tricksy.storage.errors import (
     InvalidResetToken,
     InvalidToken,
     InvalidVerificationToken,
+    NoBotAvailable,
     NotInvited,
     PlayerNotFound,
     RuleSetNotFound,
@@ -107,12 +109,14 @@ _MAPPING: Final[tuple[tuple[type[Exception], int, str], ...]] = (
     (ContactNotFound, status.HTTP_404_NOT_FOUND, "CONTACT_NOT_FOUND"),
     # 403 - well-formed, correctly authenticated, but not allowed
     (NotInvited, status.HTTP_403_FORBIDDEN, "NOT_INVITED"),
+    (BotsNotAllowed, status.HTTP_403_FORBIDDEN, "BOTS_NOT_ALLOWED"),
     # 409 - the world is not in the state this request assumed
     (OutOfTurn, status.HTTP_409_CONFLICT, "OUT_OF_TURN"),
     (VersionConflict, status.HTTP_409_CONFLICT, "VERSION_CONFLICT"),
     (SeatTaken, status.HTTP_409_CONFLICT, "SEAT_TAKEN"),
     (AlreadySeated, status.HTTP_409_CONFLICT, "ALREADY_SEATED"),
     (GameNotJoinable, status.HTTP_409_CONFLICT, "GAME_NOT_JOINABLE"),
+    (NoBotAvailable, status.HTTP_409_CONFLICT, "NO_BOT_AVAILABLE"),
     (GameAlreadyExists, status.HTTP_409_CONFLICT, "GAME_ALREADY_EXISTS"),
     (UsernameTaken, status.HTTP_409_CONFLICT, "USERNAME_TAKEN"),
     (ContactAlreadyExists, status.HTTP_409_CONFLICT, "CONTACT_ALREADY_EXISTS"),

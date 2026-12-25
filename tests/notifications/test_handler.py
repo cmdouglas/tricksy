@@ -11,6 +11,7 @@ from mypy_boto3_dynamodb.service_resource import Table
 from tricksy.notifications import handler
 from tricksy.notifications.handler import Notification, notifications_for, send_notifications
 from tricksy.storage.accounts import ContactChannel, create_player
+from tricksy.storage.bots import create_bots
 
 from ._helpers import FakeSender
 
@@ -410,6 +411,21 @@ def test_no_contacts_sends_nothing(table: Table) -> None:
     sender = FakeSender()
 
     send_notifications(table, sender, [record])
+
+    assert sender.sent == []
+
+
+def test_a_bot_is_never_emailed(table: Table) -> None:
+    """Nothing here knows what a bot is. They have no contact channels, and that is enough."""
+    sender = FakeSender()
+    for bot in create_bots(table):
+        record = _game_record(
+            bot.player_id,
+            "g1",
+            old={"is_my_turn": False, "status": "ACTIVE", "version": 1},
+            new={"is_my_turn": True, "status": "ACTIVE", "version": 2},
+        )
+        send_notifications(table, sender, [record, _invite_record(bot.player_id, "g1")])
 
     assert sender.sent == []
 

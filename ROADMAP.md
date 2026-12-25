@@ -1230,17 +1230,23 @@ Three decisions govern the order below.
 - **Learned**: sampling beats the bare heuristic by 11 to 19 points in every special contract except
   sevens, where over 220 deals it made no difference. Following suit leaves little to decide there
 
-### 6.6 Accounts and seating
+### 6.6 Accounts and seating — done
 
-- `is_bot` on `PROFILE`, shown wherever a client shows a player
-- Settle how a bot is seated and how many bot accounts exist (DESIGN.md §13.4). Starting point: an
-  explicit "add a bot" call from a seated player, over a small fixed pool of accounts, leaving
-  idle-table auto-fill to Phase 7
-- A way for a table to decline bots
-- Bots have no contact channels, so the notifier already sends them nothing; a test pins that
+- `is_bot` on `PROFILE`, copied into each seat, and shown wherever a client shows who is at a table
+- Three bot accounts, created by `python -m tricksy.storage.bots` (DESIGN.md §13.4)
+- `POST /games/{id}/bots` and `tricksy add-bot`: any seated player may put a bot in a seat
+- `allow_bots: false`, or `create-game --no-bots`, for a table that wants people only
+- A test pins that the notifier sends bots nothing
+- **Fixed on the way**: two simultaneous joins by one player to different seats both succeeded, so
+  they were dealt two hands. Two people adding a bot at once would have hit it. The claim is now
+  also conditioned on the player not being at the table
+- **Do not create the bot accounts on a real table until 6.7 lands.** Nothing plays for them yet, so
+  a game with one in it stops at its first turn. Until they exist, adding one is refused with
+  `NO_BOT_AVAILABLE`
 
 ### 6.7 The runner
 
+- Document creating the bot accounts in the README, for local runs and for a deploy
 - A loop over the public API: fetch, choose, submit, and repeat until it is not the bot's turn. A
   flip of `is_my_turn` alone misses the seat that wins a trick and leads again
 - `Idempotency-Key` built from the player id and the `version` the move was chosen from

@@ -29,6 +29,7 @@ _EXIT_CODES: Final[dict[str, int]] = {
     "GAME_NOT_STARTED": 5,
     "GAME_ALREADY_EXISTS": 5,
     "USERNAME_TAKEN": 5,
+    "NO_BOT_AVAILABLE": 5,
     # 6 - no such thing
     "GAME_NOT_FOUND": 6,
     "RULE_SET_NOT_FOUND": 6,
@@ -36,6 +37,7 @@ _EXIT_CODES: Final[dict[str, int]] = {
     # 7 - not allowed
     "NOT_A_PLAYER": 7,
     "NOT_INVITED": 7,
+    "BOTS_NOT_ALLOWED": 7,
 }
 
 

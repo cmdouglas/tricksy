@@ -107,10 +107,12 @@ class Visibility(StrEnum):
 class SeatAssignment:
     """Who is in a seat. Carries the username alongside the id so rendering a lobby or a game
     view needs no fan-out of profile reads - the cost is that a later rename would not propagate
-    into games already in progress."""
+    into games already in progress. ``is_bot`` rides along the same way, to be shown and nothing
+    else."""
 
     player_id: PlayerId
     username: str
+    is_bot: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +136,8 @@ class Lobby:
     seat_count: int
     created_at: str
     last_activity_at: str
+    #: Whether players may add bots. Enforced where bots are added, not where seats are claimed.
+    allow_bots: bool = True
 
     @property
     def is_full(self) -> bool:
@@ -163,14 +167,24 @@ class GameSummary:
 
 
 def _encode_seats(seats: Mapping[int, SeatAssignment]) -> dict[str, Any]:
+    return {str(seat): _encode_assignment(assignment) for seat, assignment in seats.items()}
+
+
+def _encode_assignment(assignment: SeatAssignment) -> dict[str, Any]:
     return {
-        str(seat): {"player_id": a.player_id, "username": a.username} for seat, a in seats.items()
+        "player_id": assignment.player_id,
+        "username": assignment.username,
+        "is_bot": assignment.is_bot,
     }
 
 
 def _decode_seats(data: Mapping[str, Any]) -> dict[int, SeatAssignment]:
     return {
-        int(key): SeatAssignment(player_id=value["player_id"], username=value["username"])
+        int(key): SeatAssignment(
+            player_id=value["player_id"],
+            username=value["username"],
+            is_bot=bool(value.get("is_bot", False)),
+        )
         for key, value in data.items()
     }
 
@@ -184,6 +198,7 @@ def create_pending_game(
     config: HouseRules,
     *,
     visibility: Visibility = Visibility.PUBLIC,
+    allow_bots: bool = True,
     now: Callable[[], datetime] = _utcnow,
 ) -> Lobby:
     """Opens a lobby with its creator in ``seat`` and nobody else.
@@ -207,6 +222,7 @@ def create_pending_game(
         "kind": GAME_KIND,
         "status": GameStatus.WAITING.value,
         "visibility": visibility.value,
+        "allow_bots": allow_bots,
         "seats": _encode_seats(seats),
         "seat_count": len(Seat),
         "config": encode_house_rules(config),
@@ -248,17 +264,20 @@ def create_pending_game(
         seat_count=len(Seat),
         created_at=timestamp,
         last_activity_at=timestamp,
+        allow_bots=allow_bots,
     )
 
 
 def _player_game_put(
     table: Table, game_id: GameId, player_id: PlayerId, seat: int, status: GameStatus
 ) -> dict[str, Any]:
-    """A ``TransactWriteItems`` ``Put`` for the ``PLAYER#/GAME#`` item, carrying no condition of
-    its own - the key is fresh in both callers, so the only way the transaction it rides in can
-    cancel is the other item's condition failing (ROADMAP.md 5.0: this and the ``META`` write used
-    to be two separate, non-transactional calls, which could leave a held seat with no matching
-    row on a crash between them)."""
+    """A ``TransactWriteItems`` ``Put`` for the ``PLAYER#/GAME#`` item (ROADMAP.md 5.0: this and the
+    ``META`` write used to be two separate, non-transactional calls, which could leave a held seat
+    with no matching row on a crash between them).
+
+    Conditioned on the item being new, which is what holds a player to one seat. The seat claim's
+    own condition only says that *this* seat is empty, so without it two simultaneous joins to
+    different seats both succeed and the same player is dealt two hands."""
     return {
         "Put": {
             "TableName": table.name,
@@ -271,6 +290,7 @@ def _player_game_put(
                 "status": status.value,
                 "is_my_turn": False,
             },
+            "ConditionExpression": "attribute_not_exists(PK)",
         }
     }
 
@@ -303,6 +323,7 @@ def _lobby_from_item(item: Mapping[str, Any]) -> Lobby:
         seat_count=int(from_dynamo(normalized.get("seat_count", len(Seat)))),
         created_at=as_text(normalized["created_at"]),
         last_activity_at=as_text(normalized["last_activity_at"]),
+        allow_bots=bool(normalized.get("allow_bots", True)),
     )
 
 
@@ -331,6 +352,7 @@ def join_seat(
     username: str,
     seat: int,
     *,
+    is_bot: bool = False,
     rng: Random | None = None,
     now: Callable[[], datetime] = _utcnow,
 ) -> Lobby:
@@ -381,7 +403,9 @@ def join_seat(
                         ),
                         "ExpressionAttributeNames": {"#seat": str(seat), "#status": "status"},
                         "ExpressionAttributeValues": {
-                            ":assignment": {"player_id": player_id, "username": username},
+                            ":assignment": _encode_assignment(
+                                SeatAssignment(player_id, username, is_bot)
+                            ),
                             ":waiting": GameStatus.WAITING.value,
                             ":ts": now().isoformat(),
                         },
@@ -393,10 +417,14 @@ def join_seat(
     except ClientError as exc:
         if not is_transaction_cancelled(exc):
             raise
-        # Lost a race since the read above. The ``PLAYER#`` put carries no condition of its own,
-        # so a cancellation can only mean the seat claim's condition failed. Re-read to say which
-        # way we lost.
+        # Lost a race since the read above, to somebody else or to another request of our own.
+        # Re-read to say which way we lost.
         current = get_lobby(table, game_id)
+        held = current.seat_of(player_id)
+        if held == seat:
+            return current
+        if held is not None:
+            raise AlreadySeated(game_id, held) from exc
         if current.status is not GameStatus.WAITING:
             raise GameNotJoinable(game_id, current.status.value) from exc
         raise SeatTaken(game_id, seat) from exc

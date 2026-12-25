@@ -136,6 +136,23 @@ class NotInvited(StorageError):
         self.game_id = game_id
 
 
+class BotsNotAllowed(StorageError):
+    """Whoever opened this table asked for people only (DESIGN.md §13.4)."""
+
+    def __init__(self, game_id: str) -> None:
+        super().__init__(f"game {game_id!r} does not allow bots")
+        self.game_id = game_id
+
+
+class NoBotAvailable(StorageError):
+    """Every bot account is already at this table, or none has been created yet
+    (:mod:`tricksy.storage.bots`)."""
+
+    def __init__(self, game_id: str) -> None:
+        super().__init__(f"there is no bot free to join game {game_id!r}")
+        self.game_id = game_id
+
+
 class ContactNotFound(StorageError):
     """No contact channel with this address exists on the player's profile (ROADMAP.md 4.2)."""
 

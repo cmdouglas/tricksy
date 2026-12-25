@@ -468,6 +468,12 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   hands are played; **a new contract needs an entry there** as well as in `_MADE`, and a test fails
   without one. `bidding.answer_proposal` accepts or declines a plunge by the chance of winning the
   game, the one place the bot looks at the score. `tournament.py --contract` measures one contract.
+- **6.6 (accounts and seating)** is complete. `storage/bots.py` holds three ordinary accounts flagged
+  `is_bot`; `POST /games/{id}/bots` seats one through the same `join_seat` everybody uses, and
+  `allow_bots` on `META` lets a table refuse. **The flag is for showing people: do not branch on it
+  in the engine, lobby or repository.** Nothing plays for a bot until 6.7, so do not run
+  `python -m tricksy.storage.bots` against a real table before then. `_player_game_put` is
+  conditional on purpose: it is what stops one player taking two seats at once.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -551,12 +557,13 @@ src/tricksy/storage/    DynamoDB event log + materialized state   (Phases 1, 2 a
                      email verification + password reset      (2.1, 2.7.2, 4.2, 4.3)
     rule_sets.py    named HouseRules saved under a player's own partition, tagged with
                      the game they are for (2.7.1, multi-game hedges)
+    bots.py         the three bot accounts; `python -m tricksy.storage.bots` (6.6)
     invites.py      GAME#/INVITE# + PLAYER#/INVITE# permission-grant CRUD (2.7.2)
     errors.py       GameNotFound, VersionConflict, SeatTaken, InvalidToken, ...
     schema.py       create_table(dynamodb, name); `python -m tricksy.storage.schema` (3.6);
                      stream enabled, NEW_AND_OLD_IMAGES (4.4)
 src/tricksy/api/        FastAPI app behind Mangum                 (Phases 2, 2.7 and 4.2, ongoing)
-    app.py          the twenty-eight endpoints; `_submit` is the one write path behind the one
+    app.py          the twenty-nine endpoints; `_submit` is the one write path behind the one
                      move endpoint, POST /games/{id}/moves (2.4, multi-game hedges)
     deps.py         table/sender handles and the bearer-token dependency, all overridable (2.4, 4.2)
     schemas.py      pydantic request/response bodies; MoveRequest discriminates every move

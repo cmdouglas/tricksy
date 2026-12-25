@@ -43,12 +43,16 @@ from tricksy.storage.accounts import (
     revoke_token,
     set_contact_notify,
 )
+from tricksy.storage.bots import list_bots
 from tricksy.storage.errors import (
     AlreadySeated,
+    BotsNotAllowed,
     GameAlreadyExists,
     GameNotFound,
     GameNotJoinable,
+    NoBotAvailable,
     PlayerNotFound,
+    StorageError,
     VersionConflict,
 )
 from tricksy.storage.events import events_for_move
@@ -81,6 +85,7 @@ from tricksy.storage.rule_sets import (
 from .deps import BearerToken, CurrentPlayer, EmailSenderDep, IdempotencyKey, TableDep
 from .errors import install_error_handlers, invalid_request, not_a_player, not_started
 from .schemas import (
+    AddBotRequest,
     ContactChannelModel,
     ContactListResponse,
     ContactResponse,
@@ -343,6 +348,7 @@ def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameReque
                 body.seat,
                 config,
                 visibility=Visibility(body.visibility),
+                allow_bots=body.allow_bots,
             )
         except GameAlreadyExists:
             continue
@@ -356,9 +362,49 @@ def join_game(
 ) -> GameResponse:
     """Takes a seat. The join that fills the fourth seat deals the first hand, so this is where
     a game usually becomes playable."""
-    username = get_player(table, player_id).username
-    lobby = join_seat(table, game_id, player_id, username, body.seat, rng=Random())
+    player = get_player(table, player_id)
+    lobby = join_seat(
+        table, game_id, player_id, player.username, body.seat, is_bot=player.is_bot, rng=Random()
+    )
     return _game_response(table, lobby, player_id)
+
+
+@app.post("/games/{game_id}/bots", status_code=status.HTTP_201_CREATED)
+def add_bot(
+    table: TableDep, player_id: CurrentPlayer, game_id: GameId, body: AddBotRequest
+) -> GameResponse:
+    """Seats a bot. Any seated player may, exactly as any seated player may invite (DESIGN.md
+    §13.4). Filling the last seat deals, as it does for anybody.
+
+    An invite-only table is no obstacle: whoever is asking could have invited the bot, so that is
+    what this does, and ``join_seat`` needs no exception for bots.
+    """
+    lobby = get_lobby(table, game_id)
+    _require_seat(lobby, player_id)
+    if not lobby.allow_bots:
+        raise BotsNotAllowed(game_id)
+    if lobby.status is not GameStatus.WAITING:
+        raise GameNotJoinable(game_id, lobby.status.value)
+
+    for bot in list_bots(table):
+        if lobby.seat_of(bot.player_id) is not None:
+            continue
+        if lobby.visibility is Visibility.INVITE_ONLY:
+            inviter = get_player(table, player_id).username
+            invite_player(table, game_id, bot.player_id, bot.username, inviter_username=inviter)
+        try:
+            lobby = join_seat(
+                table, game_id, bot.player_id, bot.username, body.seat, is_bot=True, rng=Random()
+            )
+        except AlreadySeated:
+            # Somebody else added this one a moment ago, to another seat. The next will do.
+            revoke_invite(table, game_id, bot.player_id)
+            continue
+        except StorageError:
+            revoke_invite(table, game_id, bot.player_id)
+            raise
+        return _game_response(table, lobby, player_id)
+    raise NoBotAvailable(game_id)
 
 
 @app.get("/games/open")
@@ -407,6 +453,9 @@ def create_invite(
     seat = lobby.seat_of(invitee_id)
     if seat is not None:
         raise AlreadySeated(game_id, seat)
+    if get_player(table, invitee_id).is_bot:
+        # It would never answer. Bots take a seat when they are given one.
+        raise invalid_request(f"{body.username} is a bot - add one to a seat instead")
     inviter_seat = lobby.seat_of(player_id)
     assert inviter_seat is not None  # _require_seat already proved this
     invite_player(

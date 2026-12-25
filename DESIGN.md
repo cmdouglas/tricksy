@@ -58,12 +58,12 @@ Table: `Tricksy` (single-table design)
 
 | PK | SK | Item type |
 |---|---|---|
-| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` (section 6.2), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once complete, a `scores` map of `{label: int}` denormalized for the notifier (section 8) |
+| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` (section 6.2), `allow_bots` (section 13.4), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once complete, a `scores` map of `{label: int}` denormalized for the notifier (section 8) |
 | `GAME#<gameId>` | `EVENT#<seq>` | One immutable event: bid, pass, trump declaration, domino play |
 | `GAME#<gameId>` | `STATE` | Materialized current full state (server-side only — includes all hands), plus `version` for optimistic locking and `kind` (so a read that decodes state needs no second item). Does not exist until the game is `ACTIVE` |
 | `PLAYER#<playerId>` | `GAME#<gameId>` | Lookup: which games a player is in, and their seat/turn/game status, plus the `version` that status reflects and the `notified_version` already emailed about (for "my games" queries and notification targeting - section 8) |
 | `GAME#<gameId>` | `REQUEST#<requestId>` | Idempotency marker for a mutating request, storing the version it produced - a duplicate submission with the same client-generated request ID is a no-op returning the recorded version (section 9) |
-| `PLAYER#<playerId>` | `PROFILE` | Username, contact channels, created_at (section 6.1) |
+| `PLAYER#<playerId>` | `PROFILE` | Username, contact channels, created_at (section 6.1), `is_bot` (section 13.4) |
 | `USERNAME#<lowercased>` | `PLAYER` | Username uniqueness reservation, claimed by conditional put |
 | `TOKEN#<sha256(token)>` | `TOKEN` | Auth token: player id, device label, created_at, last_used_at, expires_at |
 | `PLAYER#<playerId>` | `TOKEN#<sha256>` | Reverse lookup, so a player can list and revoke their devices |
@@ -288,8 +288,9 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `GET /players/me/rule-sets/{ruleSetId}` - read one
 - `PUT /players/me/rule-sets/{ruleSetId}` - replace its name and rules
 - `DELETE /players/me/rule-sets/{ruleSetId}` - delete it
-- `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, and a `visibility` of `public` (default) or `invite_only`
+- `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, and `allow_bots` (default true)
 - `POST /games/{id}/join` - join with a seat
+- `POST /games/{id}/bots` - put a bot in a seat; any seated player may (section 13.4)
 - `GET /games/{id}` - get my current player-projected view
 - `GET /games/open` - browse public tables with seats free, newest first
 - `POST /games/{id}/invites` - invite a player by username; any seated player may
@@ -456,8 +457,9 @@ Every endpoint in section 6 is reachable from a command:
 | `tricksy rules show <id>` | `GET /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules replace <id> <name> [rule flags]` | `PUT /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules delete <id>` | `DELETE /players/me/rule-sets/{ruleSetId}` |
-| `tricksy create-game [rule flags] [--visibility] [--rule-set <id>]` | `POST /games` |
+| `tricksy create-game [rule flags] [--visibility] [--no-bots] [--rule-set <id>]` | `POST /games` |
 | `tricksy join <code> --seat <seat>` | `POST /games/{id}/join` |
+| `tricksy add-bot <code> --seat <seat>` | `POST /games/{id}/bots` |
 | `tricksy open` | `GET /games/open` |
 | `tricksy status <code>` | `GET /games/{id}` |
 | `tricksy games` | `GET /players/me/games` |
@@ -517,9 +519,9 @@ exactly this. The code maps to an exit status:
 | 2 | usage error, argparse's own convention | |
 | 3 | who are you | `NOT_AUTHENTICATED`, `INVALID_TOKEN`, `INVALID_CREDENTIALS` |
 | 4 | the rules say no | `ILLEGAL_MOVE`, `RULES_ERROR`, `UNKNOWN_CONTRACT`, `INVALID_REQUEST` |
-| 5 | the world moved | `OUT_OF_TURN`, `VERSION_CONFLICT`, `SEAT_TAKEN`, `ALREADY_SEATED`, `GAME_NOT_JOINABLE`, `GAME_NOT_STARTED`, `GAME_ALREADY_EXISTS`, `USERNAME_TAKEN` |
+| 5 | the world moved | `OUT_OF_TURN`, `VERSION_CONFLICT`, `SEAT_TAKEN`, `ALREADY_SEATED`, `GAME_NOT_JOINABLE`, `GAME_NOT_STARTED`, `GAME_ALREADY_EXISTS`, `USERNAME_TAKEN`, `NO_BOT_AVAILABLE` |
 | 6 | no such thing | `GAME_NOT_FOUND`, `RULE_SET_NOT_FOUND`, `PLAYER_NOT_FOUND` |
-| 7 | not allowed | `NOT_A_PLAYER`, `NOT_INVITED` |
+| 7 | not allowed | `NOT_A_PLAYER`, `NOT_INVITED`, `BOTS_NOT_ALLOWED` |
 
 An unrecognised code exits 1 rather than crashing, so the server may add one without breaking a
 client that has not been updated.
@@ -853,13 +855,22 @@ make the trigger safe:
   slower run's tile could be accepted as a legal but unintended lead. An `Idempotency-Key` built
   from the player id and `GameResponse.version` makes the second submission a no-op.
 
-**Left open**, to be settled in ROADMAP.md 6.6 and 6.7:
+**Seating.** `POST /games/{id}/bots` puts a bot in a named seat. Anyone at the table may call it,
+as anyone at the table may invite; on an invite-only table it is literally an invite followed by a
+join. Filling a table automatically once it has sat idle is left to Phase 7's abandoned-game work.
 
-- How a bot gets seated. An explicit "add a bot" call from a seated player is the simplest, and
-  auto-filling a table that has sat idle past some `last_activity_at` threshold is the more useful;
-  they are not exclusive, and the second overlaps Phase 7's abandoned-game work.
-- How many bot accounts exist. A player may hold only one seat per game, so filling three seats
-  takes three accounts.
+There are three bot accounts, created once per table by `python -m tricksy.storage.bots`. Three is
+the most a game can need, since whoever adds a bot holds a seat, and the same three play at every
+table at once. They are ordinary players flagged `is_bot`, with a random password nobody knows and
+no contact channels, so nobody can sign in as one and the notifier has nothing to send them. The
+flag is copied into the seats map beside the username, so every client can say who is a bot. The
+engine, lobby and repository never look at it.
+
+A table may refuse them: `allow_bots: false` at creation. That is checked where a bot is added, not
+where a seat is claimed. Inviting a bot by name is refused, because it would never answer.
+
+**Left open**, to be settled in ROADMAP.md 6.7:
+
 - Where a deployed bot's token lives. Tokens are stored only as hashes, so the runner needs the
   real one from somewhere, and it would be the first true secret in the stack.
 
