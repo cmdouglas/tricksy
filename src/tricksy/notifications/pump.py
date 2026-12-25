@@ -1,11 +1,9 @@
 """Polls DynamoDB Streams locally and hands batches to the notification handler (ROADMAP.md 4.4).
 
 There is no Lambda event-source mapping outside AWS, so this stands in for one: it discovers the
-``Tricksy`` table's stream, tracks a shard iterator per open shard, and calls
-:func:`~tricksy.notifications.handler.lambda_handler` with a ``{"Records": [...]}`` batch shaped
-exactly like the one a real event-source mapping would deliver - the local path and the deployed
-path exercise the same entry point, and nothing about this module needs to change when Phase 5
-wires up the real thing.
+``Tricksy`` table's stream, tracks a shard iterator per open shard, and hands over batches shaped
+exactly like the ones a real mapping would deliver. It stands in for the delayed queue as well, by
+holding the turns waiting to be emailed itself.
 
 Single-shard-aware, not a full stream consumer: shards are re-discovered once per poll cycle, with
 no parent/child shard lineage tracking. A shard that stops yielding a ``NextShardIterator`` (closed
@@ -32,7 +30,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 import boto3
 
-from .handler import lambda_handler
+from .handler import default_table, send_notifications
+from .sender import get_sender
+from .turn_emails import deliver
+from .turn_queue import DELAY_SECONDS, LocalTurnQueue
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -42,6 +43,10 @@ if TYPE_CHECKING:
 #: needs nothing extra to point the pump at it.
 TABLE_NAME_ENV = "TRICKSY_TABLE_NAME"
 ENDPOINT_URL_ENV = "TRICKSY_DYNAMODB_ENDPOINT"
+
+#: Seconds a turn waits before it is emailed, to see one sooner. Local only: on AWS the queue's own
+#: delay decides.
+DELAY_ENV = "TRICKSY_TURN_EMAIL_DELAY_SECONDS"
 
 #: Between poll cycles, matching DynamoDB Streams' own guidance of about one ``GetRecords`` call
 #: per shard per second.
@@ -60,13 +65,14 @@ def poll(
     dynamodb_client: DynamoDBClient,
     streams_client: DynamoDBStreamsClient,
     table_name: str,
-    handler: Callable[[dict[str, Any], Any], None] = lambda_handler,
+    handler: Callable[[dict[str, Any], Any], None],
     *,
+    after_cycle: Callable[[], None] = lambda: None,
     max_iterations: int | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Polls ``table_name``'s stream forever, or ``max_iterations`` cycles when set (for tests),
-    calling ``handler`` once per shard per cycle that has new records.
+    calling ``handler`` once per shard per cycle that has new records, then ``after_cycle``.
 
     ``handler`` and ``sleep`` are both injectable, the same dependency-injection shape
     ``now: Callable[[], datetime]`` has throughout ``tricksy.storage.accounts`` - a test supplies a
@@ -101,6 +107,7 @@ def poll(
             else:
                 iterators[shard_id] = next_iterator
 
+        after_cycle()
         iterations += 1
         if max_iterations is None or iterations < max_iterations:
             sleep(_POLL_INTERVAL_SECONDS)
@@ -122,7 +129,21 @@ def main() -> int:
     streams_client: DynamoDBStreamsClient = boto3.client(
         "dynamodbstreams", endpoint_url=endpoint_url
     )
-    poll(dynamodb_client, streams_client, table_name)
+    table, sender = default_table(), get_sender()
+    turns = LocalTurnQueue(delay=float(os.environ.get(DELAY_ENV) or DELAY_SECONDS))
+
+    def send_due_turns() -> None:
+        event = turns.due()
+        if event is not None:
+            deliver(table, sender, event)
+
+    poll(
+        dynamodb_client,
+        streams_client,
+        table_name,
+        lambda event, _context: send_notifications(table, sender, turns, event["Records"]),
+        after_cycle=send_due_turns,
+    )
     return 0
 
 

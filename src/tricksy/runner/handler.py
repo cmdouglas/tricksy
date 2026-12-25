@@ -1,7 +1,7 @@
 """The bot runner's Lambda entry point: a turn passing to a bot wakes it up.
 
 It watches the same stream as the notifier and asks the same question of it, so it uses the
-notifier's own answer to "whose turn has just started". Its own function, though, so that a slow or
+notifier's own answer to "who has to act now". Its own function, though, so that a slow or
 failing bot cannot hold up anybody's email.
 
 Streams delivers at least once and in batches. A record for a turn already taken costs one read:

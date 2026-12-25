@@ -16,7 +16,6 @@ Marked ``integration`` and excluded from the default run, since it needs Docker:
 from __future__ import annotations
 
 import re
-import time
 from collections.abc import Iterator
 
 import boto3
@@ -31,6 +30,8 @@ from tricksy.api.deps import get_table
 from tricksy.notifications import get_sender
 from tricksy.notifications.handler import send_notifications
 from tricksy.notifications.pump import poll
+from tricksy.notifications.turn_emails import deliver
+from tricksy.notifications.turn_queue import DELAY_SECONDS, LocalTurnQueue
 
 from ..api._helpers import Client, seated_game, submit, whose_turn
 from ._helpers import FakeSender
@@ -128,7 +129,7 @@ def addresses(
     return result
 
 
-def test_the_right_seat_is_mailed_at_each_turn_across_a_real_delay(
+def test_only_a_turn_left_waiting_is_mailed(
     players: list[Client],
     addresses: dict[str, str | None],
     real_table: Table,
@@ -136,83 +137,49 @@ def test_the_right_seat_is_mailed_at_each_turn_across_a_real_delay(
     dynamodb_client: DynamoDBClient,
     streams_client: DynamoDBStreamsClient,
 ) -> None:
-    def drain() -> None:
-        """One pump cycle against the real stream. ``poll`` starts a fresh ``TRIM_HORIZON``
-        iterator on every call (it has no state to persist between them), so every drain
-        re-reads the entire stream so far - which makes this test exercise real record
-        redelivery on every single move, not just once at the end."""
+    now = [0.0]
+    turns = LocalTurnQueue(clock=lambda: now[0])
+
+    def pump() -> list[str]:
+        """Read the stream, mail whatever is due, and return who that went to. Each call reads the
+        stream from its start, so every turn so far is delivered again every time."""
+        before = len(fake_sender.sent)
+
+        def send_due_turns() -> None:
+            if (event := turns.due()) is not None:
+                deliver(real_table, fake_sender, event)
+
         poll(
             dynamodb_client,
             streams_client,
             real_table.name,
-            handler=lambda event, _ctx: send_notifications(
-                real_table, fake_sender, event["Records"]
+            lambda event, _ctx: send_notifications(
+                real_table, fake_sender, turns, event["Records"]
             ),
+            after_cycle=send_due_turns,
             max_iterations=1,
             sleep=lambda _: None,
         )
+        return [email.to for email in fake_sender.sent[before:]]
 
     game_id = seated_game(players, marks_to_win=1)
-
-    # Each seat's PLAYER#/GAME# item is first created (an INSERT, no old image) when that player
-    # joins - never a notification. Dealing the first hand, on the fourth join, then *updates*
-    # that already-existing item to flip is_my_turn true for whoever bids first: a real
-    # false->true transition, so the very first actor legitimately gets a "your turn" email.
-    first_actor, _ = whose_turn(players, game_id)
-    drain()
-    expected_first_address = addresses[first_actor.username]
-    if expected_first_address is None:
-        assert fake_sender.sent == []
-    else:
-        assert len(fake_sender.sent) == 1, fake_sender.sent
-        assert fake_sender.sent[0].to == expected_first_address
-
-    moves_played = 0
-    while True:
+    mailed_while_leading_again = False
+    previous = None
+    for number in range(200):
         player, view = whose_turn(players, game_id)
+        assert pump() == [], "nobody has had ten minutes yet"
+        if number % 2:  # every other turn is left waiting
+            now[0] += DELAY_SECONDS
+            address = addresses[player.username]
+            assert pump() == ([address] if address is not None else [])
+            assert pump() == [], "one email for one turn"
+            mailed_while_leading_again |= address is not None and player is previous
+        previous = player
         response = submit(player, game_id, view["legal_moves"][0])
         assert response.status_code == 200, response.text
-        body = response.json()
-        finished = body["status"] == "COMPLETE" or (
-            body["view"] is not None and body["view"]["phase"] == "GAME_OVER"
-        )
-
-        before = len(fake_sender.sent)
-        drain()
-        new_mail = fake_sender.sent[before:]
-
-        if finished:
-            verified_addresses = {a for a in addresses.values() if a is not None}
-            assert {email.to for email in new_mail} == verified_addresses
-            for email in new_mail:
-                assert game_id in email.subject
-                assert "Final score" in email.body
-                # The labels come off META.scores, so this also proves the real denormalized
-                # map reached the renderer rather than the empty-map default.
-                assert "North/South" in email.body
-                assert "East/West" in email.body
+        if response.json()["status"] == "COMPLETE":
             break
 
-        next_player, _ = whose_turn(players, game_id)
-        if next_player.player_id == player.player_id:
-            # The same seat acts again (e.g. leading the next trick after winning the last one):
-            # is_my_turn never flipped false->true, so nothing should have been sent.
-            assert new_mail == []
-        else:
-            expected_address = addresses[next_player.username]
-            if expected_address is None:
-                assert new_mail == []
-            else:
-                assert len(new_mail) == 1, new_mail
-                assert new_mail[0].to == expected_address
-                assert game_id in new_mail[0].subject
-
-        moves_played += 1
-        if moves_played == 1:
-            # A genuine wall-clock gap, not a mocked clock (ROADMAP.md 4.7) - proves the dedup
-            # write and the pump both survive real elapsed time between two moves.
-            time.sleep(2)
-
-    sent_before_replay = len(fake_sender.sent)
-    drain()
-    assert len(fake_sender.sent) == sent_before_replay, "a re-drained stream must send nothing new"
+    assert mailed_while_leading_again, "no winner of a trick was ever left waiting to lead the next"
+    now[0] += DELAY_SECONDS
+    assert pump() == [], "a finished game is nobody's turn"

@@ -485,6 +485,14 @@ Phase 6 (bot players) is complete; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   deliberate, not a bug (DESIGN.md §13.2). `tournament.py --games` compares whole games, and its
   `points` policy is the bot without this.
 
+Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and ROADMAP.md 8.1-8.7.
+
+- **8.1 (emails that wait)** is complete and replaces parts of 4.5 above. The stream handler queues a
+  turn (`turn_queue.py`) and `turn_emails.py` mails it ten minutes later if the game is still at that
+  version. There is no game-over email. `notifications_for` reports a turn at every new version, not
+  only when `is_my_turn` flips; the bot runner shares it, and its filter in `infra/stack.py` still
+  wakes it on the flip alone.
+
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
 taken while nothing was deployed and therefore while anything written to disk or exposed on the wire
@@ -510,10 +518,9 @@ real shape is known rather than guessed. What that bought, concretely:
   rather than `len(Seat)`. `_deal` is the one place `Seat` re-enters, because it is the call into the
   engine. This was the only hard four-handed assumption outside `tricksy.games.texas42`.
 - **`META.scores` replaced `META.marks`** as an open `{label: int}` map keyed on `team.name.lower()`
-  - the identical `{north_south, east_west}` shape for 42, but readable without knowing that. With
-  `handler._read_scores` and `messages.render_game_over` iterating it, **`tricksy.notifications` now
-  encodes nothing about how any one game scores**, on top of already importing nothing from
-  `tricksy.games.texas42`.
+  - the identical `{north_south, east_west}` shape for 42, but readable without knowing that. So
+  **`tricksy.notifications` encodes nothing about how any one game scores**, on top of already
+  importing nothing from `tricksy.games.texas42`.
 - **`POST /games/{game_id}/moves` replaced `/bid`, `/contract` and `/play`**, with `MoveRequest`
   discriminating all five move bodies on `kind`. This is a simplification independent of any second
   game: all three handlers were the same one-liner and `_submit` never inspects the move, so the URLs
@@ -595,13 +602,14 @@ src/tricksy/notifications/  the send channel (Phase 4, complete). Imports nothin
                     since the multi-game hedges, encodes nothing about how any game scores either
     sender.py       EmailSender protocol; ConsoleSender/SesSender, chosen by env var (4.1)
     messages.py     pure dict -> (subject, body) renderers, one per notification kind
-                     (4.1: turn/game-over/invite; 4.2 adds render_verify_contact;
-                     4.3 adds render_password_reset). render_game_over iterates an open
-                     {label: int} scores map rather than naming partnerships
+                     (4.1: turn/invite; 4.2 adds render_verify_contact;
+                     4.3 adds render_password_reset)
     records.py      transition_from_record: raw DynamoDB Streams record -> Transition (4.4);
                      tolerates real DynamoDB Streams dropping the "M" wrapper on an empty map (4.5)
     handler.py      lambda_handler over notifications_for (pure classifier) and
-                     send_notifications (injectable I/O): who gets emailed, when (4.5)
+                     send_notifications: mails invitations, queues turns (4.5, 8.1)
+    turn_queue.py   where a turn waits ten minutes: SQS on AWS, in memory locally (8.1)
+    turn_emails.py  the queue's lambda_handler: mails a turn still waiting (8.1)
     pump.py         poll()/main(); `python -m tricksy.notifications.pump` polls the stream
                      locally and calls the handler with a Lambda-shaped batch (4.4)
 src/tricksy/bots/       bot players (Phase 6, complete). A client that knows the rules; sees only a view

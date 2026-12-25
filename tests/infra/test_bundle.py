@@ -37,8 +37,9 @@ def test_every_handler_imports_from_the_bundle_alone(tmp_path: Path) -> None:
             "-c",
             "from tricksy.api.lambda_handler import handler\n"
             "from tricksy.notifications.handler import lambda_handler as notifier\n"
+            "from tricksy.notifications.turn_emails import lambda_handler as turn_emails\n"
             "from tricksy.runner.handler import lambda_handler as runner\n"
-            "assert callable(handler) and callable(notifier) and callable(runner)",
+            "assert all(map(callable, (handler, notifier, turn_emails, runner)))",
         ],
         capture_output=True,
         text=True,
