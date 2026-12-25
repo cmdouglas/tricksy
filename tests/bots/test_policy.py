@@ -15,19 +15,20 @@ from tricksy.games.texas42.game import apply_move
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import DeclareContract, Move, Pass, PlaceBid, PlayDomino
 from tricksy.games.texas42.projection import project
-from tricksy.games.texas42.state import Seat
+from tricksy.games.texas42.state import Seat, Team
 from tricksy.games.texas42.suits import Suit
 
 from ..games.texas42._helpers import custom_deal, make_game, player_of
-from ._helpers import CONFIGS, random_hand
-from .tournament import match, play_by_heuristic, play_randomly, sampled
+from ._helpers import CONFIGS, CONTRACTS, random_hand
+from .tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 
 
+@pytest.mark.parametrize("contract", CONTRACTS)
 @pytest.mark.parametrize("config", CONFIGS.values(), ids=CONFIGS)
-def test_every_choice_is_one_of_the_legal_moves(config: HouseRules) -> None:
+def test_every_choice_is_one_of_the_legal_moves(config: HouseRules, contract: str) -> None:
     rng = Random("legal")
-    for _ in range(3):
-        for state in random_hand("standard", config, rng):
+    for _ in range(2):
+        for state in random_hand(contract, config, rng):
             assert state.to_act is not None
             view = project(state, player_of(state.to_act))
             before = copy.deepcopy(view)
@@ -81,6 +82,21 @@ def test_an_unbeatable_hand_is_not_thrown_away(seed: int) -> None:
     assert state.marks[Seat.EAST % 2] == 1  # type: ignore[index]
 
 
+@pytest.mark.parametrize("seed", range(5))
+def test_a_safe_nello_is_never_lost(seed: int) -> None:
+    """East can duck under anything, as long as it leads and sheds in a sensible order."""
+    config = HouseRules()
+    state = make_game(custom_deal(east=_tiles("0-0 1-0 2-0 2-1 3-0 3-1 3-2")), config=config)
+    rng = Random(seed)
+    nello = PlaceBid(actor=player_of(Seat.EAST), contract="nello", marks=1)
+    state = apply_move(state, nello, rng=rng)
+    for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
+        state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
+    while not sum(state.marks.values()):
+        state = take_turn(state, sampled(10), rng)
+    assert state.marks[Team.EAST_WEST] == 1
+
+
 # Strength. The seeds are fixed, so these cannot flake; the bars sit well below what longer matches
 # measure (about +47 and +24 points), so an unrelated change that reshuffles the deals passes too.
 
@@ -93,6 +109,15 @@ def test_the_heuristic_beats_random_play() -> None:
 def test_sampling_beats_the_heuristic_it_is_built_on() -> None:
     result = match(sampled(10), play_by_heuristic, deals=200)
     assert result.lead - result.margin > 0.05, result
+
+
+@pytest.mark.parametrize("contract", ["nello", "nello_low", "plunge", "splash"])
+def test_sampling_is_worth_having_in_the_special_contracts(contract: str) -> None:
+    """Sevens is left out: hands worth bidding are too rare to deal quickly, and there is so little
+    to decide in one that even long matches show no difference."""
+    config = HouseRules(enabled_contracts=frozenset(CONTRACTS))
+    result = match(sampled(10), play_randomly, deals=60, contract=contract, config=config)
+    assert result.lead - result.margin > 0.1, result
 
 
 def test_a_policy_has_no_lead_over_itself() -> None:

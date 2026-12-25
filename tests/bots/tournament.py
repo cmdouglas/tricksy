@@ -8,6 +8,7 @@ this lives with the tests: ``tricksy.bots`` may not import it.
 Short matches run in the ordinary suite. For a longer one::
 
     uv run python -m tests.bots.tournament sampled heuristic --deals 1000
+    uv run python -m tests.bots.tournament sampled heuristic --contract nello --deals 300
     uv run python -m tests.bots.tournament sampled estimate --auction --cards sampled:16
 """
 
@@ -24,16 +25,21 @@ from statistics import fmean, stdev
 from typing import Any
 
 from tricksy.bots.bidding import _rules, _suits, estimate
-from tricksy.bots.heuristics import standard
+from tricksy.bots.heuristics import PLAYOUTS
 from tricksy.bots.knowledge import read_view
 from tricksy.bots.policy import _play_of, choose
+from tricksy.bots.rules import hand_rules
+from tricksy.bots.simulator import Table, play_out
 from tricksy.bots.tiles import mask_of
-from tricksy.games.texas42.dominoes import Domino, parse
+from tricksy.games.texas42.contracts import available
+from tricksy.games.texas42.contracts import get as get_contract
+from tricksy.games.texas42.dominoes import FULL_SET, Domino, parse
+from tricksy.games.texas42.errors import IllegalMove
 from tricksy.games.texas42.game import apply_move, legal_moves
-from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import DeclareContract, Move, Pass, PlaceBid
+from tricksy.games.texas42.house_rules import STANDARD_CONTRACT, HouseRules
+from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid
 from tricksy.games.texas42.projection import project
-from tricksy.games.texas42.state import GameState, Phase, Seat, Team, team_of
+from tricksy.games.texas42.state import Bid, GameState, Phase, Seat, Team, team_of
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
 from ..games.texas42._helpers import deal, make_game, player_of
@@ -48,9 +54,12 @@ def play_randomly(view: Mapping[str, Any], config: HouseRules, rng: Random) -> d
 
 
 def play_by_heuristic(view: Mapping[str, Any], config: HouseRules, rng: Random) -> dict[str, Any]:
+    """The playouts' own play, and for trump whatever the rule of thumb likes best."""
+    if view["phase"] == "DECLARING":
+        return bid_by_estimate(view, config, rng)
     table, knowledge = read_view(view, config)
     assert table is not None
-    play = standard(table, knowledge.hand)
+    play = PLAYOUTS[view["contract"]](table, knowledge.hand)
     return next(move for move in view["legal_moves"] if _play_of(move) == play)
 
 
@@ -93,12 +102,19 @@ class Result:
     #: ``first - second``, and the half-width of its 95% confidence interval.
     lead: float
     margin: float
+    #: How often the second policy wins when it holds all four seats. Against that, ``first`` shows
+    #: what the first policy adds as declarer and ``second`` what it adds in defence.
+    second_alone: float | None = None
 
     def __str__(self) -> str:
-        return (
+        text = (
             f"{self.deals} deals: first wins {self.first:.1%}, second wins {self.second:.1%}, "
             f"lead {self.lead:+.1%} +/- {self.margin:.1%}"
         )
+        if self.second_alone is None:
+            return text
+        declaring, defending = self.first - self.second_alone, self.second_alone - self.second
+        return f"{text} ({declaring:+.1%} declaring, {defending:+.1%} defending)"
 
 
 def match(
@@ -108,28 +124,30 @@ def match(
     deals: int,
     seed: str = "match",
     config: HouseRules | None = None,
+    contract: str = STANDARD_CONTRACT,
     auction: bool = False,
     cards: ViewPolicy | None = None,
     workers: int = 0,
 ) -> Result:
-    """Play ``deals`` deals both ways round. Without ``auction`` a contract is already settled and
-    only play is measured; with it, the policies bid for the hand first. ``cards`` then plays every
-    seat's tiles, so that only the bidding differs. ``workers`` spreads the deals over that many
-    processes and does not change the result."""
-    play = partial(_both_ways, first, second, config or HouseRules(), auction, cards)
+    """Play ``deals`` deals both ways round. Without ``auction``, ``contract`` has already been bid
+    and only what follows is measured; with it, the policies bid for the hand first. ``cards`` then
+    plays every seat's tiles, so that only the bidding differs. ``workers`` spreads the deals over
+    that many processes and does not change the result."""
+    play = partial(_both_ways, first, second, config or HouseRules(), contract, auction, cards)
     seeds = [f"{seed}-{number}" for number in range(deals)]
     if workers:
         with ProcessPoolExecutor(workers) as pool:
             won = list(pool.map(play, seeds, chunksize=8))
     else:
         won = [play(seed) for seed in seeds]
-    differences = [a - b for a, b in won]
+    differences = [a - b for a, b, _ in won]
     return Result(
         deals=deals,
-        first=fmean(a for a, _ in won),
-        second=fmean(b for _, b in won),
+        first=fmean(a for a, _, _ in won),
+        second=fmean(b for _, b, _ in won),
         lead=fmean(differences),
         margin=1.96 * stdev(differences) / sqrt(deals),
+        second_alone=None if auction else fmean(c for _, _, c in won),
     )
 
 
@@ -137,11 +155,13 @@ def _both_ways(
     first: ViewPolicy,
     second: ViewPolicy,
     config: HouseRules,
+    contract: str,
     auction: bool,
     cards: ViewPolicy | None,
     seed: str,
-) -> tuple[bool, bool]:
-    """Whether each policy won the hand from the same side of the table."""
+) -> tuple[bool, bool, bool]:
+    """Whether each policy won the hand from the same side of the table, and whether the second did
+    against itself."""
     rng = Random(seed)
     if auction:
         start = make_game(
@@ -149,24 +169,83 @@ def _both_ways(
         )
         side = Team.NORTH_SOUTH
     else:
-        start = _biddable_hand(config, rng)
+        start = _biddable_hand(contract, config, rng)
         assert start.hand is not None and start.hand.declarer is not None
         side = team_of(start.hand.declarer)
     return (
         _wins_hand(start, side, first, second, cards, seed),
         _wins_hand(start, side, second, first, cards, seed),
+        not auction and _wins_hand(start, side, second, second, cards, seed),
     )
 
 
-def _biddable_hand(config: HouseRules, rng: Random) -> GameState:
-    """A hand somebody would really bid 30 on: four or more of a suit with its double. Dealt afresh
-    until one turns up, so matches are not decided by hands nobody would play."""
+def _biddable_hand(contract: str, config: HouseRules, rng: Random) -> GameState:
+    """A hand somebody would really bid ``contract`` on. Dealt afresh until one turns up, so matches
+    are not decided by hands nobody would play. For 30 that is four or more of a suit with its
+    double; for a special contract, a hand the heuristic makes at least half the time."""
     while True:
         hands = deal(rng.getrandbits(32))
         for seat in Seat:
+            if contract != STANDARD_CONTRACT:
+                if _is_promising(contract, seat, hands[seat], config, rng):
+                    dealer = Seat((seat + 3) % 4)
+                    settled = _bid_contract(
+                        make_game(hands, config=config, dealer=dealer), contract
+                    )
+                    if settled is not None:
+                        return settled
+                continue
             trump = _good_trump(hands[seat])
             if trump is not None:
                 return _bid_thirty(make_game(hands, config=config), seat, trump)
+
+
+def _bid_contract(state: GameState, contract: str) -> GameState:
+    """Have the first seat bid ``contract`` as cheaply as it may, and everyone else let it."""
+    assert state.to_act is not None
+    bid = next(
+        move
+        for move in legal_moves(state, player_of(state.to_act))
+        if isinstance(move, PlaceBid) and move.contract == contract
+    )
+    state = apply_move(state, bid, rng=Random(0))
+    while state.phase is Phase.BIDDING:
+        assert state.to_act is not None and state.hand is not None
+        actor = player_of(state.to_act)
+        agree = ConfirmBid(actor=actor, accept=True)
+        move: Move = agree if state.hand.pending_bid is not None else Pass(actor=actor)
+        state = apply_move(state, move, rng=Random(0))
+    return state
+
+
+def _is_promising(
+    contract: str, seat: Seat, hand: tuple[Domino, ...], config: HouseRules, rng: Random
+) -> bool:
+    """Whether the heuristic makes ``contract`` at least half the time over random deals of the
+    tiles this hand does not hold. A hand that fails at the first attempt is dropped at once: good
+    sevens hands are so rare that most of the time goes on turning bad ones away."""
+    try:
+        get_contract(contract).validate_bid(Bid(seat, contract=contract, marks=7), hand, config)
+    except IllegalMove:
+        return False
+    others = [domino for domino in FULL_SET if domino not in hand]
+    names_trump = get_contract(contract).requires_declaration()
+    made = 0
+    for tried in range(1, 21):
+        rng.shuffle(others)
+        masks = [mask_of(others[7 * i : 7 * i + 7]) for i in range(3)]
+        masks.insert(seat, mask_of(hand))
+        partner = (seat + 2) % 4
+        trump = _best_guess(masks[partner], partner, config) if names_trump else None
+        table = Table(hand_rules(contract, trump, seat, config))
+        made += play_out(table, masks, PLAYOUTS[contract]).made(None)
+        if tried - made > 10 or made == 0:
+            return False
+    return made >= 10
+
+
+def _best_guess(hand: int, seat: int, config: HouseRules) -> Suit:
+    return max(_suits(config), key=lambda suit: estimate(_rules(suit, seat, config), hand))
 
 
 def _good_trump(hand: tuple[Domino, ...]) -> Suit | None:
@@ -278,6 +357,7 @@ def main() -> None:
     parser.add_argument("first", type=_policy, help=_policy.__doc__)
     parser.add_argument("second", type=_policy)
     parser.add_argument("--deals", type=int, default=500)
+    parser.add_argument("--contract", choices=available(), default=STANDARD_CONTRACT)
     parser.add_argument("--auction", action="store_true", help="bid for each hand as well")
     parser.add_argument(
         "--cards", type=_policy, help="one policy to play every seat's tiles, to compare bidding"
@@ -301,6 +381,8 @@ def main() -> None:
             args.second,
             deals=args.deals,
             seed=args.seed,
+            config=HouseRules(enabled_contracts=frozenset(available())),
+            contract=args.contract,
             auction=args.auction,
             cards=args.cards,
             workers=args.workers,

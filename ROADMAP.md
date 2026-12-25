@@ -1216,13 +1216,19 @@ Three decisions govern the order below.
   are worth nearly the same. Two ideas did not help: correcting for real declarers doing better than
   imagined ones, and weighting sampled deals by the auction so far
 
-### 6.5 Playing the special contracts
+### 6.5 Playing the special contracts — done
 
-- Playout heuristics for nello and nello_low (lose every trick, three-handed) and for sevens. Plunge
-  and splash reuse the standard heuristic with a target of all 42 points
-- Naming trump as a plunge or splash bidder's partner, and accepting or declining a plunge
-- The bot never bids these yet
-- Harness: each contract from both the declaring and the defending side
+- Playout heuristics for nello and nello_low (lose every trick, three-handed) and for sevens (win
+  every trick). Plunge and splash reuse the standard one; two built for taking every trick did no
+  measurably better
+- Naming trump as a plunge or splash bidder's partner
+- Accepting or declining a plunge, by which gives the better chance of winning the *game*: this is
+  where the score first matters, since a plunge stakes several marks at once
+- The bot never bids these yet (6.8), but can finish any game somebody else bids them in
+- Harness: `--contract` deals hands worth bidding on that contract, and every match now splits its
+  result into declaring and defending
+- **Learned**: sampling beats the bare heuristic by 11 to 19 points in every special contract except
+  sevens, where over 220 deals it made no difference. Following suit leaves little to decide there
 
 ### 6.6 Accounts and seating
 
