@@ -33,7 +33,9 @@ that plays a whole game, and email notifications driven off the table's stream.
 
 Next: **Phase 5**, deployment - the table, the API and the notifier provisioned from code with AWS
 CDK, and a real game played against a real endpoint (DESIGN.md section 14). Nothing is deployed
-yet; everything above runs locally against DynamoDB Local.
+yet; everything runs locally, in Docker.
+
+**Phase 6**, bot players, is already done: anybody at a table can fill a seat with a bot.
 
 ## Layout
 
@@ -66,7 +68,76 @@ uv run ruff format .           # format
 
 CI runs all of the above, with the integration suite as its own step.
 
-## Running the API locally
+## Running it locally
+
+You need [Docker](https://docs.docker.com/get-docker/), running, and
+[uv](https://docs.astral.sh/uv/) for the command-line client. From the root of this repository:
+
+1. Start the stack: the table, the API, emails and bots. The first time takes a minute or so to
+   download and build.
+
+   ```bash
+   docker compose up --build -d --wait
+   ```
+
+2. Check that it is up. `api`, `bots`, `dynamodb` and `notifier` should be running, and
+   `curl http://127.0.0.1:8000/health` should answer. The API's own docs are at
+   `http://127.0.0.1:8000/docs`.
+
+   ```bash
+   docker compose ps
+   ```
+
+3. Install the client and make an account. It asks for a password.
+
+   ```bash
+   uv sync --extra dev
+   uv run tricksy --profile local register alice
+   ```
+
+4. Create a game, which prints its six-character code, and fill the other seats with bots.
+
+   ```bash
+   uv run tricksy --profile local create-game
+   uv run tricksy --profile local add-bot <code> --seat east
+   uv run tricksy --profile local add-bot <code> --seat south
+   uv run tricksy --profile local add-bot <code> --seat west
+   ```
+
+5. Play. `status` shows your hand and lists every move you can make as a command, such as
+   `tricksy bid <code> 31`. Put `uv run` in front and `--profile local` after `tricksy`, as here. Bots
+   answer within a second or two, so run `status` again to see what they did.
+
+   ```bash
+   uv run tricksy --profile local status <code>
+   ```
+
+6. Stop it when you are done. Games and accounts are kept for next time; add `-v` to delete them
+   all.
+
+   ```bash
+   docker compose down
+   ```
+
+After changing the code, run step 1 again. If something does not start, `docker compose logs` may say
+why. Port 8000 has to be free.
+
+Several people can play from one machine by giving each a `--profile` of their own.
+
+Emails are printed, not sent. Turn and game-over emails go only to an address you have added and
+verified (`tricksy contact add`, then `tricksy contact verify`):
+
+```bash
+docker compose logs -f notifier                 # your turn, invited, game over
+docker compose logs -f api                      # verification and password reset codes
+```
+
+This runs the same code as AWS but not the AWS parts around it: the notifier and the bots poll
+instead of being woken as Lambdas, and permissions, alarms and SES are not involved.
+
+### Without Compose, for working on the API
+
+This reloads the API whenever its code changes.
 
 ```bash
 docker run -d --name tricksy-ddb -p 8123:8000 amazon/dynamodb-local:latest

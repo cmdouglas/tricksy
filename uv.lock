@@ -1277,6 +1277,9 @@ infra = [
     { name = "aws-cdk-lib" },
     { name = "constructs" },
 ]
+server = [
+    { name = "uvicorn" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1300,8 +1303,9 @@ requires-dist = [
     { name = "testcontainers", marker = "extra == 'dev'", specifier = ">=4.8" },
     { name = "urllib3", specifier = ">=2.0" },
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.52.3" },
+    { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.52.3" },
 ]
-provides-extras = ["cli", "infra", "dev"]
+provides-extras = ["cli", "server", "infra", "dev"]
 
 [[package]]
 name = "truststore"

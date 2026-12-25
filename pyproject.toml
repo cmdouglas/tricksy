@@ -18,6 +18,9 @@ tricksy = "tricksy.cli.main:main"
 cli = [
     "httpx2>=2.10.0",
 ]
+server = [
+    "uvicorn>=0.52.3",
+]
 infra = [
     "aws-cdk-lib>=2.265.0,<3.0.0",
     "constructs>=10.5.0,<11.0.0",
