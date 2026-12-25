@@ -1,0 +1,84 @@
+"""Choosing a move (DESIGN.md §13.2).
+
+:func:`choose` is the whole bot as far as a game is concerned: a view in, one of that view's own
+``legal_moves`` out. It does no I/O, and its randomness is injected, so the same view and seed
+always give the same move.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from random import Random
+from typing import Any, Final
+
+from tricksy.games.texas42.dominoes import parse
+from tricksy.games.texas42.house_rules import HouseRules
+
+from . import heuristics
+from .knowledge import read_view
+from .rules import DECLARED
+from .sampler import DealSampler
+from .simulator import Policy, play_out
+from .tiles import index_of
+
+#: Imagined deals per decision. In tournaments 40 clearly beat 10, and 100 did no better than 40.
+DEFAULT_SAMPLES: Final = 40
+
+#: How each contract is played inside the imagined hands.
+_PLAYOUTS: Final[Mapping[str, Policy]] = {"standard": heuristics.standard}
+
+
+def choose(
+    view: Mapping[str, Any],
+    house_rules: HouseRules,
+    rng: Random,
+    *,
+    samples: int = DEFAULT_SAMPLES,
+) -> dict[str, Any]:
+    """The move to make, taken from ``view["legal_moves"]``."""
+    legal: Sequence[dict[str, Any]] = view["legal_moves"]
+    if not legal:
+        raise ValueError("it is not this seat's turn")
+    if len(legal) == 1:
+        return legal[0]
+    if view["phase"] != "PLAYING":
+        raise NotImplementedError("Phase 6.4: bidding and declaring")
+    if view["contract"] not in _PLAYOUTS:
+        raise NotImplementedError("Phase 6.5: playing the special contracts")
+    return _choose_play(view, house_rules, rng, legal, samples)
+
+
+def _choose_play(
+    view: Mapping[str, Any],
+    house_rules: HouseRules,
+    rng: Random,
+    legal: Sequence[dict[str, Any]],
+    samples: int,
+) -> dict[str, Any]:
+    """Try every legal play against the same sampled deals and keep the one that most often made the
+    contract, or set it when defending. Points only separate plays that did equally well at that."""
+    table, knowledge = read_view(view, house_rules)
+    assert table is not None
+    playout = _PLAYOUTS[view["contract"]]
+    bid = view["high_bid"]["points"]
+    sampler = DealSampler(knowledge)
+    plays = [_play_of(move) for move in legal]
+    side = knowledge.seat % 2
+    declaring = side == table.rules.declarer % 2
+    wins, points = [0] * len(plays), [0] * len(plays)
+    for _ in range(samples):
+        deal = sampler.sample(rng)
+        for index, play in enumerate(plays):
+            after = table.copy()
+            after.play(play)
+            hands = list(deal)
+            hands[knowledge.seat] &= ~(1 << play % DECLARED)
+            finished = play_out(after, hands, playout)
+            wins[index] += finished.made(bid) == declaring
+            points[index] += finished.points[side]
+    return legal[max(range(len(plays)), key=lambda index: (wins[index], points[index]))]
+
+
+def _play_of(move: Mapping[str, Any]) -> int:
+    tile = index_of(parse(move["domino"]))
+    return tile if move["declared_suit"] is None else tile + DECLARED
