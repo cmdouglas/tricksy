@@ -1,10 +1,11 @@
-"""Bidding and naming trump for the standard contract (DESIGN.md §13.2).
+"""Bidding, naming trump, and answering a partner's plunge (DESIGN.md §13.2). The bot does not bid
+the special contracts itself yet.
 
 A standard hand is worth one mark to whoever wins it, whatever was bid. So there is one question to
 ask of every bid, and of passing: how often does our side end up winning the hand? Each is tried
 against the same sampled deals. For each deal the rest of the auction is imagined, the winner plays
 the hand out, and the choice that comes out ahead most often is made. The score does not come into
-it, since every hand counts the same.
+it, since every hand counts the same. It does when answering a plunge, which stakes several marks.
 
 Imagining the auction needs a guess at what the others would bid on the hands they were dealt.
 :func:`estimate` is that guess: too rough to bid our own hand on, but quick, and right on average.
@@ -13,6 +14,7 @@ Imagining the auction needs a guess at what the others would bid on the hands th
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from random import Random
 from typing import Any, NamedTuple
 
@@ -21,7 +23,7 @@ from tricksy.games.texas42.scoring import MINIMUM_BID
 from tricksy.games.texas42.state import Seat
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
-from .heuristics import standard
+from .heuristics import PLAYOUTS
 from .knowledge import read_view
 from .rules import HandRules, hand_rules
 from .sampler import DealSampler
@@ -69,29 +71,100 @@ def estimate(rules: HandRules, hand: int) -> float:
 def choose_trump(
     view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
 ) -> dict[str, Any]:
-    """The trump that most often makes the bid already won."""
-    if view["contract"] != STANDARD_CONTRACT:
-        raise NotImplementedError("Phase 6.5: naming trump for a plunge or splash")
+    """The trump that most often makes the bid already won, whether it is ours or the plunge or
+    splash of a partner who has left the choice to us."""
     legal: Sequence[dict[str, Any]] = view["legal_moves"]
     _, knowledge = read_view(view, config)
     sampler = DealSampler(knowledge)
     deals = [sampler.sample(rng) for _ in range(samples)]
-    bid = view["high_bid"]["points"]
+    bid, contract, declarer = view["high_bid"]["points"], view["contract"], Seat(view["declarer"])
 
     def worth(move: Mapping[str, Any]) -> tuple[int, int]:
-        rules = _rules(Suit(move["trump"]), knowledge.seat, config)
-        points = [_declarer_points(rules, deal) for deal in deals]
-        return sum(p >= bid for p in points), sum(points)
+        return _record(hand_rules(contract, Suit(move["trump"]), declarer, config), deals, bid)
 
     return max(legal, key=worth)
+
+
+def answer_proposal(
+    view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
+) -> dict[str, Any]:
+    """Accept a partner's proposal if that gives us the better chance of winning the game.
+
+    Accepting stakes the marks proposed on our making it with the trump we would name. Declining
+    puts the auction back where it was, partner to bid, normally for a single mark.
+    """
+    _, knowledge = read_view(view, config)
+    seat, proposal = knowledge.seat, view["pending_bid"]
+    sampler = DealSampler(knowledge)
+    deals = [sampler.sample(rng) for _ in range(samples)]
+    suits = _suits(config)
+    made = max(
+        _record(hand_rules(proposal["contract"], suit, Seat(proposal["seat"]), config), deals)[0]
+        for suit in suits
+    )
+
+    high = view["high_bid"]
+    if high is not None and high["points"] is None:
+        # Declining leaves somebody's marks bid standing. Who would win that is a long story for a
+        # rare case, so call it even.
+        otherwise, stake = samples / 2, high["marks"]
+    else:
+        standing = _Standing(high["points"], high["seat"]) if high is not None else None
+        still_to_bid = [(proposal["seat"] + step) % 4 for step in range(4 - len(view["bids"]))]
+        otherwise, stake = 0, 1
+        for deal in deals:
+            imagined = _Imagined(deal, seat, (), suits, config)
+            final = imagined.finish_auction(standing, still_to_bid, seat)
+            success = imagined.points_for(final.seat) >= final.points
+            otherwise += success == (final.seat % 2 == seat % 2)
+
+    ours, theirs = _marks_needed(view, config, seat)
+
+    def chance(wins: float, marks: int) -> float:
+        """Of winning the game, if this hand is worth ``marks`` and we win it that often."""
+        share = wins / samples
+        return share * _game_chance(ours - marks, theirs) + (1 - share) * _game_chance(
+            ours, theirs - marks
+        )
+
+    accept = chance(made, proposal["marks"]) > chance(otherwise, stake)
+    answer: dict[str, Any] = next(m for m in view["legal_moves"] if m["accept"] == accept)
+    return answer
+
+
+def _marks_needed(view: Mapping[str, Any], config: HouseRules, seat: int) -> tuple[int, int]:
+    """How many more marks our side, and the other, need to win the game."""
+    marks = (view["marks"]["north_south"], view["marks"]["east_west"])
+    return config.marks_to_win - marks[seat % 2], config.marks_to_win - marks[1 - seat % 2]
+
+
+@lru_cache(maxsize=1024)
+def _game_chance(ours: int, theirs: int) -> float:
+    """The chance of winning the game needing ``ours`` marks against ``theirs``, if every hand from
+    here is an even contest for one mark."""
+    if ours <= 0:
+        return 1.0
+    if theirs <= 0:
+        return 0.0
+    return (_game_chance(ours - 1, theirs) + _game_chance(ours, theirs - 1)) / 2
+
+
+def _record(
+    rules: HandRules, deals: Sequence[Sequence[int]], bid: int | None = None
+) -> tuple[int, int]:
+    """How many of ``deals`` the declaring side makes its contract on, and the points it takes."""
+    made = points = 0
+    for deal in deals:
+        finished = play_out(Table(rules), deal, PLAYOUTS[rules.contract])
+        made += finished.made(bid)
+        points += finished.points[rules.declarer % 2]
+    return made, points
 
 
 def choose_bid(
     view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
 ) -> dict[str, Any]:
     """A points bid or a pass, whichever leaves our side winning the hand most often."""
-    if view["pending_bid"] is not None:
-        raise NotImplementedError("Phase 6.5: answering a plunge")
     options = [move for move in view["legal_moves"] if _is_pass(move) or move["points"] is not None]
     if len(options) == 1:
         only: dict[str, Any] = options[0]
@@ -202,7 +275,7 @@ class _Imagined:
 
 
 def _declarer_points(rules: HandRules, hands: Sequence[int]) -> int:
-    return play_out(Table(rules), hands, standard).points[rules.declarer % 2]
+    return play_out(Table(rules), hands, PLAYOUTS[rules.contract]).points[rules.declarer % 2]
 
 
 def _rules(trump: Suit, declarer: int, config: HouseRules) -> HandRules:

@@ -14,11 +14,12 @@ from typing import Any, Final
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.house_rules import HouseRules
 
-from . import bidding, heuristics
+from . import bidding
+from .heuristics import PLAYOUTS
 from .knowledge import read_view
 from .rules import DECLARED
 from .sampler import DealSampler
-from .simulator import Policy, play_out
+from .simulator import play_out
 from .tiles import index_of
 
 #: Imagined deals per decision. In tournaments 40 clearly beat 10, and 100 did no better than 40.
@@ -28,9 +29,6 @@ DEFAULT_SAMPLES: Final = 40
 #: different people playing different contracts, so comparing them is much noisier than comparing
 #: two tiles in the same trick, and with too few samples a hopeless hand can look worth bidding.
 _BIDDING_FACTOR: Final = 10
-
-#: How each contract is played inside the imagined hands.
-_PLAYOUTS: Final[Mapping[str, Policy]] = {"standard": heuristics.standard}
 
 
 def choose(
@@ -48,11 +46,13 @@ def choose(
     if len(legal) == 1:
         return legal[0]
     if view["phase"] == "BIDDING":
+        if view["pending_bid"] is not None:
+            return bidding.answer_proposal(
+                view, house_rules, rng, samples=samples * _BIDDING_FACTOR
+            )
         return bidding.choose_bid(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
     if view["phase"] == "DECLARING":
         return bidding.choose_trump(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
-    if view["contract"] not in _PLAYOUTS:
-        raise NotImplementedError("Phase 6.5: playing the special contracts")
     return _choose_play(view, house_rules, rng, legal, samples)
 
 
@@ -64,15 +64,17 @@ def _choose_play(
     samples: int,
 ) -> dict[str, Any]:
     """Try every legal play against the same sampled deals and keep the one that most often made the
-    contract, or set it when defending. Points only separate plays that did equally well at that."""
+    contract, or set it when defending. Points only separate plays that did equally well at that:
+    most for our side, or fewest in a contract that is made by taking nothing."""
     table, knowledge = read_view(view, house_rules)
     assert table is not None
-    playout = _PLAYOUTS[view["contract"]]
+    playout = PLAYOUTS[view["contract"]]
     bid = view["high_bid"]["points"]
     sampler = DealSampler(knowledge)
     plays = [_play_of(move) for move in legal]
     side = knowledge.seat % 2
     declaring = side == table.rules.declarer % 2
+    wanted = side if not table.rules.made(0, 0, bid) else 1 - side
     wins, points = [0] * len(plays), [0] * len(plays)
     for _ in range(samples):
         deal = sampler.sample(rng)
@@ -83,7 +85,7 @@ def _choose_play(
             hands[knowledge.seat] &= ~(1 << play % DECLARED)
             finished = play_out(after, hands, playout)
             wins[index] += finished.made(bid) == declaring
-            points[index] += finished.points[side]
+            points[index] += finished.points[wanted]
     return legal[max(range(len(plays)), key=lambda index: (wins[index], points[index]))]
 
 

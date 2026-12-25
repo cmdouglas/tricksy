@@ -11,15 +11,15 @@ from typing import Any
 
 import pytest
 
-from tricksy.bots.bidding import _rules, _suits, estimate
+from tricksy.bots.bidding import _game_chance, _rules, _suits, estimate
 from tricksy.bots.policy import choose
 from tricksy.bots.tiles import mask_of
 from tricksy.games.texas42.dominoes import Domino, parse
 from tricksy.games.texas42.game import apply_move, new_game
 from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import Pass, PlaceBid
+from tricksy.games.texas42.moves import ConfirmBid, Pass, PlaceBid
 from tricksy.games.texas42.projection import project
-from tricksy.games.texas42.state import GameState, Phase, Seat
+from tricksy.games.texas42.state import GameState, Phase, Seat, Team
 from tricksy.games.texas42.suits import Suit
 
 from ..games.texas42._helpers import PLAYERS, custom_deal, deal, make_game, player_of
@@ -103,6 +103,68 @@ def test_the_estimate_ranks_hands_the_right_way() -> None:
         return estimate(_rules(Suit.FOURS, Seat.NORTH, config), mask_of(_tiles(hand)))
 
     assert worth(_RUBBISH) < 25 < 30 < worth("4-4 6-4 5-4 6-6 2-1 3-1 1-0") < worth(_POWERHOUSE)
+
+
+#: Four doubles and nothing much else: enough to propose a plunge.
+_FOUR_DOUBLES = "6-6 5-5 3-3 2-2 6-1 5-0 3-0"
+
+
+def _asked_to_plunge(partner: str, *, marks: dict[Team, int] | None = None) -> GameState:
+    """East has proposed a plunge for four marks and West, holding ``partner``, has to answer."""
+    hands = custom_deal(east=_tiles(_FOUR_DOUBLES), west=_tiles(partner))
+    plunge = PlaceBid(actor=player_of(Seat.EAST), contract="plunge", marks=4)
+    return apply_move(make_game(hands, marks=marks), plunge, rng=Random(0))
+
+
+def test_a_plunge_is_accepted_with_the_trumps_to_make_it_and_declined_without() -> None:
+    assert _choose(_asked_to_plunge("4-4 6-4 5-4 4-3 4-2 4-1 6-5"))["accept"] is True
+    assert _choose(_asked_to_plunge("2-0 2-1 3-1 4-0 5-1 6-0 1-0"))["accept"] is False
+
+
+def test_a_plunge_partner_names_the_suit_it_holds() -> None:
+    rng = Random(0)
+    state = _asked_to_plunge("4-4 6-4 5-4 4-3 4-2 4-1 6-5")
+    state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=True), rng=rng)
+    for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
+        state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
+    assert state.phase is Phase.DECLARING and state.to_act is Seat.WEST
+    assert _choose(state)["trump"] == Suit.FOURS
+
+
+def test_the_chance_of_winning_the_game_follows_the_score() -> None:
+    assert _game_chance(3, 3) == 0.5
+    assert _game_chance(1, 2) == 0.75
+    assert _game_chance(0, 1) == 1 and _game_chance(1, -2) == 0
+
+
+def _bids_specials(view: Any, rules: HouseRules, rng: Random) -> dict[str, Any]:
+    """Somebody who bids a special contract whenever they may, and is otherwise a bot."""
+    specials = [m for m in view["legal_moves"] if m["kind"] == "BID" and m["contract"]]
+    # A declined proposal comes straight back to the bidder, so do not insist on it for ever.
+    if specials and rng.random() < 0.8:
+        return rng.choice(specials)
+    return choose(view, rules, rng, samples=3)
+
+
+@pytest.mark.parametrize("config", CONFIGS.values(), ids=CONFIGS)
+def test_bots_can_finish_a_game_against_somebody_who_bids_the_special_contracts(
+    config: HouseRules,
+) -> None:
+    config = replace(config, marks_to_win=20)
+    rng = Random("specials")
+    state = new_game("g-specials", PLAYERS, config, rng=rng)
+    contracts = set()
+    for _ in range(1500):
+        if state.phase is Phase.GAME_OVER:
+            break
+        seat = state.to_act
+        assert seat is not None
+        stranger = seat is Seat.EAST
+        state = take_turn(state, _bids_specials if stranger else sampled(3), rng)
+        if state.hand is not None and state.phase is Phase.PLAYING:
+            contracts.add(state.hand.contract)
+    assert state.phase is Phase.GAME_OVER
+    assert len(contracts) > 2, contracts
 
 
 @pytest.mark.parametrize("config", CONFIGS.values(), ids=CONFIGS)

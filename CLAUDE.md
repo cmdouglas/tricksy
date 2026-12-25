@@ -455,8 +455,7 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 - **6.3 (playing the standard contract)** is complete. `policy.choose(view, house_rules, rng)` returns
   one of the view's own `legal_moves`: it tries each against the same 40 sampled deals, plays them
   out with `heuristics.standard`, and keeps the one that most often makes the contract (or sets it).
-  The special contracts (6.5) still raise `NotImplementedError`. **Judge
-  any change to play with `tests/bots/tournament.py`**, which plays each deal both ways round and
+  **Judge any change to play with `tests/bots/tournament.py`**, which plays each deal both ways round and
   reports a confidence interval; a short fixed-seed match runs in the fast suite.
 - **6.4 (bidding and declaring, standard contract)** is complete, so four bots can play a whole game
   that stays on the standard contract. `bidding.choose_bid` asks which bid, or pass, leaves our side
@@ -464,6 +463,11 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   it never makes a bid it expects to fail more often than not (`_HONEST`). It uses ten times the
   samples of a play, because too few make hopeless hands look biddable: **tournaments barely notice
   junk bids, so check `--bids-made` too when changing this.**
+- **6.5 (playing the special contracts)** is complete, so a bot can finish any game, though it never
+  bids a special contract itself (6.8). `heuristics.PLAYOUTS` maps each contract to how its imagined
+  hands are played; **a new contract needs an entry there** as well as in `_MADE`, and a test fails
+  without one. `bidding.answer_proposal` accepts or declines a plunge by the chance of winning the
+  game, the one place the bot looks at the score. `tournament.py --contract` measures one contract.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -588,8 +592,8 @@ src/tricksy/bots/       bot players (Phase 6, in progress). A client that knows 
     simulator.py    Table (public state) and play_out(table, hands, policy) (6.2)
     knowledge.py    read_view: projected view -> Table plus what the seat can deduce (6.2)
     sampler.py      DealSampler: uniform draws from the deals consistent with that (6.2)
-    heuristics.py   how the imagined hands are played out, per contract (6.3: standard)
-    bidding.py      choose_bid and choose_trump for the standard contract (6.4)
+    heuristics.py   how the imagined hands are played out, per contract (6.3, 6.5)
+    bidding.py      choose_bid, choose_trump and answer_proposal (6.4, 6.5)
     policy.py       choose(view, house_rules, rng) -> one of the view's legal moves (6.3)
 tests/conftest.py   the `table` (moto) and `real_table` (DynamoDB Local via testcontainers)
                     fixtures, shared by tests/storage/ and tests/api/

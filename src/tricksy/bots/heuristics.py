@@ -7,7 +7,10 @@ move by comparing outcomes, and is measurably better than the heuristic it is bu
 
 from __future__ import annotations
 
-from .simulator import Table
+from collections.abc import Mapping
+from typing import Final
+
+from .simulator import Policy, Table
 from .tiles import ALL_TILES, COUNTS, tiles_in
 
 
@@ -69,3 +72,72 @@ def _follow(table: Table, hand: int) -> int:
         if winning:
             return min(winning, key=lambda t: beaten_by[t].bit_count())
     return min(legal, key=lambda t: (COUNTS[t], -beaten_by[t].bit_count()))
+
+
+def lose_every_trick(table: Table, hand: int) -> int:
+    """Play nello. The declarer ducks under everything and sheds its dangerous tiles while it can;
+    the defenders stay low too, so that the declarer is the one left holding the trick."""
+    rules = table.rules
+    hidden = ALL_TILES & ~table.played & ~hand
+
+    def danger(tile: int) -> tuple[int, int]:
+        """How likely a tile is to win if led: how many could go under it, less how many over."""
+        lead = rules.leads[tile]
+        followers = lead.follow & hidden
+        over = (followers & lead.beaten_by[tile]).bit_count()
+        return followers.bit_count() - 2 * over, -over
+
+    if table.lead is None:
+        return min(tiles_in(hand), key=danger)
+
+    legal = tiles_in(hand & table.lead.follow or hand)
+    beaten_by = table.lead.beaten_by
+    winning = [tile for tile in legal if beaten_by[table.best_tile] >> tile & 1]
+    under = [tile for tile in legal if tile not in winning]
+    is_last = table.plays_in_trick == rules.trick_size - 1
+    if under:
+        # Nothing here can win, so get rid of whatever would be the most trouble later.
+        return max(under, key=lambda t: (-beaten_by[t].bit_count(), danger(t)))
+    if is_last:
+        return max(winning, key=danger)
+    # Forced over the top. Leave as much room as possible for somebody to go higher.
+    return max(winning, key=lambda t: (beaten_by[t] & hidden).bit_count())
+
+
+def win_every_trick(table: Table, hand: int) -> int:
+    """Play a contract that one lost trick decides. The declaring side always leads its surest
+    tile; whoever can take a trick from the other side does, as surely as possible."""
+    rules = table.rules
+    hidden = ALL_TILES & ~table.played & ~hand
+
+    def beaters(tile: int) -> int:
+        """How many hidden tiles could take the trick from this one if it were led."""
+        return (rules.leads[tile].beaten_by[tile] & hidden).bit_count()
+
+    if table.lead is None:
+        return min(tiles_in(hand), key=beaters)
+
+    legal = tiles_in(hand & table.lead.follow or hand)
+    beaten_by = table.lead.beaten_by
+    threats = beaten_by[table.best_tile]
+    is_last = table.plays_in_trick == rules.trick_size - 1
+    winning = [tile for tile in legal if threats >> tile & 1]
+    ours = table.best_seat % 2 == table.to_act % 2
+    if winning and not (ours and (is_last or not threats & hidden)):
+        exposed = {t: 0 if is_last else (beaten_by[t] & hidden).bit_count() for t in winning}
+        surest = min(winning, key=lambda t: (exposed[t], -beaters(t)))
+        if not ours or exposed[surest] < (threats & hidden).bit_count():
+            return surest
+    return max(legal, key=lambda t: (beaters(t), -COUNTS[t]))
+
+
+#: How each contract is played inside the imagined hands. A plunge or splash is an ordinary trump
+#: hand that has to take everything.
+PLAYOUTS: Final[Mapping[str, Policy]] = {
+    "standard": standard,
+    "nello": lose_every_trick,
+    "nello_low": lose_every_trick,
+    "sevens": win_every_trick,
+    "plunge": standard,
+    "splash": standard,
+}

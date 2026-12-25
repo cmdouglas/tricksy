@@ -789,7 +789,12 @@ winning the hand. That needs the rest of the auction, so each sampled deal imagi
 bid on a quick estimate of their hands, and whoever wins plays the hand out. It also never makes a
 bid it expects to fail more often than not. A weak bid can look profitable as a bluff that pushes
 the opponents higher, but a partner has to be able to believe a bid, and ruling bluffs out cost
-nothing in tournaments. Special contracts, and with them the score, enter in ROADMAP.md 6.8.
+nothing in tournaments.
+
+The score matters only when a hand can be worth more than one mark. So far that is when a partner
+proposes a plunge: the bot compares accepting and declining by the chance each leaves of winning the
+game, treating every later hand as an even contest for one mark. Far behind, it will gamble on a
+plunge it would otherwise refuse. Bidding the special contracts itself comes in ROADMAP.md 6.8.
 
 This was chosen over the alternatives on evidence and fit. Machine learning would need a training
 pipeline to reach a strength the target does not call for, and would need retraining for house-rule
