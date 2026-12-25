@@ -442,6 +442,16 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   `bidding.highest_bid`, since ranking bids is a rule) and `pending_bid`, and `render.py` shows all
   three. `GameResponse.version` is new and read-only: it lets a client key a move to the turn it was
   chosen from. A *declined* plunge still leaves no trace in the view (6.8).
+- **6.2 (simulator and sampler)** is complete: the new `tricksy.bots` package, which has no policy
+  yet. It may import the rules but not storage, the API, the CLI, or the engine's
+  `game`/`projection` (`tests/bots/test_layering.py`), so a view is its only way into a game.
+  `rules.hand_rules` interrogates a `Contract` to build bitmask tables rather than restating any
+  contract's play; only `_MADE`, the condition for making each one, is a second copy, and
+  `test_simulator.py` holds both to the engine. **A new contract needs a `_MADE` entry**, and a test
+  fails without one. `sampler.DealSampler` counts the consistent deals and draws in proportion, so
+  every one is equally likely and nothing is retried; `test_sampler.py` checks its count against
+  brute force. `play_out` shows a policy only the public `Table` and one hand, so a simulated seat
+  cannot peek.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -560,6 +570,12 @@ src/tricksy/notifications/  the send channel (Phase 4, complete). Imports nothin
                      send_notifications (injectable I/O): who gets emailed, when (4.5)
     pump.py         poll()/main(); `python -m tricksy.notifications.pump` polls the stream
                      locally and calls the handler with a Lambda-shaped batch (4.4)
+src/tricksy/bots/       bot players (Phase 6, in progress). A client that knows the rules; sees only a view
+    tiles.py        tiles as ints, sets of tiles as bitmasks (6.2)
+    rules.py        hand_rules: one hand's lookup tables, built by asking the engine's Contract (6.2)
+    simulator.py    Table (public state) and play_out(table, hands, policy) (6.2)
+    knowledge.py    read_view: projected view -> Table plus what the seat can deduce (6.2)
+    sampler.py      DealSampler: uniform draws from the deals consistent with that (6.2)
 tests/conftest.py   the `table` (moto) and `real_table` (DynamoDB Local via testcontainers)
                     fixtures, shared by tests/storage/ and tests/api/
 tests/games/texas42/       mirrors the engine modules; test_full_game.py is the Phase 0 milestone demo;
@@ -628,7 +644,7 @@ change, anything under `src/`) goes to a branch with a pull request instead.
 These are the rules that keep the design working. Breaking one is a design change, not a detail.
 
 1. **The engine is pure.** Nothing under `tricksy.games` may do I/O, import boto3, or import from
-   `tricksy.storage`, `tricksy.api` or `tricksy.cli`. It takes a state plus a proposed move and
+   `tricksy.storage`, `tricksy.api`, `tricksy.cli` or `tricksy.bots`. It takes a state plus a proposed move and
    returns a new state or raises. Randomness is injected (`rng: Random`), never ambient. Stated
    over the whole `games` package, not just `texas42`, so a second engine inherits the rule.
 2. **State is immutable.** State types are frozen dataclasses and functions return new state.

@@ -824,10 +824,12 @@ because rules are not secret, but nothing from `tricksy.storage`, and it never h
 
 It carries its own fast simulator, because the engine's validation and immutable states are the
 right trade for correctness and the wrong one for thousands of playouts per decision. The spike
-managed about 24,000 heuristic hands per second against about 2,400 random ones through the engine.
+managed about 24,000 heuristic hands per second against about 2,400 random ones through the engine;
+the real simulator plays about 48,000 random ones on the same laptop.
 A second implementation of the rules is a real cost, contained two ways: its lookup tables are
-built from the engine's own suit and ranking functions, and a test plays real games through both and
-requires identical legal moves, trick winners and hand results for every contract.
+built by asking the engine's own `Contract` objects which tiles follow a lead and which beat which,
+so only the condition for *making* each contract is written twice; and a test plays real hands
+through both and requires identical legal moves, trick winners and results for every contract.
 
 ### 13.4 Driving it
 
