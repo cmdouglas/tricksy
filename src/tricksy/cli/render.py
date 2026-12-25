@@ -95,20 +95,48 @@ def _render_house_rules(rules: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
+def _bid_label(bid: dict[str, Any]) -> str:
+    """``pass``, ``31``, or ``plunge, 4 marks``."""
+    if bid["marks"] is not None:
+        unit = "mark" if bid["marks"] == 1 else "marks"
+        prefix = f"{bid['contract']}, " if bid["contract"] is not None else ""
+        return f"{prefix}{bid['marks']} {unit}"
+    return "pass" if bid["points"] is None else str(bid["points"])
+
+
+def _render_auction(view: dict[str, Any]) -> str:
+    lines = [f"  {_seat_name(bid['seat'])}: {_bid_label(bid)}" for bid in view["bids"]]
+    pending = view["pending_bid"]
+    if pending is not None:
+        lines.append(
+            f"  {_seat_name(pending['seat'])}: {_bid_label({**pending, 'points': None})}"
+            f"  (proposed - waiting for {_seat_name(view['to_act'])} to confirm or decline)"
+        )
+    return "\n".join(lines) if lines else "  (no bids yet)"
+
+
 def _render_view(view: dict[str, Any]) -> str:
     marks = view["marks"]
     to_act = view["to_act"]
     suffix = " (you)" if to_act is not None and to_act == view["seat"] else ""
     contract = view["contract"] if view["contract"] is not None else "-"
+    # A null trump means "no trump" only once play starts; before that it is simply not named yet.
+    trump = _trump_label(view["trump"]) if view["phase"] == "PLAYING" else _suit_name(view["trump"])
+    high_bid = view["high_bid"]
+    high_bid_label = (
+        "-" if high_bid is None else f"{_bid_label(high_bid)} ({_seat_name(high_bid['seat'])})"
+    )
 
     lines = [
         f"phase: {view['phase']}",
         f"dealer: {_seat_name(view['dealer'])}",
         f"marks: NS {marks['north_south']} - EW {marks['east_west']}",
-        f"declarer: {_seat_name(view['declarer'])}"
-        f"  contract: {contract}"
-        f"  trump: {_trump_label(view['trump'])}",
+        f"declarer: {_seat_name(view['declarer'])}  contract: {contract}  trump: {trump}",
+        f"high bid: {high_bid_label}",
         f"to_act: {_seat_name(to_act)}{suffix}",
+        "",
+        "auction:",
+        _render_auction(view),
         "",
         f"hand: {_render_hand(view['hand'])}",
         "",

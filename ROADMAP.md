@@ -1146,11 +1146,11 @@ Three decisions govern the order below.
 
 6.1 through 6.5 need nothing deployed and no bot accounts.
 
-### 6.1 The auction in the view
+### 6.1 The auction in the view — done
 
 - `project()` gains the auction: every bid and pass in order, the winning bid once there is one, and
   the pending plunge while it awaits an answer
-- `GameResponse` gains `version`, the stored state version, for the bot's idempotency key (6.7)
+- `GameResponse` gains `version`, the stored state version, for the bot's idempotency key (6.7). Read-only: no request accepts one
 - The CLI renders all of it: the auction so far, what the declarer needs during play, and who is
   proposing what when a plunge needs confirming
 - Tests: the view at every auction stage, including a plunge pending, accepted and declined. The

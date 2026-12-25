@@ -18,10 +18,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from .bidding import highest_bid
 from .dominoes import Domino
 from .game import legal_moves as _legal_moves
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
-from .state import GameState, PlayerId, Team, Trick, seat_of
+from .state import Bid, GameState, PendingBid, PlayerId, Team, Trick, seat_of
 
 
 def _encode_domino(domino: Domino) -> str:
@@ -36,6 +37,20 @@ def _encode_trick(trick: Trick) -> dict[str, Any]:
         "declared_suit": trick.declared_suit.value if trick.declared_suit is not None else None,
         "winner": trick.winner.value if trick.winner is not None else None,
     }
+
+
+def _encode_bid(bid: Bid) -> dict[str, Any]:
+    """One auction entry. A pass has neither ``points`` nor ``marks``, as on ``Bid`` itself."""
+    return {
+        "seat": bid.bidder.value,
+        "contract": bid.contract,
+        "points": bid.points,
+        "marks": bid.marks,
+    }
+
+
+def _encode_pending_bid(pending: PendingBid) -> dict[str, Any]:
+    return {"seat": pending.bidder.value, "contract": pending.contract, "marks": pending.marks}
 
 
 def _encode_move(move: Move) -> dict[str, Any]:
@@ -64,12 +79,18 @@ def _encode_move(move: Move) -> dict[str, Any]:
 def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
     """Render ``state`` as the view ``player_id`` is allowed to see.
 
-    Includes their own hand, the current trick, trump, scores, whose turn it is, and their legal
-    moves when it is their turn. Raises ``KeyError`` if ``player_id`` is not seated in this game,
-    the same convention :func:`tricksy.games.texas42.state.seat_of` uses elsewhere in the engine.
+    Includes their own hand, the auction, the current trick, trump, scores, whose turn it is, and
+    their legal moves when it is their turn. ``high_bid`` is the bid winning the auction so far and,
+    once play starts, the one the declarer has to make; it is stated rather than left to clients
+    because ranking bids is a rule. ``pending_bid`` is a proposal awaiting its bidder's partner,
+    which is not in ``bids`` until accepted.
+
+    Raises ``KeyError`` if ``player_id`` is not seated in this game, the same convention
+    :func:`tricksy.games.texas42.state.seat_of` uses elsewhere in the engine.
     """
     seat = seat_of(state, player_id)
     hand = state.hand
+    high_bid = highest_bid(hand.bids) if hand is not None else None
 
     return {
         "game_id": state.game_id,
@@ -81,6 +102,13 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
             "north_south": state.marks.get(Team.NORTH_SOUTH, 0),
             "east_west": state.marks.get(Team.EAST_WEST, 0),
         },
+        "bids": [_encode_bid(bid) for bid in hand.bids] if hand is not None else [],
+        "high_bid": _encode_bid(high_bid) if high_bid is not None else None,
+        "pending_bid": (
+            _encode_pending_bid(hand.pending_bid)
+            if hand is not None and hand.pending_bid is not None
+            else None
+        ),
         "declarer": (
             hand.declarer.value if hand is not None and hand.declarer is not None else None
         ),

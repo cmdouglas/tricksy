@@ -344,6 +344,10 @@ class GameResponse(BaseModel):
     reaches :func:`tricksy.games.texas42.projection.project`, which stays the one gate hidden
     information passes through even as who may *read* a lobby widens. See this module's docstring
     for why ``view`` is not modelled field by field.
+
+    ``version`` is the stored state version ``view`` was projected from, and is ``None`` exactly
+    when ``view`` is. It is read-only: no request accepts one (DESIGN.md §6). A client may build an
+    ``Idempotency-Key`` from it, so that two attempts at the same turn count as one move.
     """
 
     game_id: str
@@ -353,10 +357,13 @@ class GameResponse(BaseModel):
     seats: list[SeatResponse]
     seat_count: int
     house_rules: dict[str, Any]
+    version: int | None = None
     view: dict[str, Any] | None = None
 
     @classmethod
-    def of(cls, lobby: Lobby, view: dict[str, Any] | None) -> GameResponse:
+    def of(
+        cls, lobby: Lobby, view: dict[str, Any] | None, *, version: int | None = None
+    ) -> GameResponse:
         return cls(
             game_id=lobby.game_id,
             kind=lobby.kind,
@@ -368,6 +375,7 @@ class GameResponse(BaseModel):
             ],
             seat_count=lobby.seat_count,
             house_rules=_house_rules_json(lobby.config),
+            version=version,
             view=view,
         )
 

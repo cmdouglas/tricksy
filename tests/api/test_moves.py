@@ -253,6 +253,33 @@ def test_different_keys_apply_different_moves(players: list[Client], game: str) 
     assert response.status_code == 200
 
 
+def test_a_key_built_from_the_version_absorbs_a_second_decision_for_the_same_turn(
+    players: list[Client], game: str
+) -> None:
+    """Two runs of one player hold the same position and choose *different* moves. Keyed on the
+    version they both read, only the first counts (DESIGN.md §13.4)."""
+    player, view = whose_turn(players, game)
+    before = player.view(game)["version"]
+    first_choice, second_choice = view["legal_moves"][:2]
+
+    first = submit(player, game, first_choice, idempotency_key=f"turn-{before}")
+    second = submit(player, game, second_choice, idempotency_key=f"turn-{before}")
+
+    assert first.json()["version"] > before
+    assert second.status_code == 200
+    assert second.json() == first.json()
+
+
+def test_every_seat_reads_the_same_version(players: list[Client], game: str) -> None:
+    assert len({player.view(game)["version"] for player in players}) == 1
+
+
+def test_there_is_no_version_without_a_view(alice: Client) -> None:
+    body = alice.view(alice.create_game(seat=0))
+    assert body["view"] is None
+    assert body["version"] is None
+
+
 # ------------------------------------------------------------- hidden information at the wire
 
 
