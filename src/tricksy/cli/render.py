@@ -109,14 +109,28 @@ def _bid_label(bid: dict[str, Any]) -> str:
 
 
 def _render_auction(view: dict[str, Any]) -> str:
-    lines = [f"  {_seat_name(bid['seat'])}: {_bid_label(bid)}" for bid in view["bids"]]
+    declined = list(view.get("declined_bids", []))
+    lines = []
+    for bid in view["bids"]:
+        # A refused bidder bids again on the same turn, so its refusals come just before its bid.
+        lines += [_render_proposal(d, "declined") for d in declined if d["seat"] == bid["seat"]]
+        declined = [d for d in declined if d["seat"] != bid["seat"]]
+        lines.append(f"  {_seat_name(bid['seat'])}: {_bid_label(bid)}")
+    lines += [_render_proposal(d, "declined") for d in declined]
     pending = view["pending_bid"]
     if pending is not None:
         lines.append(
-            f"  {_seat_name(pending['seat'])}: {_bid_label({**pending, 'points': None})}"
-            f"  (proposed - waiting for {_seat_name(view['to_act'])} to confirm or decline)"
+            _render_proposal(
+                pending,
+                f"proposed - waiting for {_seat_name(view['to_act'])} to confirm or decline",
+            )
         )
     return "\n".join(lines) if lines else "  (no bids yet)"
+
+
+def _render_proposal(proposal: dict[str, Any], outcome: str) -> str:
+    label = _bid_label({**proposal, "points": None})
+    return f"  {_seat_name(proposal['seat'])}: {label}  ({outcome})"
 
 
 def _render_view(view: dict[str, Any]) -> str:

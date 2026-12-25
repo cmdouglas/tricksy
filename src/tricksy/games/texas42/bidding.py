@@ -6,9 +6,9 @@ passes exactly once, except the dealer may not pass if the other three already h
 
 Bids strictly increase: any mark bid outranks any point bid, and within a tier the higher
 points/marks wins (see ``_rank``). A mark bid for a contract requiring partner confirmation
-(plunge) does not enter ``hand.bids`` until the partner accepts; declined, it leaves no trace in
-the auction and the proposer acts again on the same turn - but the proposal and the decline are
-still public events once persisted (Phase 1), never a private channel.
+(plunge) does not enter ``hand.bids`` until the partner accepts; declined, it goes to
+``hand.declined_bids`` instead and the proposer acts again on the same turn. Both the proposal and
+the refusal are public.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ def apply_confirmation(state: GameState, move: ConfirmBid) -> GameState:
         raise OutOfTurn(f"{move.actor} is not the seat awaiting confirmation")
 
     if not move.accept:
-        new_hand = replace(hand, pending_bid=None)
+        new_hand = replace(hand, pending_bid=None, declined_bids=(*hand.declined_bids, pending))
         return replace(state, hand=new_hand, to_act=pending.bidder)
 
     confirmed = Bid(bidder=pending.bidder, contract=pending.contract, marks=pending.marks)

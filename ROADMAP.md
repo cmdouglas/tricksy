@@ -1256,12 +1256,18 @@ Three decisions govern the order below.
 - **Fixed on the way**: the server's own reads were eventually consistent, so on real DynamoDB a
   bot could have missed its turn for good, and a new token could have been refused
 
-### 6.8 Bidding the special contracts
+### 6.8 Bidding the special contracts — done
 
-- Record a declined plunge on `HandState` and show it in the view, so a refused bot does not propose
-  again forever. This changes the stored state shape, so older items must still decode
-- Nello, sevens, splash and plunge as bidding candidates, compared on expected marks
-- Harness: must not make the 6.5 bot weaker over full games
+- A declined plunge is kept on `HandState.declined_bids` and shown in the view and the CLI. Hands
+  stored before this decode as having none
+- Every special contract is a bidding candidate, compared on the chance of winning the game
+  (DESIGN.md §13.2)
+- **Found on the way**: plunge and splash are poor bets. Bots nearly always leave them alone, except
+  to propose a plunge when far behind
+- Harness: `tournament.py --games` plays whole games, and `points` is the bot from before this.
+  With every contract enabled, the new bidder wins 56.9% of whole games against that one's 44.4%
+  (160 games each way, lead 12.5 ± 9.2 points) and gains 0.051 ± 0.018 marks a hand (1,200 deals).
+  It bid nello or nello_low on 93 hands of 600 and made 72% of them
 
 Not planned, recorded as the next upgrade: weighting sampled deals by the auction and by discards
 (DESIGN.md §13.2).

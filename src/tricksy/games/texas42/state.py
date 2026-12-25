@@ -117,6 +117,9 @@ class HandState:
     hands: Mapping[Seat, tuple[Domino, ...]] = field(default_factory=dict)
     bids: tuple[Bid, ...] = ()
     pending_bid: PendingBid | None = None
+    #: Proposals a partner has turned down, oldest first. They are not bids and change nothing about
+    #: the auction, but the table heard them, and a bidder must be able to remember being refused.
+    declined_bids: tuple[PendingBid, ...] = ()
     declarer: Seat | None = None
     contract: str | None = None
     trump: Trump = None

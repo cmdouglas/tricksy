@@ -434,14 +434,14 @@ Phase 4 (notifications) is complete; see ROADMAP.md for the full 4.1-4.7 breakdo
   test now asserts that rather than assuming silence. With this, Phase 4's exit criteria
   (ROADMAP.md) are all met.
 
-Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
+Phase 6 (bot players) is complete; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 
 - **6.1 (the auction in the view)** is complete. `project()` called the auction public but never
   included it, so nobody could see the bids, what the declarer needed, or what a plunge
   confirmation was confirming. The view now carries `bids`, `high_bid` (stated by the engine through
   `bidding.highest_bid`, since ranking bids is a rule) and `pending_bid`, and `render.py` shows all
   three. `GameResponse.version` is new and read-only: it lets a client key a move to the turn it was
-  chosen from. A *declined* plunge still leaves no trace in the view (6.8).
+  chosen from.
 - **6.2 (simulator and sampler)** is complete: the new `tricksy.bots` package, which has no policy
   yet. It may import the rules but not storage, the API, the CLI, or the engine's
   `game`/`projection` (`tests/bots/test_layering.py`), so a view is its only way into a game.
@@ -463,11 +463,10 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   it never makes a bid it expects to fail more often than not (`_HONEST`). It uses ten times the
   samples of a play, because too few make hopeless hands look biddable: **tournaments barely notice
   junk bids, so check `--bids-made` too when changing this.**
-- **6.5 (playing the special contracts)** is complete, so a bot can finish any game, though it never
-  bids a special contract itself (6.8). `heuristics.PLAYOUTS` maps each contract to how its imagined
+- **6.5 (playing the special contracts)** is complete, so a bot can finish any game. `heuristics.PLAYOUTS` maps each contract to how its imagined
   hands are played; **a new contract needs an entry there** as well as in `_MADE`, and a test fails
   without one. `bidding.answer_proposal` accepts or declines a plunge by the chance of winning the
-  game, the one place the bot looks at the score. `tournament.py --contract` measures one contract.
+  game. `tournament.py --contract` measures one contract.
 - **6.6 (accounts and seating)** is complete. `storage/bots.py` holds three ordinary accounts flagged
   `is_bot`; `POST /games/{id}/bots` seats one through the same `join_seat` everybody uses, and
   `allow_bots` on `META` lets a table refuse. **The flag is for showing people: do not branch on it
@@ -478,6 +477,13 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
   key it touches, so **a new storage call there needs the policy in `infra/stack.py` to match**.
   Reads that decide something (`get_state`, `get_lobby`, `find_request`, `player_for_token`) must
   stay strongly consistent: no local test can catch a stale one.
+
+- **6.8 (bidding the special contracts)** is complete. `HandState.declined_bids` remembers a refused
+  plunge, and `_decode_hand_state` reads it with a default, since hands stored earlier lack it.
+  `bidding.choose_bid` now compares the chance of winning the *game*, because specials stake more
+  than one mark. Bots bid nello readily, and plunge almost only when far behind: that is
+  deliberate, not a bug (DESIGN.md §13.2). `tournament.py --games` compares whole games, and its
+  `points` policy is the bot without this.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -598,14 +604,14 @@ src/tricksy/notifications/  the send channel (Phase 4, complete). Imports nothin
                      send_notifications (injectable I/O): who gets emailed, when (4.5)
     pump.py         poll()/main(); `python -m tricksy.notifications.pump` polls the stream
                      locally and calls the handler with a Lambda-shaped batch (4.4)
-src/tricksy/bots/       bot players (Phase 6, in progress). A client that knows the rules; sees only a view
+src/tricksy/bots/       bot players (Phase 6, complete). A client that knows the rules; sees only a view
     tiles.py        tiles as ints, sets of tiles as bitmasks (6.2)
     rules.py        hand_rules: one hand's lookup tables, built by asking the engine's Contract (6.2)
     simulator.py    Table (public state) and play_out(table, hands, policy) (6.2)
     knowledge.py    read_view: projected view -> Table plus what the seat can deduce (6.2)
     sampler.py      DealSampler: uniform draws from the deals consistent with that (6.2)
     heuristics.py   how the imagined hands are played out, per contract (6.3, 6.5)
-    bidding.py      choose_bid, choose_trump and answer_proposal (6.4, 6.5)
+    bidding.py      choose_bid, choose_trump and answer_proposal (6.4, 6.5, 6.8)
     policy.py       choose(view, house_rules, rng) -> one of the view's legal moves (6.3)
 src/tricksy/runner/     takes the bots' turns (6.7). A client of the API; storage only to sign in
     turns.py        play_turns: fetch, choose, submit, until it is somebody else's turn

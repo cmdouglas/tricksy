@@ -89,6 +89,56 @@ def test_a_dealer_everyone_passed_to_bids_the_minimum_on_a_poor_hand() -> None:
     assert _choose(state)["points"] == 30
 
 
+#: Nothing that could be made to take a trick, except perhaps by its own lead.
+_LOWEST = "1-0 2-0 3-0 2-1 3-1 4-0 0-0"
+#: All seven of the tiles nearest to seven pips, which win every trick between them.
+_ALL_SEVENS = "6-1 5-2 4-3 6-0 6-2 5-1 5-3"
+
+
+@pytest.mark.parametrize(("hand", "contract"), [(_LOWEST, "nello"), (_ALL_SEVENS, "sevens")])
+def test_a_hand_made_for_a_special_contract_bids_it(hand: str, contract: str) -> None:
+    config = HouseRules(enabled_contracts=frozenset({"standard", contract}))
+    state = make_game(custom_deal(east=_tiles(hand)), config=config)
+    chosen = _choose(state)
+    assert (chosen["contract"], chosen["marks"]) == (contract, 1)
+
+
+def test_a_contract_the_house_does_not_play_is_never_bid() -> None:
+    config = HouseRules(enabled_contracts=frozenset({"standard"}))
+    chosen = _choose(make_game(custom_deal(east=_tiles(_LOWEST)), config=config))
+    assert chosen.get("contract") is None
+
+
+def test_a_plunge_is_proposed_when_far_behind_and_not_again_after_a_refusal() -> None:
+    """Even the best plunge hand usually fails, so asking is only worth it when the marks are."""
+    hands = custom_deal(east=_tiles(_FOUR_DOUBLES))
+    assert _choose(make_game(hands)).get("contract") != "plunge"
+
+    state = make_game(hands, marks={Team.NORTH_SOUTH: 6, Team.EAST_WEST: 2})
+    proposal = _choose(state)
+    assert (proposal["contract"], proposal["marks"]) == ("plunge", 4)
+
+    state = apply_move(state, _bid(Seat.EAST, "plunge", 4), rng=Random(0))
+    state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=False), rng=Random(0))
+    assert state.to_act is Seat.EAST
+    assert _choose(state).get("contract") != "plunge"
+
+
+def test_a_partners_special_contract_is_trusted() -> None:
+    """East has bid nello and West could too, for one mark more. Most deals would beat East's, but
+    East has seen its hand and we have not."""
+    state = make_game(
+        custom_deal(east=_tiles(_RUBBISH), west=_tiles("2-0 3-0 2-1 3-1 4-1 5-0 6-4"))
+    )
+    state = apply_move(state, _bid(Seat.EAST, "nello", 1), rng=Random(0))
+    state = apply_move(state, Pass(actor=player_of(Seat.SOUTH)), rng=Random(0))
+    assert _choose(state)["kind"] == "PASS"
+
+
+def _bid(seat: Seat, contract: str, marks: int) -> PlaceBid:
+    return PlaceBid(actor=player_of(seat), contract=contract, marks=marks)
+
+
 def test_a_mark_bid_cannot_be_topped_with_points_so_the_bot_passes() -> None:
     state = make_game(custom_deal(south=_tiles(_POWERHOUSE)))
     nello = PlaceBid(actor=player_of(Seat.EAST), contract="nello", marks=1)
