@@ -128,6 +128,23 @@ class HandState:
 
 
 @dataclass(frozen=True, slots=True)
+class FinishedHand:
+    """A hand that has been played out and scored, for showing how it ended.
+
+    Everything here was public at the table. There is no ``hands`` field, so the tiles nello's
+    sitting-out partner never played are not here to be shown by mistake.
+    """
+
+    dealer: Seat
+    bids: tuple[Bid, ...]
+    declarer: Seat
+    contract: str
+    trump: Trump
+    tricks: tuple[Trick, ...]
+    marks_won: Mapping[Team, int]
+
+
+@dataclass(frozen=True, slots=True)
 class GameState:
     """Full server-side state, including every hand. Never sent to a client as-is - see
     :func:`tricksy.games.texas42.projection.project`."""
@@ -139,3 +156,6 @@ class GameState:
     marks: Mapping[Team, int] = field(default_factory=dict)
     hand: HandState | None = None
     to_act: Seat | None = None
+    #: The hand before this one. The move that ends a hand also deals the next, so without this
+    #: nobody would ever see a hand's last tile or its result.
+    last_hand: FinishedHand | None = None

@@ -590,3 +590,44 @@ def test_no_foreign_tile_ever_appears_in_rendered_output(contract_name: str) -> 
             rendered = render.render_game(_seated_game(view))
             leaked = hidden & set(_TILE_RE.findall(rendered))
             assert not leaked, f"{contract_name}, seat {seat}: leaked {leaked}"
+
+
+_LAST_HAND: dict[str, Any] = {
+    "dealer": 3,
+    "bids": [],
+    "high_bid": {"seat": 2, "contract": None, "points": 30, "marks": None},
+    "declarer": 2,
+    "contract": "standard",
+    "trump": 5,
+    "completed_tricks": [],
+    "marks_won": {"north_south": 1, "east_west": 0},
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, "last hand: south bid 30 (standard, fives) and made it: NS +1"),
+        (
+            {"marks_won": {"north_south": 0, "east_west": 1}},
+            "last hand: south bid 30 (standard, fives) and was set: EW +1",
+        ),
+        (
+            {
+                "high_bid": {"seat": 1, "contract": "nello", "points": None, "marks": 2},
+                "declarer": 1,
+                "contract": "nello",
+                "trump": None,
+                "marks_won": {"north_south": 0, "east_west": 2},
+            },
+            "last hand: east bid nello, 2 marks (no trump) and made it: EW +2",
+        ),
+    ],
+)
+def test_the_last_hands_result_takes_one_line(changes: dict[str, Any], expected: str) -> None:
+    rendered = render.render_game(_seated_game(_view(last_hand=_LAST_HAND | changes)))
+    assert expected in rendered.splitlines()
+
+
+def test_no_line_for_a_last_hand_there_has_not_been() -> None:
+    assert "last hand" not in render.render_game(_seated_game(_view(last_hand=None)))

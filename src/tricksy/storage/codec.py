@@ -25,6 +25,7 @@ from tricksy.games.texas42.events import (
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import (
     Bid,
+    FinishedHand,
     GameState,
     HandState,
     PendingBid,
@@ -144,6 +145,31 @@ def _decode_hand_state(data: Mapping[str, Any]) -> HandState:
     )
 
 
+def _encode_finished_hand(hand: FinishedHand) -> AttributeMap:
+    return {
+        "dealer": hand.dealer.value,
+        "bids": [_encode_bid(bid) for bid in hand.bids],
+        "declarer": hand.declarer.value,
+        "contract": hand.contract,
+        "trump": hand.trump.value if hand.trump is not None else None,
+        "tricks": [_encode_trick(trick) for trick in hand.tricks],
+        "marks_won": {str(team.value): marks for team, marks in hand.marks_won.items()},
+    }
+
+
+def _decode_finished_hand(data: Mapping[str, Any]) -> FinishedHand:
+    trump = data["trump"]
+    return FinishedHand(
+        dealer=Seat(data["dealer"]),
+        bids=tuple(_decode_bid(bid) for bid in data["bids"]),
+        declarer=Seat(data["declarer"]),
+        contract=data["contract"],
+        trump=Suit(trump) if trump is not None else None,
+        tricks=tuple(_decode_trick(trick) for trick in data["tricks"]),
+        marks_won={Team(int(key)): marks for key, marks in data["marks_won"].items()},
+    )
+
+
 def encode_house_rules(rules: HouseRules) -> AttributeMap:
     return {
         "enabled_contracts": sorted(rules.enabled_contracts),
@@ -175,12 +201,16 @@ def encode_game_state(state: GameState) -> AttributeMap:
         "marks": {str(team.value): total for team, total in state.marks.items()},
         "hand": _encode_hand_state(state.hand) if state.hand is not None else None,
         "to_act": state.to_act.value if state.to_act is not None else None,
+        "last_hand": (
+            _encode_finished_hand(state.last_hand) if state.last_hand is not None else None
+        ),
     }
 
 
 def decode_game_state(data: Mapping[str, Any]) -> GameState:
     hand = data["hand"]
     to_act = data["to_act"]
+    last_hand = data.get("last_hand")  # absent from games stored before ROADMAP.md 8.2
     return GameState(
         game_id=data["game_id"],
         config=decode_house_rules(data["config"]),
@@ -189,6 +219,7 @@ def decode_game_state(data: Mapping[str, Any]) -> GameState:
         marks={Team(int(key)): value for key, value in data["marks"].items()},
         hand=_decode_hand_state(hand) if hand is not None else None,
         to_act=Seat(to_act) if to_act is not None else None,
+        last_hand=_decode_finished_hand(last_hand) if last_hand is not None else None,
     )
 
 

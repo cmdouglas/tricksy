@@ -492,6 +492,11 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   version. There is no game-over email. `notifications_for` reports a turn at every new version, not
   only when `is_my_turn` flips; the bot runner shares it, and its filter in `infra/stack.py` still
   wakes it on the flip alone.
+- **8.2 (what the server has to add)** is complete. `GameState.last_hand` is a `FinishedHand`, which has
+  no `hands` field on purpose. It reuses the current hand's 28 tiles, so **a leakage test must check it
+  apart from the rest of the view**. `/web/players` and `/web/sessions` put the token in a cookie;
+  `api/deps.py` reads the `Authorization` header first. `notifications/web.py`'s `web_url()` is the only
+  source for links in emails: never build one from a request.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -581,7 +586,7 @@ src/tricksy/storage/    DynamoDB event log + materialized state   (Phases 1, 2 a
     schema.py       create_table(dynamodb, name); `python -m tricksy.storage.schema` (3.6);
                      stream enabled, NEW_AND_OLD_IMAGES (4.4)
 src/tricksy/api/        FastAPI app behind Mangum                 (Phases 2, 2.7 and 4.2, ongoing)
-    app.py          the twenty-nine endpoints; `_submit` is the one write path behind the one
+    app.py          the thirty-one endpoints; `_submit` is the one write path behind the one
                      move endpoint, POST /games/{id}/moves (2.4, multi-game hedges)
     deps.py         table/sender handles and the bearer-token dependency, all overridable (2.4, 4.2)
     schemas.py      pydantic request/response bodies; MoveRequest discriminates every move
@@ -609,6 +614,7 @@ src/tricksy/notifications/  the send channel (Phase 4, complete). Imports nothin
     handler.py      lambda_handler over notifications_for (pure classifier) and
                      send_notifications: mails invitations, queues turns (4.5, 8.1)
     turn_queue.py   where a turn waits ten minutes: SQS on AWS, in memory locally (8.1)
+    web.py          web_url(): the site's address, from TRICKSY_WEB_URL only (8.2)
     turn_emails.py  the queue's lambda_handler: mails a turn still waiting (8.1)
     pump.py         poll()/main(); `python -m tricksy.notifications.pump` polls the stream
                      locally and calls the handler with a Lambda-shaped batch (4.4)

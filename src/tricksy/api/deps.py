@@ -17,10 +17,10 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated, Any
 
 import boto3
-from fastapi import Depends, Header
+from fastapi import Cookie, Depends, Header, Response
 
 from tricksy.games.texas42.state import PlayerId
-from tricksy.notifications import EmailSender, get_sender
+from tricksy.notifications import EmailSender, get_sender, web_url
 from tricksy.storage.accounts import player_for_token
 
 from .errors import not_authenticated
@@ -64,13 +64,40 @@ TableDep = Annotated[Table, Depends(get_table)]
 EmailSenderDep = Annotated[EmailSender, Depends(get_sender)]
 
 
-def get_bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:
-    """The raw token from ``Authorization: Bearer <token>``.
+#: Holds a browser's bearer token (DESIGN.md §6.1).
+SESSION_COOKIE = "tricksy_session"
+
+#: Tokens do not expire, and this is the longest a browser will keep a cookie.
+_COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+
+
+def _cookie_attributes() -> dict[str, Any]:
+    """``Secure`` unless the site itself is on plain ``http``, as it is on a developer's machine."""
+    secure = not (web_url() or "").startswith("http://")
+    return {"path": "/", "httponly": True, "samesite": "strict", "secure": secure}
+
+
+def set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(SESSION_COOKIE, token, max_age=_COOKIE_MAX_AGE, **_cookie_attributes())
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, **_cookie_attributes())
+
+
+def get_bearer_token(
+    authorization: Annotated[str | None, Header()] = None,
+    session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> str:
+    """The raw token from ``Authorization: Bearer <token>`` or, without that header, from the cookie
+    a browser signed in with.
 
     Separate from :func:`get_current_player` because signing out needs the token itself, to
     revoke exactly the one this request arrived with rather than every device a player has.
     """
     if not authorization:
+        if session:
+            return session
         raise not_authenticated()
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():

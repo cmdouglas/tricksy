@@ -14,7 +14,7 @@ from __future__ import annotations
 from random import Random
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Response, status
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.errors import RulesError
@@ -23,7 +23,7 @@ from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import GameId, PlayerId
-from tricksy.notifications import render_password_reset, render_verify_contact
+from tricksy.notifications import render_password_reset, render_verify_contact, web_url
 from tricksy.storage.accounts import (
     ContactChannel,
     Player,
@@ -82,7 +82,15 @@ from tricksy.storage.rule_sets import (
     update_rule_set,
 )
 
-from .deps import BearerToken, CurrentPlayer, EmailSenderDep, IdempotencyKey, TableDep
+from .deps import (
+    BearerToken,
+    CurrentPlayer,
+    EmailSenderDep,
+    IdempotencyKey,
+    TableDep,
+    clear_session_cookie,
+    set_session_cookie,
+)
 from .errors import install_error_handlers, invalid_request, not_a_player, not_started
 from .schemas import (
     AddBotRequest,
@@ -110,6 +118,7 @@ from .schemas import (
     RuleSetRequest,
     RuleSetResponse,
     SetContactNotifyRequest,
+    SignedInResponse,
     SignInRequest,
     TokenResponse,
     VerifyContactRequest,
@@ -175,10 +184,34 @@ def sign_in(table: TableDep, body: SignInRequest) -> TokenResponse:
 
 
 @app.delete("/sessions/current", status_code=status.HTTP_204_NO_CONTENT)
-def sign_out(table: TableDep, player_id: CurrentPlayer, token: BearerToken) -> None:
+def sign_out(
+    table: TableDep, player_id: CurrentPlayer, token: BearerToken, response: Response
+) -> None:
     """Revokes the token this request arrived with, and only that one, so signing out on one
     device leaves the others alone."""
     revoke_token(table, player_id, hash_token(token))
+    clear_session_cookie(response)
+
+
+@app.post("/web/players", status_code=status.HTTP_201_CREATED)
+def register_in_browser(
+    table: TableDep, body: RegisterRequest, response: Response
+) -> SignedInResponse:
+    """:func:`register`, with the token in a cookie rather than the response (DESIGN.md §6.1)."""
+    return _into_cookie(register(table, body), response)
+
+
+@app.post("/web/sessions", status_code=status.HTTP_201_CREATED)
+def sign_in_in_browser(
+    table: TableDep, body: SignInRequest, response: Response
+) -> SignedInResponse:
+    """:func:`sign_in`, likewise."""
+    return _into_cookie(sign_in(table, body), response)
+
+
+def _into_cookie(signed_in: TokenResponse, response: Response) -> SignedInResponse:
+    set_session_cookie(response, signed_in.token)
+    return SignedInResponse(player_id=signed_in.player_id, username=signed_in.username)
 
 
 @app.get("/players/me")
@@ -232,7 +265,9 @@ def begin_contact_verification(
     4.5): verification has to happen synchronously, since the token it mails is the only proof
     the player is told to redeem."""
     token = begin_verification(table, player_id, address)
-    subject, body = render_verify_contact({"address": address, "token": token})
+    subject, body = render_verify_contact(
+        {"address": address, "token": token, "web_url": web_url()}
+    )
     sender.send(address, subject, body)
 
 
@@ -271,7 +306,7 @@ def request_password_reset(
     if verified is None:
         return
     token = begin_password_reset(table, player_id)
-    subject, body_text = render_password_reset({"token": token})
+    subject, body_text = render_password_reset({"token": token, "web_url": web_url()})
     sender.send(verified.address, subject, body_text)
 
 

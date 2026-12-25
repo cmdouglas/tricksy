@@ -175,6 +175,8 @@ class TricksyStack(Stack):
             removal_policy=RemovalPolicy.DESTROY,
         )
 
+        from_address = _require_env(_SES_FROM_ADDRESS_ENV)
+
         self.api_function = Function(
             self,
             "ApiFunction",
@@ -186,6 +188,9 @@ class TricksyStack(Stack):
                 # TRICKSY_DYNAMODB_ENDPOINT is deliberately absent: unset means "real AWS" to
                 # tricksy.api.deps.
                 "TRICKSY_TABLE_NAME": self.table.table_name,
+                # It sends the verification and password reset emails itself.
+                "TRICKSY_EMAIL_SENDER": "ses",
+                _SES_FROM_ADDRESS_ENV: from_address,
             },
             # Under API Gateway HTTP API's 30s hard integration ceiling.
             timeout=Duration.seconds(29),
@@ -205,8 +210,6 @@ class TricksyStack(Stack):
         # the 4-day default - the point is giving the operator (the DLQ-depth alarm below) time
         # to investigate before it's lost rather than losing it quickly.
         self.notifier_dlq = Queue(self, "NotifierDlq", retention_period=Duration.days(14))
-
-        from_address = _require_env(_SES_FROM_ADDRESS_ENV)
 
         notifier_log_group = LogGroup(
             self,
@@ -395,7 +398,7 @@ class TricksyStack(Stack):
                 *(identity.email_identity_arn for identity in recipient_identities),
             ],
         )
-        for function in (self.notifier_function, self.turn_email_function):
+        for function in (self.api_function, self.notifier_function, self.turn_email_function):
             function.add_to_role_policy(send_email)
 
         # Small on purpose (ROADMAP.md 5.5): enough to know something broke, and no more. The
