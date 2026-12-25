@@ -10,10 +10,10 @@ from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.notifications import handler
 from tricksy.notifications.handler import Notification, notifications_for, send_notifications
-from tricksy.storage.accounts import ContactChannel, create_player
-from tricksy.storage.bots import create_bots
+from tricksy.notifications.turn_queue import Turn
+from tricksy.storage.invites import invite_player, revoke_invite
 
-from ._helpers import FakeSender
+from ._helpers import FakeSender, player_with_contact
 
 _serializer = TypeSerializer()
 
@@ -69,15 +69,38 @@ def test_your_turn_transition_is_classified() -> None:
     assert notifications_for([record]) == [Notification("your_turn", "g1", "p1", version=4)]
 
 
-def test_game_over_transition_is_classified() -> None:
+def test_leading_again_after_winning_a_trick_is_a_new_turn() -> None:
     record = _game_record(
         "p1",
         "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 9},
+        old={"is_my_turn": True, "status": "ACTIVE", "version": 8},
+        new={"is_my_turn": True, "status": "ACTIVE", "version": 9},
+    )
+
+    assert notifications_for([record]) == [Notification("your_turn", "g1", "p1", version=9)]
+
+
+def test_the_first_turn_of_a_game_counts() -> None:
+    """A seat has no version until the game is dealt."""
+    record = _game_record(
+        "p1",
+        "g1",
+        old={"is_my_turn": False, "status": "WAITING"},
+        new={"is_my_turn": True, "status": "ACTIVE", "version": 1},
+    )
+
+    assert notifications_for([record]) == [Notification("your_turn", "g1", "p1", version=1)]
+
+
+def test_the_end_of_a_game_says_nothing() -> None:
+    record = _game_record(
+        "p1",
+        "g1",
+        old={"is_my_turn": True, "status": "ACTIVE", "version": 9},
         new={"is_my_turn": False, "status": "COMPLETE", "version": 10},
     )
 
-    assert notifications_for([record]) == [Notification("game_over", "g1", "p1", version=10)]
+    assert notifications_for([record]) == []
 
 
 def test_invite_insert_is_classified() -> None:
@@ -165,342 +188,104 @@ def test_other_player_sk_prefixes_are_ignored() -> None:
     assert notifications_for(records) == []
 
 
-def test_transition_missing_version_is_not_claimable() -> None:
-    """A game predating this phase's version stamp - or any malformed item - must be skipped
-    rather than emitted with version=None, which would make the dedup condition permanently
-    unsatisfiable."""
-    record = _game_record(
-        "p1",
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE"},
-        new={"is_my_turn": True, "status": "ACTIVE"},
-    )
-
-    assert notifications_for([record]) == []
-
-
-def test_your_turn_and_game_over_cannot_both_fire_from_one_record() -> None:
-    record = _game_record(
-        "p1",
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 4},
-        new={"is_my_turn": True, "status": "COMPLETE", "version": 5},
-    )
-
-    notifications = notifications_for([record])
-
-    assert len(notifications) == 1
-    assert notifications[0].kind == "your_turn"
-
-
 # ------------------------------------------------------------------------- send_notifications
 
 
-def _player_with_contact(
-    table: Table, username: str, *, verified: bool = True, notify: bool = True, kind: str = "email"
-) -> str:
-    player = create_player(
-        table,
-        username,
-        "password123",
-        contacts=[
-            ContactChannel(kind, f"{username}@example.com", verified=verified, notify=notify)
-        ],
-    )
-    return player.player_id
+class _Recorder:
+    def __init__(self) -> None:
+        self.turns: list[Turn] = []
+
+    def put(self, turn: Turn) -> None:
+        self.turns.append(turn)
 
 
-def test_your_turn_sends_email_and_stamps_notified_version(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice")
+def _invited(table: Table, username: str = "alice", **contact: Any) -> tuple[str, dict[str, Any]]:
+    """Somebody with an invitation to g1, and the stream record that says so."""
+    player_id = player_with_contact(table, username, **contact)
+    invite_player(table, "g1", player_id, username, inviter_username="north")
+    return player_id, _invite_record(player_id, "g1", invited_by="north")
+
+
+def _is_marked(table: Table, player_id: str) -> bool:
+    item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "INVITE#g1"})["Item"]
+    return bool(item.get("notified"))
+
+
+def test_a_turn_is_queued_and_not_mailed(table: Table) -> None:
+    player_id = player_with_contact(table, "alice")
     record = _game_record(
         player_id,
         "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
+        old={"is_my_turn": False, "version": 3},
+        new={"is_my_turn": True, "version": 4},
     )
+    sender, turns = FakeSender(), _Recorder()
+
+    send_notifications(table, sender, turns, [record])
+
+    assert turns.turns == [Turn("g1", player_id, 4)]
+    assert sender.sent == []
+
+
+def test_an_invitation_is_mailed_at_once_and_only_once(table: Table) -> None:
+    player_id, record = _invited(table)
     sender = FakeSender()
 
-    send_notifications(table, sender, [record])
+    send_notifications(table, sender, _Recorder(), [record])
+    send_notifications(table, sender, _Recorder(), [record])  # redelivered
 
-    assert len(sender.sent) == 1
-    email = sender.sent[0]
-    assert email.to == "alice@example.com"
-    assert "your turn" in email.subject.lower()
-    assert "g1" in email.body
-
-    item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "GAME#g1"})["Item"]
-    assert item["notified_version"] == 4
+    assert [email.to for email in sender.sent] == ["alice@example.com"]
+    assert "north" in sender.sent[0].body
+    assert _is_marked(table, player_id)
 
 
-def test_a_failed_send_leaves_the_transition_unclaimed_and_retryable(table: Table) -> None:
-    """ROADMAP.md 5.0: claiming happened before the send used to mean a send failure was silently
-    lost - a batch retry would redeliver the record but find it already claimed. Now the claim
-    only happens after a successful send, so a retry of the same record actually retries it."""
-    player_id = _player_with_contact(table, "alice")
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
+def test_an_invitation_that_could_not_be_sent_is_tried_again(table: Table) -> None:
+    player_id, record = _invited(table)
     sender = FakeSender(fail_next=RuntimeError("SES is down"))
 
     with pytest.raises(RuntimeError):
-        send_notifications(table, sender, [record])
-    assert sender.sent == []
-    assert (
-        table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "GAME#g1"})
-        .get("Item", {})
-        .get("notified_version")
-        is None
-    )
+        send_notifications(table, sender, _Recorder(), [record])
+    assert not _is_marked(table, player_id)
 
-    send_notifications(table, sender, [record])  # batch retry redelivers the same record
-
-    assert len(sender.sent) == 1
-    item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "GAME#g1"})["Item"]
-    assert item["notified_version"] == 4
-
-
-def test_duplicate_record_sends_nothing_second_time(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice")
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-    send_notifications(table, sender, [record])  # redelivered
-
+    send_notifications(table, sender, _Recorder(), [record])
     assert len(sender.sent) == 1
 
 
-def test_game_over_reads_final_scores_from_meta(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice")
-    table.put_item(
-        Item={
-            "PK": "GAME#g1",
-            "SK": "META",
-            "scores": {"north_south": 7, "east_west": 3},
-        }
-    )
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 9},
-        new={"is_my_turn": False, "status": "COMPLETE", "version": 10},
-    )
+def test_a_withdrawn_invitation_is_not_mailed_or_brought_back(table: Table) -> None:
+    player_id, record = _invited(table)
+    revoke_invite(table, "g1", player_id)
     sender = FakeSender()
 
-    send_notifications(table, sender, [record])
-
-    assert len(sender.sent) == 1
-    assert "7" in sender.sent[0].body
-    assert "3" in sender.sent[0].body
-
-
-def test_game_over_still_sends_when_meta_has_no_scores(table: Table) -> None:
-    """A degraded email beats a dropped one: `_claim` has already succeeded by the time the scores
-    are read, so this transition will never be retried."""
-    player_id = _player_with_contact(table, "alice")
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 9},
-        new={"is_my_turn": False, "status": "COMPLETE", "version": 10},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-
-    assert len(sender.sent) == 1
-    assert "g1" in sender.sent[0].body
-
-
-def test_game_over_renders_whatever_score_labels_meta_carries(table: Table) -> None:
-    """The handler names no scoring side of its own - a game that scores per player rather than
-    per partnership needs no change here (DESIGN.md §11)."""
-    player_id = _player_with_contact(table, "alice")
-    table.put_item(
-        Item={"PK": "GAME#g1", "SK": "META", "scores": {"alice": 12, "bob": 4, "carol": 9}}
-    )
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 9},
-        new={"is_my_turn": False, "status": "COMPLETE", "version": 10},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-
-    body = sender.sent[0].body
-    assert "Alice 12" in body
-    assert "Bob 4" in body
-    assert "Carol 9" in body
-
-
-def test_invite_sends_with_invited_by(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice")
-    record = _invite_record(player_id, "g1", invited_by="north", created_at="2026-01-01T00:00:00")
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-
-    assert len(sender.sent) == 1
-    assert "north" in sender.sent[0].body
-
-    item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "INVITE#g1"})["Item"]
-    assert item["notified"] is True
-
-
-def test_duplicate_invite_insert_sends_nothing_second_time(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice")
-    record = _invite_record(player_id, "g1", invited_by="north", created_at="2026-01-01T00:00:00")
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-    send_notifications(table, sender, [record])
-
-    assert len(sender.sent) == 1
-
-
-def test_unverified_channel_sends_nothing_but_still_claims(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice", verified=False)
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
+    send_notifications(table, sender, _Recorder(), [record])
 
     assert sender.sent == []
-    item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "GAME#g1"})["Item"]
-    assert item["notified_version"] == 4
+    assert "Item" not in table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": "INVITE#g1"})
 
 
-def test_muted_channel_sends_nothing(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice", notify=False)
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
+@pytest.mark.parametrize("contact", [{"verified": False}, {"notify": False}, {"kind": "sms"}])
+def test_an_invitation_with_nowhere_to_go_is_done_with(
+    table: Table, contact: dict[str, Any]
+) -> None:
+    player_id, record = _invited(table, **contact)
     sender = FakeSender()
 
-    send_notifications(table, sender, [record])
+    send_notifications(table, sender, _Recorder(), [record])
 
     assert sender.sent == []
-
-
-def test_no_contacts_sends_nothing(table: Table) -> None:
-    player = create_player(table, "alice", "password123")
-    record = _game_record(
-        player.player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-
-    assert sender.sent == []
-
-
-def test_a_bot_is_never_emailed(table: Table) -> None:
-    """Nothing here knows what a bot is. They have no contact channels, and that is enough."""
-    sender = FakeSender()
-    for bot in create_bots(table):
-        record = _game_record(
-            bot.player_id,
-            "g1",
-            old={"is_my_turn": False, "status": "ACTIVE", "version": 1},
-            new={"is_my_turn": True, "status": "ACTIVE", "version": 2},
-        )
-        send_notifications(table, sender, [record, _invite_record(bot.player_id, "g1")])
-
-    assert sender.sent == []
-
-
-def test_non_email_channel_kind_is_ignored(table: Table) -> None:
-    player_id = _player_with_contact(table, "alice", kind="sms")
-    record = _game_record(
-        player_id,
-        "g1",
-        old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-        new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-    )
-    sender = FakeSender()
-
-    send_notifications(table, sender, [record])
-
-    assert sender.sent == []
-
-
-def test_missing_player_is_skipped_without_crashing_the_batch(table: Table) -> None:
-    real_player_id = _player_with_contact(table, "alice")
-    records = [
-        _game_record(
-            "no-such-player",
-            "g1",
-            old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-            new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-        ),
-        _game_record(
-            real_player_id,
-            "g2",
-            old={"is_my_turn": False, "status": "ACTIVE", "version": 3},
-            new={"is_my_turn": True, "status": "ACTIVE", "version": 4},
-        ),
-    ]
-    sender = FakeSender()
-
-    send_notifications(table, sender, records)
-
-    assert len(sender.sent) == 1
-    assert sender.sent[0].to == "alice@example.com"
+    assert _is_marked(table, player_id)
 
 
 # ------------------------------------------------------------------------- lambda_handler
 
 
-def test_lambda_handler_delegates_records_to_send_notifications(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[Any] = []
+def test_lambda_handler_passes_the_records_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(handler, "default_table", lambda: "table")
+    monkeypatch.setattr(handler, "get_sender", lambda: "sender")
+    monkeypatch.setattr(handler, "default_queue", lambda: "queue")
+    monkeypatch.setattr(handler, "send_notifications", lambda *args: calls.append(args))
 
-    def fake_send_notifications(table: Any, sender: Any, records: Any) -> None:
-        calls.append((table, sender, list(records)))
-
-    monkeypatch.setattr(handler, "_get_table", lambda: "the-table")
-    monkeypatch.setattr(handler, "get_sender", lambda: "the-sender")
-    monkeypatch.setattr(handler, "send_notifications", fake_send_notifications)
-
-    handler.lambda_handler({"Records": [{"eventName": "INSERT"}]})
-
-    assert calls == [("the-table", "the-sender", [{"eventName": "INSERT"}])]
-
-
-def test_lambda_handler_defaults_missing_records_key_to_empty(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[Any] = []
-
-    def fake_send_notifications(table: Any, sender: Any, records: Any) -> None:
-        calls.append(list(records))
-
-    monkeypatch.setattr(handler, "_get_table", lambda: "the-table")
-    monkeypatch.setattr(handler, "get_sender", lambda: "the-sender")
-    monkeypatch.setattr(handler, "send_notifications", fake_send_notifications)
-
+    handler.lambda_handler({"Records": ["r"]})
     handler.lambda_handler({})
 
-    assert calls == [[]]
+    assert calls == [("table", "sender", "queue", ["r"]), ("table", "sender", "queue", [])]

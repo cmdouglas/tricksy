@@ -76,9 +76,9 @@ def test_function_can_send_email(template: Template) -> None:
 
 def test_dlq_exists(template: Template) -> None:
     queues = template.find_resources("AWS::SQS::Queue")
-    assert len(queues) == 2  # the other is the bot runner's
-    for queue in queues.values():
-        assert queue["Properties"]["MessageRetentionPeriod"] == 14 * 24 * 60 * 60
+    kept = [queue["Properties"].get("MessageRetentionPeriod") for queue in queues.values()]
+    # The notifier's, the turn emails' and the bot runner's, beside the turn queue itself.
+    assert sorted(kept, key=str) == [14 * 24 * 60 * 60] * 3 + [None]
 
 
 def test_event_source_mapping(template: Template) -> None:
@@ -120,6 +120,7 @@ def test_send_permission_covers_sender_and_sandbox_recipients(template: Template
         for statement in policy["Properties"]["PolicyDocument"]["Statement"]
         if statement["Action"] == "ses:SendEmail"
     ]
-    assert len(statements) == 1
-    # The domain identity plus one per dogfood recipient.
-    assert len(statements[0]["Resource"]) == 3
+    assert len(statements) == 2  # the notifier's and the turn emails'
+    for statement in statements:
+        # The domain identity plus one per dogfood recipient.
+        assert len(statement["Resource"]) == 3

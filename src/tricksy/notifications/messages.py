@@ -6,16 +6,11 @@ reason. These renderers do not decide who gets notified or when; that is ROADMAP
 which will call the function it needs by name, the same way ``tricksy.cli``'s command handlers call
 ``render.render_game`` and friends directly rather than through a dispatch table.
 
-Every dict shares ``game_id`` (game ids double as join codes, DESIGN.md §4.1, so there is no
-separate join-code key) and ``recipient_username``. ``render_game_over``'s ``scores`` key is an
-open ``{label: int}`` map, passed through from ``META.scores`` exactly as stored - deliberately not
-a fixed pair of partnership keys, so nothing in this package encodes how any one game scores
-(DESIGN.md §11). ``render_invite``'s
-``invited_by`` key does not exist in storage yet - ``invite_player`` currently writes only
-``{game_id, created_at}`` - 4.5 adds it; this module just assumes it will be present.
+Every dict shares ``game_id`` (game ids double as join codes, DESIGN.md §4.1) and
+``recipient_username``.
 
 ``render_verify_contact`` (ROADMAP.md 4.2) and ``render_password_reset`` (ROADMAP.md 4.3) are the
-odd ones out: neither is driven by a ``PLAYER#`` item transition the way the other three are
+odd ones out: neither is driven by a ``PLAYER#`` item transition the way the other two are
 (4.5) - both are sent synchronously from the API layer, the moment a contact channel is added or
 a reset is requested. Neither takes a ``recipient_username`` either: the address being verified,
 or the token being redeemed, is enough to identify who is being written to.
@@ -30,31 +25,7 @@ def render_your_turn(data: dict[str, Any]) -> tuple[str, str]:
     """Expects: game_id, recipient_username."""
     game_id = data["game_id"]
     subject = f"It's your turn in game {game_id}"
-    body = f"Hi {data['recipient_username']},\n\nIt's your turn in game {game_id}."
-    return subject, body
-
-
-def _score_label(label: str) -> str:
-    """``"north_south"`` -> ``"North/South"``. A scoring side's stored label, made readable
-    without knowing what sides the game has."""
-    return label.replace("_", "/").title()
-
-
-def render_game_over(data: dict[str, Any]) -> tuple[str, str]:
-    """Expects: game_id, recipient_username, scores {label: int}.
-
-    ``scores`` is an open map, not a fixed pair of partnership keys - whatever
-    ``META.scores`` holds, in the order it was written. That is what lets this renderer
-    belong to a package that knows nothing about how any particular game scores.
-    """
-    game_id = data["game_id"]
-    scores: dict[str, Any] = data["scores"]
-    subject = f"Game {game_id} is over"
-    tally = (
-        " - ".join(f"{_score_label(label)} {score}" for label, score in scores.items())
-        or "unavailable"
-    )
-    body = f"Hi {data['recipient_username']},\n\nGame {game_id} is over. Final score: {tally}."
+    body = f"Hi {data['recipient_username']},\n\nGame {game_id} is waiting for you to move."
     return subject, body
 
 

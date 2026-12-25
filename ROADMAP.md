@@ -1283,24 +1283,69 @@ Not planned, recorded as the next upgrade: weighting sampled deals by the auctio
 
 ---
 
+## Phase 8: Web client
+
+DESIGN.md §11.2. A React site where somebody can register, sign in, start a table and play a whole game
+against bots or people. Browsing public tables, invitations, choosing house rules and saved rule sets
+stay in the CLI for now: people join by link or code, and web tables use the default rules.
+
+### 8.1 Emails that wait — done
+
+- A turn is mailed only if it is still waiting ten minutes later (DESIGN.md §8): an SQS queue with a
+  delivery delay and a second Lambda on AWS, a queue inside the pump locally
+- Winning a trick and then not leading the next counts as a turn left waiting. It did not before
+- The game-over email is gone
+- **Fixed on the way**: marking a withdrawn invitation as dealt with brought part of it back
+
+### 8.2 What the server has to add
+
+- `last_hand` on `GameState` and in the view: the finished hand's bids, contract, tricks and result,
+  since a new hand is dealt in the same step. Older games decode as having none
+- `POST /web/sessions` and `POST /web/players`, which sign in with a cookie
+- Links to the site in emails, from `TRICKSY_WEB_URL` and never from the request
+- **To fix**: on AWS the API function has no email settings, so verification and password reset mails
+  are printed to its log rather than sent
+
+### 8.3 The web app, and accounts
+
+- `web/`: React, strict TypeScript, Vite, React Router, TanStack Query, CSS modules
+- Register, sign in, sign out, and my games. A `web` service in `compose.yaml`. CI for all of it
+
+### 8.4 The table
+
+- Lobby: create, choose a seat, copy the link, join, add bots
+- Game: drawn dominoes, phone and desktop, with panels for bidding, a plunge and trump
+
+### 8.5 Live updates and the ding
+
+- Polling from a Web Worker, moves played back one at a time, the alternating title, the optional sound
+
+### 8.6 Email and password reset
+
+- Add, verify, mute and remove an address; reset a password. A mailed link needs a button press to use
+  its token, so a mail scanner cannot spend it
+
+### 8.7 On AWS
+
+- S3 and CloudFront on a subdomain of the email domain, `/api/*` to the HTTP API, more memory for the API
+  function, and the README's deploy steps
+
+### Exit criteria
+
+- One person beats or loses to three bots in a browser, at phone and desktop sizes
+- Two people in separate browsers see each other's moves without reloading
+- No page is ever sent a tile its player should not see
+- A turn is mailed after ten minutes, once, and only if still waiting
+
+---
+
 ## Later phases
 
 - **Phase 7, Hardening**: abandoned games, CLI errors and help, login rate limiting, deeper
   observability, and the CI deploy (GitHub Actions via an OIDC role) that Phase 5 left manual
-- **Phase 8, Web client**: DESIGN.md §11. A rich React frontend against the same REST API - no new
-  game logic, the same `project()` view every client already reads, and the same move endpoint the
-  CLI posts to. Two things this phase settles that the CLI never had to: auth (a browser holding a
-  bearer token has different risks than the CLI's `0600` config file, so this is where session
-  auth gets a real look rather than staying a footnote) and a CORS policy on the API, untouched
-  since Phase 2 because no browser has called it yet. Hosting is a static build, plausibly
-  S3+CloudFront alongside the existing CDK stack rather than a new deployment story. Last and
-  largest of the three, deliberately: "rich" is open-ended in a way Phase 6's bot policy and Phase
-  7's hardening list are not, and the API's shape should be settled by real hardening before a UI
-  is built to match it.
 
-Phases 6 and 7 may be done in either order; Phase 8 comes after both, for the reason given above.
-The numbering exists to keep Phase 6's existing citations pointing at bots, not to claim hardening
-strictly precedes it.
+Phase 8 was meant to follow Phase 7 and was taken first instead. The one part of Phase 7 it makes
+pressing is login rate limiting, which should land before the site is shared widely.
 
 ### Resolved: when does anything get deployed?
 

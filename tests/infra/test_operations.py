@@ -16,7 +16,7 @@ def _only_resource(template: Template, resource_type: str, props: Any = None) ->
 
 def test_log_retention(template: Template) -> None:
     log_groups = template.find_resources("AWS::Logs::LogGroup")
-    assert len(log_groups) == 3
+    assert len(log_groups) == 4
     for resource in log_groups.values():
         assert resource["Properties"]["RetentionInDays"] == 30
         assert resource["DeletionPolicy"] == "Delete"
@@ -29,9 +29,9 @@ def test_alerts_topic_and_subscription(template: Template) -> None:
     assert props["Endpoint"] == "operator@example.com"
 
 
-def test_five_alarms_on_the_right_metrics(template: Template) -> None:
+def test_seven_alarms_on_the_right_metrics(template: Template) -> None:
     alarms = template.find_resources("AWS::CloudWatch::Alarm")
-    assert len(alarms) == 5
+    assert len(alarms) == 7
 
     def _metrics(namespace: str, metric_name: str) -> list[Mapping[str, Any]]:
         return [
@@ -41,8 +41,8 @@ def test_five_alarms_on_the_right_metrics(template: Template) -> None:
             and resource["Properties"]["MetricName"] == metric_name
         ]
 
-    assert len(_metrics("AWS/Lambda", "Errors")) == 3
-    assert len(_metrics("AWS/SQS", "ApproximateNumberOfMessagesVisible")) == 2
+    assert len(_metrics("AWS/Lambda", "Errors")) == 4
+    assert len(_metrics("AWS/SQS", "ApproximateNumberOfMessagesVisible")) == 3
 
     for resource in alarms.values():
         props = resource["Properties"]

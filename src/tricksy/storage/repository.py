@@ -243,10 +243,9 @@ def append(
     ``expected_version`` still matching what's stored - the write optimistic concurrency depends
     on. Also updates ``META.last_activity_at`` (DESIGN.md §9) and every ``PLAYER#`` item's turn
     status and ``version`` - the same ``new_version`` written to ``STATE``, which is what lets the
-    notification handler (ROADMAP.md 4.5) dedupe a redelivered stream record without a separate
-    counter. On the move that ends the game, ``META`` also gains the final ``scores`` map, so that
-    handler can render a game-over email without ever reading ``STATE``. Raises
-    ``VersionConflict`` if the transaction is cancelled; returns the new version on success.
+    notification handler (ROADMAP.md 4.5) tell a new turn from a redelivered record. On the move
+    that ends the game, ``META`` also gains the final ``scores`` map. Raises ``VersionConflict`` if
+    the transaction is cancelled; returns the new version on success.
 
     ``request_id``, when given, makes this call idempotent (ROADMAP.md 1.4, DESIGN.md §6/§9): a
     ``REQUEST#<requestId>`` marker recording the resulting version is written in the same
@@ -296,12 +295,10 @@ def append(
     meta_expression = "SET last_activity_at = :ts, #status = :status"
     meta_values: dict[str, Any] = {":ts": timestamp, ":status": status}
     if game_over:
-        # Denormalized so the notification handler (ROADMAP.md 4.5) can render a game-over email
-        # from META alone, the one item it's allowed to read - it never touches STATE.
+        # Denormalized so that who won can be read without STATE, which holds everybody's hands.
         #
         # Written as an open ``{label: score}`` map keyed on the scoring side's own name, not as a
-        # fixed pair of keys, so the handler that reads it needs no notion of partnerships - which
-        # is what keeps ``tricksy.notifications`` free of any one game's scoring shape (DESIGN.md
+        # fixed pair of keys, so whatever reads it needs no notion of partnerships (DESIGN.md
         # §11). For 42 the labels are ``north_south``/``east_west``, exactly as before.
         meta_expression += ", scores = :scores"
         meta_values[":scores"] = {team.name.lower(): new_state.marks.get(team, 0) for team in Team}

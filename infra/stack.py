@@ -41,13 +41,13 @@ from aws_cdk.aws_lambda import (
     Runtime,
     StartingPosition,
 )
-from aws_cdk.aws_lambda_event_sources import DynamoEventSource, SqsDlq
+from aws_cdk.aws_lambda_event_sources import DynamoEventSource, SqsDlq, SqsEventSource
 from aws_cdk.aws_logs import LogGroup, RetentionDays
 from aws_cdk.aws_route53 import HostedZone
 from aws_cdk.aws_ses import EmailIdentity, Identity
 from aws_cdk.aws_sns import Topic
 from aws_cdk.aws_sns_subscriptions import EmailSubscription
-from aws_cdk.aws_sqs import Queue
+from aws_cdk.aws_sqs import DeadLetterQueue, Queue
 from constructs import Construct
 
 #: Env var name shared with ``tricksy.notifications.sender.SES_FROM_ADDRESS_ENV`` - read here at
@@ -215,6 +215,18 @@ class TricksyStack(Stack):
             removal_policy=RemovalPolicy.DESTROY,
         )
 
+        # A turn waits here for ten minutes and is emailed only if it is still waiting then
+        # (DESIGN.md §8).
+        self.turn_email_dlq = Queue(self, "TurnEmailDlq", retention_period=Duration.days(14))
+        self.turn_email_queue = Queue(
+            self,
+            "TurnEmailQueue",
+            delivery_delay=Duration.minutes(10),
+            # Six times the function's timeout, as AWS advises.
+            visibility_timeout=Duration.minutes(3),
+            dead_letter_queue=DeadLetterQueue(queue=self.turn_email_dlq, max_receive_count=4),
+        )
+
         self.notifier_function = Function(
             self,
             "NotifierFunction",
@@ -226,12 +238,14 @@ class TricksyStack(Stack):
                 "TRICKSY_TABLE_NAME": self.table.table_name,
                 "TRICKSY_EMAIL_SENDER": "ses",
                 _SES_FROM_ADDRESS_ENV: from_address,
+                "TRICKSY_TURN_EMAIL_QUEUE_URL": self.turn_email_queue.queue_url,
             },
             # No API Gateway ceiling here; a batch means several SES sends per invocation.
             timeout=Duration.seconds(60),
             log_group=notifier_log_group,
         )
         self.table.grant_read_write_data(self.notifier_function)
+        self.turn_email_queue.grant_send_messages(self.notifier_function)
 
         self.notifier_function.add_event_source(
             DynamoEventSource(
@@ -240,12 +254,45 @@ class TricksyStack(Stack):
                 bisect_batch_on_error=True,
                 # Finite, so a record that always throws reaches the DLQ within a bounded number
                 # of retries instead of blocking the shard until DynamoDB Streams' 24h max record
-                # age quietly ages it out. No report_batch_item_failures: 4.5's conditional
-                # notified_version/notified advance already makes a redelivered record a no-op,
+                # age quietly ages it out. No report_batch_item_failures: sent emails are marked,
                 # so retrying the whole batch is correct and merely wasteful, not incorrect.
                 retry_attempts=3,
                 on_failure=SqsDlq(self.notifier_dlq),
             )
+        )
+
+        turn_email_log_group = LogGroup(
+            self,
+            "TurnEmailFunctionLogGroup",
+            retention=RetentionDays.ONE_MONTH,
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        self.turn_email_function = Function(
+            self,
+            "TurnEmailFunction",
+            runtime=Runtime.PYTHON_3_13,
+            architecture=Architecture.ARM_64,
+            handler="tricksy.notifications.turn_emails.lambda_handler",
+            code=lambda_code,
+            environment={
+                "TRICKSY_TABLE_NAME": self.table.table_name,
+                "TRICKSY_EMAIL_SENDER": "ses",
+                _SES_FROM_ADDRESS_ENV: from_address,
+            },
+            timeout=Duration.seconds(30),
+            log_group=turn_email_log_group,
+        )
+        # Whose turn it is and where to write to them. Nothing under GAME#, where the hands are.
+        self.turn_email_function.add_to_role_policy(
+            PolicyStatement(
+                actions=["dynamodb:GetItem", "dynamodb:UpdateItem"],
+                resources=[self.table.table_arn],
+                conditions={"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["PLAYER#*"]}},
+            )
+        )
+        # One at a time, so that a message that always fails takes no others down with it.
+        self.turn_email_function.add_event_source(
+            SqsEventSource(self.turn_email_queue, batch_size=1)
         )
 
         self.bot_runner_dlq = Queue(self, "BotRunnerDlq", retention_period=Duration.days(14))
@@ -341,15 +388,15 @@ class TricksyStack(Stack):
         # The recipient identities are listed too: in the sandbox SES authorizes a send against
         # the recipient's identity as well as the sender's, rejecting it as "not authorized to
         # perform ses:SendEmail on resource .../identity/<recipient>" otherwise.
-        self.notifier_function.add_to_role_policy(
-            PolicyStatement(
-                actions=["ses:SendEmail"],
-                resources=[
-                    domain_identity.email_identity_arn,
-                    *(identity.email_identity_arn for identity in recipient_identities),
-                ],
-            )
+        send_email = PolicyStatement(
+            actions=["ses:SendEmail"],
+            resources=[
+                domain_identity.email_identity_arn,
+                *(identity.email_identity_arn for identity in recipient_identities),
+            ],
         )
+        for function in (self.notifier_function, self.turn_email_function):
+            function.add_to_role_policy(send_email)
 
         # Small on purpose (ROADMAP.md 5.5): enough to know something broke, and no more. The
         # operator's own address, distinct from the SES from-address above - same confirmation-
@@ -365,6 +412,11 @@ class TricksyStack(Stack):
             (
                 "NotifierDlqDepthAlarm",
                 self.notifier_dlq.metric_approximate_number_of_messages_visible(),
+            ),
+            ("TurnEmailFunctionErrorsAlarm", self.turn_email_function.metric_errors()),
+            (
+                "TurnEmailDlqDepthAlarm",
+                self.turn_email_dlq.metric_approximate_number_of_messages_visible(),
             ),
             ("BotRunnerFunctionErrorsAlarm", self.bot_runner_function.metric_errors()),
             (

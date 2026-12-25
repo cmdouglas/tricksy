@@ -548,30 +548,42 @@ CLI-only MVP, and this is the extension point for SMS, push or a chat bot later 
 implementation of the sender protocol, not a new trigger, because the interesting work is deciding
 *who* to tell and that does not vary by client type.
 
+**Email is the fallback, not the first word.** The web client (section 11.2) shows a turn within
+seconds, so a turn is mailed only once it has waited ten minutes.
+
 **The trigger is the `PLAYER#` item, not the event log.** Every write already stamps `is_my_turn`
 and `status` onto each of the four `PLAYER#<playerId>/GAME#<gameId>` items in the same transaction
 as the move (section 4.1). So whose turn it is has already been computed, by the one component
-entitled to compute it, and the stream record naming the player *is* the notification. Three
+entitled to compute it, and the stream record naming the player *is* the notification. Two
 transitions on items in the recipient's own `PLAYER#` partition cover everything worth an email:
 
 | Transition | Message |
 |---|---|
-| `is_my_turn` false → true on `GAME#<gameId>` | It's your turn |
-| `status` `ACTIVE` → `COMPLETE` on `GAME#<gameId>` | The game is over, with the final marks |
-| Insert of `INVITE#<gameId>` | You've been invited to a table |
+| `is_my_turn` true at a new `version` on `GAME#<gameId>` | It's your turn, after ten minutes |
+| Insert of `INVITE#<gameId>` | You've been invited to a table, at once |
 
-The consequence worth stating: **the notification Lambda never reads the `STATE` item**, so it
-never sees a hand, and section 4.2's gate is not something it can bypass because it holds nothing
-to leak. It enriches from `META` only - seat usernames, join code, final marks - all of which are
-public at a real table. The rejected alternative was streaming on `EVENT#` items and recomputing
-the current player, which would have to reach for `STATE` or replay the log to answer a question
-already answered, and would put a second whose-turn-is-it implementation next to the first.
+**How the waiting works.** The notifier puts `{game_id, player_id, version}` on an SQS queue with a
+ten-minute delivery delay. When it comes out, a second Lambda reads that `PLAYER#` item and sends only
+if it is still that player's turn *at that version*. The version matters: if they have moved and their
+turn has come round again, they are playing, and the later turn has its own message. It also covers
+winning a trick and then not leading the next, where `is_my_turn` never changes. Locally the pump holds
+the queue in memory; restarting it rebuilds the queue from the stream and starts the wait again.
 
-Two supporting details. Streams are **at-least-once**, so the send is gated on conditionally
-advancing a `notified_version` attribute on the same `PLAYER#` item - no successful condition, no
-email, and a redelivered record is silently dropped. And a message goes only to a contact channel
-that is `verified` and not muted (section 6.1), which is what makes email verification part of this
-phase rather than a later nicety: it is the gate on who the server is willing to write to.
+The consequence worth stating: **neither Lambda reads the `STATE` item**, so they never see a hand,
+and section 4.2's gate is not something they can bypass because they hold nothing to leak. The rejected
+alternative was streaming on `EVENT#` items and recomputing the current player, which would have to
+reach for `STATE` or replay the log to answer a question already answered, and would put a second
+whose-turn-is-it implementation next to the first.
+
+Two supporting details. Streams and SQS are both **at-least-once**, so an email that has gone out is
+marked on the item it was about (`notified_version` for a turn, `notified` for an invitation) and a
+redelivery finds the mark. It is written after the send, so a failed send is retried. And a message
+goes only to a contact channel that is `verified` and not muted (section 6.1), which is what makes
+email verification part of this phase rather than a later nicety: it is the gate on who the server is
+willing to write to.
+
+There was a game-over email until ROADMAP.md 8.1. The end of a game asks nothing of anybody, and
+whoever wants to know will look.
 
 ## 9. Non-Functional Notes
 
@@ -605,6 +617,9 @@ Section 14. The table, the API and the notifier provisioned from code with AWS C
 
 **Phase 6 - Bot players**
 Section 13. Monte Carlo sampling over the projected view, aiming for a competent casual player. Starts by adding the auction to that view, which human players are missing too. After everything above on purpose, since a bot is a client of the finished API.
+
+**Phase 8 - Web client**
+Section 11.2. Taken ahead of Phase 7.
 
 **Phase 7 - Hardening**
 Abandoned-game handling, better CLI error messages/help, login rate limiting, deeper observability, and a CI deploy for the stack Phase 5 leaves on a manual `cdk deploy`. Interchangeable in order with Phase 6.
@@ -648,6 +663,25 @@ The one thing the new directory does buy is a sharper layering check: `tests/cli
 If a second game is ever wanted, the extraction boundary is already small: `new_game` / `apply_move` / `legal_moves` / `project`, a codec quintuple, and `events_for_move` - the public surface of `tricksy.games.texas42`, which is what a sibling package under `tricksy.games` would have to supply. Everything `tricksy.storage` does with a `GameState` beyond encode and decode is three accessors - `.phase` for `GAME_OVER`, `.players` plus `.to_act` for the `is_my_turn` denormalization, and `.marks` for the score denormalization.
 
 One thing a second engine would have to honour, worth knowing because it is invisible from the outside: `tricksy.storage.replay` deals by substituting a recorded deal for `Random.shuffle`, so it depends on the engine dealing with **exactly one `rng.shuffle(deck)` per hand**, sliced in seat order. An engine that deals differently would make replay drift silently rather than fail. Both docstrings say so.
+
+### 11.2 The web client
+
+ROADMAP.md Phase 8. Somebody can register, sign in, start a table and play a whole game against bots
+or people, on a phone or a desktop. Its decisions:
+
+- **It decides nothing.** It offers exactly the `legal_moves` in the view and posts the chosen one back
+  unchanged, as the CLI does.
+- **One origin.** The site calls `/api/...`, which is proxied to the API: by CloudFront on AWS, nginx in
+  Compose and Vite in development. No CORS policy is needed.
+- **Sign-in is an `HttpOnly`, `SameSite=Strict` cookie** holding the same bearer token a CLI has. Page
+  scripts cannot read it, and it never appears in a response body.
+- **It polls**, every couple of seconds while a game is open. WebSockets would need a second API and a
+  table of connections to save a second or two in a game played over hours.
+- **Moves are shown one at a time.** Three bots can move between two polls, so the page works out what
+  happened between two views and plays it back. That needs the finished hand to be in the view, since a
+  new one is dealt in the same step that ends the last.
+- **On your turn** the tab's title alternates and, if switched on, a sound plays. No push notifications:
+  email covers a closed page.
 
 ## 12. Open Questions
 
@@ -913,10 +947,11 @@ a pipeline plus a staging environment would buy nothing that the fast suite and 
 integration suite do not already catch. A CI deploy is Phase 7's, added when deploying by hand is
 demonstrably annoying rather than in anticipation of it.
 
-The stack is small: the `Tricksy` table, three Lambda functions from one bundle
-(`tricksy.api.lambda_handler.handler` behind an API Gateway HTTP API, and
+The stack is small: the `Tricksy` table, four Lambda functions from one bundle
+(`tricksy.api.lambda_handler.handler` behind an API Gateway HTTP API;
 `tricksy.notifications.handler.lambda_handler` and `tricksy.runner.handler.lambda_handler`, each
-behind its own DynamoDB Streams event-source mapping with a dead-letter queue), the IAM to connect them, SES identities, log retention, a handful of alarms
+behind its own DynamoDB Streams event-source mapping with a dead-letter queue; and
+`tricksy.notifications.turn_emails.lambda_handler` behind the delayed queue of section 8), the IAM to connect them, SES identities, log retention, a handful of alarms
 and a monthly budget. The table is deployed with `RETAIN`, point-in-time recovery and deletion
 protection, which is the difference between the real one and the one a test fixture creates.
 

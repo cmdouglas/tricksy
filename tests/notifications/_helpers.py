@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from mypy_boto3_dynamodb.service_resource import Table
+
+from tricksy.storage.accounts import ContactChannel, create_player
+
 
 @dataclass(slots=True)
 class SentEmail:
@@ -30,3 +34,10 @@ class FakeSender:
             exc, self.fail_next = self.fail_next, None
             raise exc
         self.sent.append(SentEmail(to, subject, body))
+
+
+def player_with_contact(
+    table: Table, username: str, *, verified: bool = True, notify: bool = True, kind: str = "email"
+) -> str:
+    channel = ContactChannel(kind, f"{username}@example.com", verified=verified, notify=notify)
+    return create_player(table, username, "password123", contacts=[channel]).player_id
