@@ -296,8 +296,11 @@ def _player_game_put(
 
 
 def get_lobby(table: Table, game_id: GameId) -> Lobby:
-    """The ``META`` item for ``game_id``. Raises ``GameNotFound`` if there is none."""
-    item = table.get_item(Key={"PK": _game_pk(game_id), "SK": "META"}).get("Item")
+    """The ``META`` item for ``game_id``, as of now: see
+    :func:`tricksy.storage.repository.get_state`. Raises ``GameNotFound`` if there is none."""
+    item = table.get_item(Key={"PK": _game_pk(game_id), "SK": "META"}, ConsistentRead=True).get(
+        "Item"
+    )
     if item is None:
         raise GameNotFound(game_id)
     return _lobby_from_item(item)

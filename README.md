@@ -98,10 +98,21 @@ email to stdout rather than sending it:
 TRICKSY_EMAIL_SENDER=console uv run python -m tricksy.notifications.pump
 ```
 
+To play against bots, create their accounts once, then leave the runner going in another shell with
+the same environment:
+
+```bash
+uv run python -m tricksy.storage.bots
+TRICKSY_API_URL=http://localhost:8765 uv run python -m tricksy.runner.poll
+```
+
+Anybody at a table can then fill a seat with `tricksy add-bot <code> --seat <seat>`. A table created
+with `--no-bots` will not take them.
+
 ## Deployment
 
-The stack (`infra/`, AWS CDK in Python) provisions the table, both Lambda functions, the HTTP
-API, the notifier's DynamoDB Streams trigger and dead-letter queue, SES identities, and the
+The stack (`infra/`, AWS CDK in Python) provisions the table, the three Lambda functions, the HTTP
+API, the stream triggers and dead-letter queues, SES identities, and the
 operational alarms and budget - see DESIGN.md section 14. There is one stack, one region,
 deployed by hand: no pipeline, no staging environment.
 
@@ -167,6 +178,21 @@ tricksy --api-url https://<id>.execute-api.<region>.amazonaws.com register ...
 
 Prefer the env var: a profile in `~/.config/tricksy/config.json` does not carry the API URL, so
 `--api-url` or `TRICKSY_API_URL` is the only way to point the CLI anywhere but its default.
+
+To let people play against bots, create the bot accounts once, with credentials that can write to
+the table:
+
+```bash
+TRICKSY_TABLE_NAME=Tricksy uv run python -m tricksy.storage.bots
+```
+
+If a bot ever gets stuck, the `BotRunner` alarms will say so. Once the cause is fixed, take the turns
+that are waiting with:
+
+```bash
+TRICKSY_TABLE_NAME=Tricksy TRICKSY_API_URL=https://<id>.execute-api.<region>.amazonaws.com \
+  uv run python -m tricksy.runner.poll --once
+```
 
 ### Milestone checklist: a real game against real infra
 
