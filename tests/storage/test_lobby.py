@@ -13,6 +13,7 @@ from tricksy.games.texas42.errors import UnknownContract
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState, Phase, Seat
+from tricksy.storage import lobby as lobby_module
 from tricksy.storage.errors import (
     AlreadySeated,
     GameAlreadyExists,
@@ -312,3 +313,38 @@ def test_list_open_games_drops_a_game_once_dealt(table: Table) -> None:
     _fill(table)
 
     assert list_open_games(table) == ()
+
+
+@pytest.mark.parametrize("seat", [Seat.EAST, Seat.SOUTH])
+def test_a_join_that_races_another_by_the_same_player(
+    table: Table, monkeypatch: pytest.MonkeyPatch, seat: Seat
+) -> None:
+    """The first read is stale: it predates this player taking East. Asking for East again is a
+    retry and succeeds; asking for another seat must not give them a second one."""
+    _open_lobby(table)
+    stale = get_lobby(table, "g1")
+    join_seat(table, "g1", "east", "east", Seat.EAST)
+
+    def read_stale_once(table: Table, game_id: str) -> lobby_module.Lobby:
+        monkeypatch.setattr(lobby_module, "get_lobby", get_lobby)
+        return stale
+
+    monkeypatch.setattr(lobby_module, "get_lobby", read_stale_once)
+    if seat is Seat.EAST:
+        assert join_seat(table, "g1", "east", "east", seat).seat_of("east") == Seat.EAST
+    else:
+        with pytest.raises(AlreadySeated):
+            join_seat(table, "g1", "east", "east", seat)
+    assert set(get_lobby(table, "g1").seats) == {Seat.NORTH, Seat.EAST}
+
+
+def test_a_lobby_from_before_bots_existed_still_reads(table: Table) -> None:
+    _open_lobby(table)
+    table.update_item(
+        Key={"PK": "GAME#g1", "SK": "META"},
+        UpdateExpression="REMOVE allow_bots, seats.#north.is_bot",
+        ExpressionAttributeNames={"#north": "0"},
+    )
+    lobby = get_lobby(table, "g1")
+    assert lobby.allow_bots is True
+    assert lobby.seats[Seat.NORTH].is_bot is False

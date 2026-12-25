@@ -149,6 +149,7 @@ class PlayerResponse(BaseModel):
     username: str
     contacts: list[ContactResponse]
     created_at: str
+    is_bot: bool
     devices: list[DeviceResponse]
 
     @classmethod
@@ -158,6 +159,7 @@ class PlayerResponse(BaseModel):
             username=player.username,
             contacts=[ContactResponse.of(c) for c in player.contacts],
             created_at=player.created_at,
+            is_bot=player.is_bot,
             devices=devices,
         )
 
@@ -229,9 +231,16 @@ class CreateGameRequest(_Strict):
     house_rules: HouseRulesRequest = Field(default_factory=HouseRulesRequest)
     rule_set_id: str | None = None
     visibility: Literal["public", "invite_only"] = "public"
+    allow_bots: bool = True
 
 
 class JoinGameRequest(_Strict):
+    seat: Seat
+
+
+class AddBotRequest(_Strict):
+    """Which seat to put a bot in (DESIGN.md §13.4). Which bot is the server's choice."""
+
     seat: Seat
 
 
@@ -334,6 +343,7 @@ class SeatResponse(BaseModel):
     seat: int
     player_id: PlayerId
     username: str
+    is_bot: bool
 
 
 class GameResponse(BaseModel):
@@ -356,6 +366,7 @@ class GameResponse(BaseModel):
     visibility: str
     seats: list[SeatResponse]
     seat_count: int
+    allow_bots: bool
     house_rules: dict[str, Any]
     version: int | None = None
     view: dict[str, Any] | None = None
@@ -370,10 +381,11 @@ class GameResponse(BaseModel):
             status=lobby.status.value,
             visibility=lobby.visibility.value,
             seats=[
-                SeatResponse(seat=seat, player_id=a.player_id, username=a.username)
+                SeatResponse(seat=seat, player_id=a.player_id, username=a.username, is_bot=a.is_bot)
                 for seat, a in sorted(lobby.seats.items())
             ],
             seat_count=lobby.seat_count,
+            allow_bots=lobby.allow_bots,
             house_rules=_house_rules_json(lobby.config),
             version=version,
             view=view,

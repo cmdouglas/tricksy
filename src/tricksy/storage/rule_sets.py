@@ -30,7 +30,6 @@ worth a uniqueness-reservation item.
 
 from __future__ import annotations
 
-import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -44,6 +43,7 @@ from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import PlayerId
 
 from ._dynamo import as_text, from_dynamo
+from ._ids import typeable_token
 from .codec import decode_house_rules, encode_house_rules
 from .errors import RuleSetNotFound
 
@@ -106,7 +106,7 @@ def create_rule_set(
     the moment a game is created from it - see the module docstring.
     """
     validate_house_rules(rules)
-    rule_set_id = secrets.token_urlsafe(_RULE_SET_ID_BYTES)
+    rule_set_id = typeable_token(_RULE_SET_ID_BYTES)
     timestamp = now().isoformat()
     table.put_item(
         Item={

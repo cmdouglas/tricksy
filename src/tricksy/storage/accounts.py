@@ -56,6 +56,7 @@ from botocore.exceptions import ClientError
 from tricksy.games.texas42.state import PlayerId
 
 from ._dynamo import as_text, is_transaction_cancelled, transact_write
+from ._ids import typeable_token
 from .errors import (
     ContactAlreadyExists,
     ContactNotFound,
@@ -209,6 +210,9 @@ class Player:
     username: str
     contacts: tuple[ContactChannel, ...]
     created_at: str
+    #: Whether a program plays for this account (DESIGN.md §13). For people to see; nothing about
+    #: seating or play depends on it.
+    is_bot: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +258,7 @@ def _player_from_item(item: Mapping[str, Any]) -> Player:
         username=item["username"],
         contacts=_decode_contacts(item.get("contacts")),
         created_at=item["created_at"],
+        is_bot=bool(item.get("is_bot", False)),
     )
 
 
@@ -263,6 +268,7 @@ def create_player(
     password: str,
     contacts: Iterable[ContactChannel] = (),
     *,
+    is_bot: bool = False,
     now: Callable[[], datetime] = _utcnow,
 ) -> Player:
     """Registers a player, reserving ``username`` in the same transaction that writes the profile.
@@ -303,6 +309,7 @@ def create_player(
                             "password_hash": _hash_password(password),
                             "contacts": _encode_contacts(contacts),
                             "created_at": timestamp,
+                            "is_bot": is_bot,
                         },
                         "ConditionExpression": "attribute_not_exists(PK)",
                     }
@@ -319,6 +326,7 @@ def create_player(
         username=username.strip(),
         contacts=tuple(contacts),
         created_at=timestamp,
+        is_bot=is_bot,
     )
 
 
@@ -581,16 +589,9 @@ def _mint_single_use_token(
     :func:`begin_password_reset`, which differ only in ``pk_for``, ``ttl`` and which fields ride
     along on the item.
 
-    **The token never starts with ``-``.** ``tricksy.notifications.messages`` prints these inside
-    a command the player is told to copy and run verbatim, and a leading ``-`` reads as an option
-    flag to ``argparse`` - so ``tricksy contact confirm -abc...`` dies as a usage error before it
-    ever reaches the server. ``secrets.token_urlsafe`` emits base64url, so without this roughly
-    one verification and reset mail in 64 would carry an unrunnable command. Re-minting costs
-    about 1.6 bits out of ``_TOKEN_BYTES * 8``, which is no reduction worth caring about at this
-    size, and it keeps the fix at the one place both tokens are made."""
-    token = secrets.token_urlsafe(_TOKEN_BYTES)
-    while token.startswith("-"):
-        token = secrets.token_urlsafe(_TOKEN_BYTES)
+    A :func:`~tricksy.storage._ids.typeable_token`, because ``tricksy.notifications.messages``
+    prints it inside a command the player is told to copy and run."""
+    token = typeable_token(_TOKEN_BYTES)
     digest = hash_token(token)
     expires_at = now() + ttl
     table.put_item(

@@ -14,7 +14,9 @@ def test_creating_a_game_returns_a_waiting_lobby(alice: Client) -> None:
     assert response.status_code == 201
     body = response.json()
     assert body["status"] == "WAITING"
-    assert body["seats"] == [{"seat": 0, "player_id": alice.player_id, "username": "alice"}]
+    assert body["seats"] == [
+        {"seat": 0, "player_id": alice.player_id, "username": "alice", "is_bot": False}
+    ]
     assert body["view"] is None, "no hand has been dealt, so there is nothing to project"
 
 

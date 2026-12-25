@@ -1,5 +1,5 @@
-"""``create-game``, ``join``, ``open``, ``invite``, ``invited``, ``uninvite``, ``decline``,
-``invites`` (ROADMAP.md 3.4, DESIGN.md §7).
+"""``create-game``, ``join``, ``add-bot``, ``open``, ``invite``, ``invited``, ``uninvite``,
+``decline``, ``invites`` (ROADMAP.md 3.4, DESIGN.md §7).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from tricksy.cli.houserules import (
 def _configure_create_game(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seat", type=parse_seat, default=0)
     parser.add_argument("--visibility", choices=("public", "invite_only"), default="public")
+    parser.add_argument("--no-bots", action="store_true", help="people only at this table")
     parser.add_argument("--rule-set", dest="rule_set", default=None)
     add_house_rule_flags(parser)
 
@@ -34,6 +35,8 @@ def _create_game(args: argparse.Namespace) -> int:
 
     client, _ = build_client(args)
     body: dict[str, object] = {"seat": args.seat, "visibility": args.visibility}
+    if args.no_bots:
+        body["allow_bots"] = False
     if args.rule_set is not None:
         body["rule_set_id"] = args.rule_set
     else:
@@ -51,6 +54,13 @@ def _configure_join(parser: argparse.ArgumentParser) -> None:
 def _join(args: argparse.Namespace) -> int:
     client, _ = build_client(args)
     response = client.request("POST", f"/games/{args.code}/join", json={"seat": args.seat})
+    emit(args, response, render.render_game)
+    return 0
+
+
+def _add_bot(args: argparse.Namespace) -> int:
+    client, _ = build_client(args)
+    response = client.request("POST", f"/games/{args.code}/bots", json={"seat": args.seat})
     emit(args, response, render.render_game)
     return 0
 
@@ -127,6 +137,12 @@ COMMANDS: tuple[Command, ...] = (
         handler=_create_game,
     ),
     Command(name="join", help="take a seat at a table", configure=_configure_join, handler=_join),
+    Command(
+        name="add-bot",
+        help="put a bot in an empty seat",
+        configure=_configure_join,
+        handler=_add_bot,
+    ),
     Command(
         name="open",
         help="browse public tables with a seat free",
