@@ -70,12 +70,16 @@ class ApiClient:
         *,
         json: Any = None,
         idempotent: bool = False,
+        idempotency_key: str | None = None,
     ) -> Any:
+        """``idempotent`` sends a fresh key; pass ``idempotency_key`` to choose it instead."""
         headers: dict[str, str] = {}
         if self._token is not None:
             headers["Authorization"] = f"Bearer {self._token}"
-        if idempotent:
-            headers["Idempotency-Key"] = str(uuid.uuid4())
+        if idempotency_key is None and idempotent:
+            idempotency_key = str(uuid.uuid4())
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
 
         response = self._transport.request(method, path, json=json, headers=headers)
 

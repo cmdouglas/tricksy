@@ -32,7 +32,15 @@ from aws_cdk.aws_dynamodb import (
     Table,
 )
 from aws_cdk.aws_iam import PolicyStatement
-from aws_cdk.aws_lambda import Architecture, Code, Function, Runtime, StartingPosition
+from aws_cdk.aws_lambda import (
+    Architecture,
+    Code,
+    FilterCriteria,
+    FilterRule,
+    Function,
+    Runtime,
+    StartingPosition,
+)
 from aws_cdk.aws_lambda_event_sources import DynamoEventSource, SqsDlq
 from aws_cdk.aws_logs import LogGroup, RetentionDays
 from aws_cdk.aws_route53 import HostedZone
@@ -240,6 +248,76 @@ class TricksyStack(Stack):
             )
         )
 
+        self.bot_runner_dlq = Queue(self, "BotRunnerDlq", retention_period=Duration.days(14))
+
+        bot_runner_log_group = LogGroup(
+            self,
+            "BotRunnerFunctionLogGroup",
+            retention=RetentionDays.ONE_MONTH,
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+
+        # Takes the bots' turns (ROADMAP.md 6.7). Separate from the notifier, so that a slow or
+        # failing bot cannot hold up email.
+        self.bot_runner_function = Function(
+            self,
+            "BotRunnerFunction",
+            runtime=Runtime.PYTHON_3_13,
+            architecture=Architecture.ARM_64,
+            handler="tricksy.runner.handler.lambda_handler",
+            code=lambda_code,
+            environment={
+                "TRICKSY_TABLE_NAME": self.table.table_name,
+                "TRICKSY_API_URL": self.http_api.api_endpoint,
+            },
+            # Lambda gives CPU in proportion to memory, and choosing a move is all CPU. See
+            # DESIGN.md §13.4 for the timings behind this.
+            memory_size=1024,
+            timeout=Duration.seconds(60),
+            log_group=bot_runner_log_group,
+        )
+        # Enough to recognise a bot and sign it in, and nothing under GAME#, where everybody's hands
+        # are: it reads a game through the API or not at all. No Scan, which would ignore the key
+        # condition. (Its role can read the stream, as any stream consumer's must, but the filter
+        # below hands it only PLAYER# items.)
+        self.bot_runner_function.add_to_role_policy(
+            PolicyStatement(
+                actions=[
+                    "dynamodb:GetItem",
+                    "dynamodb:Query",
+                    "dynamodb:PutItem",
+                    "dynamodb:DeleteItem",
+                ],
+                resources=[self.table.table_arn],
+                conditions={
+                    "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["PLAYER#*", "TOKEN#*"]}
+                },
+            )
+        )
+        self.bot_runner_function.add_event_source(
+            DynamoEventSource(
+                self.table,
+                starting_position=StartingPosition.TRIM_HORIZON,
+                bisect_batch_on_error=True,
+                # Few enough that a whole batch of turns fits well inside the timeout.
+                batch_size=10,
+                # As for the notifier: a turn already taken is a no-op, so retrying a batch is safe.
+                retry_attempts=3,
+                on_failure=SqsDlq(self.bot_runner_dlq),
+                # Only a turn starting is worth waking up for. The handler still checks for itself.
+                filters=[
+                    FilterCriteria.filter(
+                        {
+                            "dynamodb": {
+                                "OldImage": {"is_my_turn": {"BOOL": FilterRule.is_equal(False)}},
+                                "NewImage": {"is_my_turn": {"BOOL": FilterRule.is_equal(True)}},
+                            }
+                        }
+                    )
+                ],
+            )
+        )
+
         # The sending identity is the from-address's whole domain, verified through Easy DKIM
         # records CDK writes into its Route 53 zone - so it verifies itself within minutes of the
         # deploy, needs no inbox at the from-address, and signs every message, which is most of
@@ -287,6 +365,11 @@ class TricksyStack(Stack):
             (
                 "NotifierDlqDepthAlarm",
                 self.notifier_dlq.metric_approximate_number_of_messages_visible(),
+            ),
+            ("BotRunnerFunctionErrorsAlarm", self.bot_runner_function.metric_errors()),
+            (
+                "BotRunnerDlqDepthAlarm",
+                self.bot_runner_dlq.metric_approximate_number_of_messages_visible(),
             ),
         ):
             alarm = metric.create_alarm(

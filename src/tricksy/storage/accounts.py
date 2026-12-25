@@ -446,7 +446,10 @@ def player_for_token(
     been revoked.
     """
     digest = hash_token(token)
-    item = table.get_item(Key={"PK": _token_pk(digest), "SK": "TOKEN"}).get("Item")
+    # Consistent, so a token works from the moment it is handed out.
+    item = table.get_item(Key={"PK": _token_pk(digest), "SK": "TOKEN"}, ConsistentRead=True).get(
+        "Item"
+    )
     if item is None:
         raise InvalidToken
     player_id: PlayerId = as_text(item["player_id"])
