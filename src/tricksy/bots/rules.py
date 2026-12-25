@@ -1,0 +1,170 @@
+"""One hand's rules, precomputed (DESIGN.md §13.3).
+
+Nothing here restates how a contract plays. :func:`hand_rules` asks the engine's own
+:class:`~tricksy.games.texas42.contracts.Contract` which tiles follow each possible lead and which
+tile beats which, and stores the answers as bitmasks. A contract's suits, ranking, doubles handling
+and tie-breaking are therefore the engine's by construction, with no branch on its name.
+
+The one exception is :data:`_MADE`. ``Contract.score_hand`` needs a full ``GameState`` with every
+trick recorded, which is what the simulator exists to avoid building, so the condition for making
+each contract is written out again. ``tests/bots/test_simulator.py`` holds both halves to the
+engine.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from functools import cmp_to_key
+from typing import Final
+
+from tricksy.games.texas42.contracts import Contract
+from tricksy.games.texas42.contracts import get as get_contract
+from tricksy.games.texas42.dominoes import FULL_SET, Domino
+from tricksy.games.texas42.house_rules import HouseRules
+from tricksy.games.texas42.scoring import MAX_HAND_POINTS, TRICKS_PER_HAND
+from tricksy.games.texas42.state import GameState, HandState, PlayedDomino, Seat, Trick
+from tricksy.games.texas42.suits import Suit, Trump, declarable_suits
+from tricksy.games.texas42.tricks import declared_lead_permitted
+
+from .tiles import TILE_COUNT, index_of, mask_of, tiles_in
+
+#: A play is a tile index, plus this when it leads the tile as its low end (DESIGN.md §5.2). A tile
+#: never has more than one suit besides its default, so one offset covers every declaration.
+DECLARED: Final = TILE_COUNT
+
+
+@dataclass(frozen=True, slots=True)
+class Lead:
+    """What one opening play means for the rest of its trick."""
+
+    #: Tiles that follow it. A seat holding any of these must play one.
+    follow: int
+    #: For each tile, the tiles that would take the trick from it if played later.
+    beaten_by: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class HandRules:
+    contract: str
+    declarer: Seat
+    opening_leader: Seat
+    #: Who plays after each seat, skipping one that sits out.
+    next_seat: tuple[int, ...]
+    #: Plays that complete a trick: four, or three when a seat sits out.
+    trick_size: int
+    #: Every possible opening play, declared leads included, whether or not the house allows them.
+    leads: Mapping[int, Lead]
+    #: Tiles that may be led as their low end on the first trick, and on later ones.
+    declarable_first: int
+    declarable_later: int
+
+    def made(self, points: int, tricks: int, bid: int | None) -> bool:
+        """Whether the declaring side made its contract, given the points and tricks it took.
+        ``bid`` is the points bid, and matters only to a contract that is bid in points."""
+        return _MADE[self.contract](points, tricks, bid)
+
+
+def _made_points(points: int, tricks: int, bid: int | None) -> bool:
+    if bid is None:
+        raise ValueError("a points contract needs its bid to say whether it was made")
+    return points >= bid
+
+
+def _took_nothing(points: int, tricks: int, bid: int | None) -> bool:
+    return tricks == 0
+
+
+def _took_every_trick(points: int, tricks: int, bid: int | None) -> bool:
+    return tricks == TRICKS_PER_HAND
+
+
+def _took_every_point(points: int, tricks: int, bid: int | None) -> bool:
+    return points == MAX_HAND_POINTS
+
+
+_MADE: Final[Mapping[str, Callable[[int, int, int | None], bool]]] = {
+    "standard": _made_points,
+    "nello": _took_nothing,
+    "nello_low": _took_nothing,
+    "sevens": _took_every_trick,
+    "plunge": _took_every_point,
+    "splash": _took_every_point,
+}
+
+
+def hand_rules(contract_name: str, trump: Trump, declarer: Seat, config: HouseRules) -> HandRules:
+    """Work out how a hand of ``contract_name`` plays. Costs milliseconds, so build one per trump
+    being considered and share it between playouts rather than rebuilding it for each."""
+    contract = get_contract(contract_name)
+    # The engine's questions take a GameState. This one holds only what is public: no hands.
+    hand = HandState(
+        dealer=Seat.NORTH, declarer=declarer, contract=contract_name, trump=trump, hands={}
+    )
+    state = GameState(game_id="", config=config, players={}, hand=hand)
+    after_a_trick = HandState(dealer=Seat.NORTH, completed_tricks=(Trick(),))
+
+    sitting_out = contract.sits_out(state)
+    active = [seat for seat in Seat if seat != sitting_out]
+    next_seat = tuple(
+        next(s for step in range(1, 5) if (s := Seat((seat + step) % 4)) in active) for seat in Seat
+    )
+
+    leads: dict[int, Lead] = {}
+    two_way = 0
+    for domino in FULL_SET:
+        tile = index_of(domino)
+        leads[tile] = _lead(contract, domino, None, trump, config)
+        for suit in declarable_suits(domino, trump, config):
+            two_way |= 1 << tile
+            leads[tile + DECLARED] = _lead(contract, domino, suit, trump, config)
+
+    return HandRules(
+        contract=contract_name,
+        declarer=declarer,
+        opening_leader=contract.opening_leader(state),
+        next_seat=next_seat,
+        trick_size=len(active),
+        leads=leads,
+        declarable_first=two_way if declared_lead_permitted(config, hand) else 0,
+        declarable_later=two_way if declared_lead_permitted(config, after_a_trick) else 0,
+    )
+
+
+def _lead(
+    contract: Contract, led: Domino, declared: Suit | None, trump: Trump, config: HouseRules
+) -> Lead:
+    opening = PlayedDomino(seat=Seat.NORTH, domino=led)
+    others = tuple(domino for domino in FULL_SET if domino != led)
+    # Offered every other tile at once, a contract hands back exactly those that follow: no suit is
+    # so short that nothing does.
+    follow = contract.legal_plays(
+        others, Trick(plays=(opening,), declared_suit=declared), trump, config
+    )
+
+    def takes_it(*later: Domino) -> bool:
+        """Whether the last of ``later`` wins, all of them having been played in that order."""
+        plays = (opening, *(PlayedDomino(Seat(i), d) for i, d in enumerate(later, start=1)))
+        winner = contract.trick_winner(Trick(plays=plays, declared_suit=declared), trump, config)
+        return winner == len(later)
+
+    def compare(a: Domino, b: Domino) -> int:
+        return int(takes_it(b, a)) - int(takes_it(a, b))
+
+    # Sort the tiles that beat the lead, strongest first, then walk down: what beats a tile is
+    # everything already passed, except those it ties with. Sorting needs far fewer questions than
+    # comparing every pair.
+    contenders = sorted((d for d in others if takes_it(d)), key=cmp_to_key(compare), reverse=True)
+    beaten_by = [mask_of(contenders)] * TILE_COUNT
+    passed = stronger = 0
+    for previous, domino in zip([None, *contenders], contenders, strict=False):
+        if previous is not None and compare(previous, domino) != 0:
+            stronger = passed
+        beaten_by[index_of(domino)] = stronger
+        passed |= 1 << index_of(domino)
+    return Lead(follow=mask_of(follow), beaten_by=tuple(beaten_by))
+
+
+def opening_plays(hand: int, declarable: int) -> list[int]:
+    """Every way to lead from ``hand``, given which tiles may be declared."""
+    return tiles_in(hand) + [tile + DECLARED for tile in tiles_in(hand & declarable)]

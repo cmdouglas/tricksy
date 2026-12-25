@@ -1168,17 +1168,18 @@ Three decisions govern the order below.
 - Tests: the view at every auction stage, including a plunge pending, accepted and declined. The
   existing leakage sweeps (`project()`, the wire, the rendered screen) must still pass
 
-### 6.2 Simulator and sampler
+### 6.2 Simulator and sampler — done
 
 - `tricksy.bots`, with an import test: nothing from `tricksy.storage`, `tricksy.api` or `tricksy.cli`
-- The fast simulator, its lookup tables built from the engine's own suit and ranking functions.
-  Covers all six contracts, `doubles_are_own_suit` and declared leads
+- The fast simulator, its lookup tables built by asking the engine's own `Contract` objects who
+  follows and who beats whom, so no contract's play is written twice. Covers all six contracts, `doubles_are_own_suit` and declared leads
 - An equivalence test playing real games through both the simulator and the engine, requiring the
   same legal moves, trick winners and hand results. This is what makes a second implementation of
   the rules acceptable
 - The sampler: random deals consistent with played tiles, hand sizes, shown voids, and plunge or
   splash minimum doubles. The true deal always satisfies these, so failing to find one is a bug and
-  the search must be exhaustive rather than give up after some number of tries
+  the search must be exhaustive rather than give up after some number of tries. Done by counting
+  the consistent deals and drawing in proportion, which also makes every one equally likely
 - Property test: over real games, every sampled deal satisfies every constraint, and the true deal
   is never excluded
 
