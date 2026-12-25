@@ -75,12 +75,19 @@ def test_function_can_send_email(template: Template) -> None:
 
 
 def test_dlq_exists(template: Template) -> None:
-    props = _only_resource(template, "AWS::SQS::Queue")["Properties"]
-    assert props["MessageRetentionPeriod"] == 14 * 24 * 60 * 60
+    queues = template.find_resources("AWS::SQS::Queue")
+    assert len(queues) == 2  # the other is the bot runner's
+    for queue in queues.values():
+        assert queue["Properties"]["MessageRetentionPeriod"] == 14 * 24 * 60 * 60
 
 
 def test_event_source_mapping(template: Template) -> None:
-    props = _only_resource(template, "AWS::Lambda::EventSourceMapping")["Properties"]
+    ((name, function),) = template.find_resources(
+        "AWS::Lambda::Function", _NOTIFIER_FUNCTION_PROPS
+    ).items()
+    assert function
+    mapping = {"Properties": {"FunctionName": {"Ref": name}}}
+    props = _only_resource(template, "AWS::Lambda::EventSourceMapping", mapping)["Properties"]
     assert props["BisectBatchOnFunctionError"] is True
     assert props["MaximumRetryAttempts"] == 3
     assert "OnFailure" in props["DestinationConfig"]

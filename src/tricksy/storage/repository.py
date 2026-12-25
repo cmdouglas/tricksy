@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from random import Random
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
@@ -191,10 +191,14 @@ def start_game(
 def get_state(table: Table, game_id: GameId) -> StoredGame:
     """Reads the materialized ``STATE`` item. Raises ``GameNotFound`` if none exists.
 
+    A strongly consistent read. By default DynamoDB may answer with a slightly old copy, and a bot
+    woken by a move that then read the game from before it would see that it was not its turn, stop,
+    and never be woken again. DynamoDB Local is always consistent, so no test would show it.
+
     ``kind`` is read with a default rather than required, so an item written before it existed
     still decodes - a missing one can only mean the single game there was.
     """
-    response = table.get_item(Key={"PK": _game_pk(game_id), "SK": "STATE"})
+    response = table.get_item(Key={"PK": _game_pk(game_id), "SK": "STATE"}, ConsistentRead=True)
     item = response.get("Item")
     if item is None:
         raise GameNotFound(game_id)
@@ -217,7 +221,9 @@ def find_request(table: Table, game_id: GameId, request_id: str) -> int | None:
     *first*, which is what this is for. ``append``'s own check still guards the narrower race
     where two identical requests are in flight at once.
     """
-    item = table.get_item(Key={"PK": _game_pk(game_id), "SK": _request_sk(request_id)}).get("Item")
+    item = table.get_item(
+        Key={"PK": _game_pk(game_id), "SK": _request_sk(request_id)}, ConsistentRead=True
+    ).get("Item")
     if item is None:
         return None
     return int(from_dynamo(item)["new_version"])
@@ -346,11 +352,9 @@ def append(
     except ClientError as exc:
         if is_transaction_cancelled(exc):
             if request_id is not None:
-                existing = table.get_item(
-                    Key={"PK": _game_pk(game_id), "SK": _request_sk(request_id)}
-                ).get("Item")
+                existing = find_request(table, game_id, request_id)
                 if existing is not None:
-                    return cast(int, from_dynamo(existing)["new_version"])
+                    return existing
             raise VersionConflict(game_id, expected_version) from exc
         raise
     return new_version

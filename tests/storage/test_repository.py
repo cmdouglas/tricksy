@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from random import Random
+from typing import Any
 
 import pytest
 from mypy_boto3_dynamodb.service_resource import Table
@@ -13,11 +14,12 @@ from tricksy.games.texas42.game import apply_move, legal_moves
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState, Seat, Team
+from tricksy.storage.accounts import create_player, issue_token, player_for_token
 from tricksy.storage.errors import GameAlreadyExists, GameNotFound, VersionConflict
 from tricksy.storage.events import events_for_move, hand_dealt_event
-from tricksy.storage.lobby import create_pending_game
+from tricksy.storage.lobby import create_pending_game, get_lobby
 from tricksy.storage.replay import replay
-from tricksy.storage.repository import append, get_state
+from tricksy.storage.repository import append, find_request, get_state
 
 from ..games.texas42._helpers import PLAYERS, drive_to_game_over, prefer_contract
 from ._helpers import started_game
@@ -216,3 +218,25 @@ def test_full_game_through_repository_reaches_game_over_and_matches_replay(table
         item = table.get_item(Key={"PK": f"PLAYER#{player_id}", "SK": f"GAME#{game_id}"})["Item"]
         assert item["version"] == stored.version
         assert item["status"] == "COMPLETE"
+
+
+def test_reads_that_decide_something_are_strongly_consistent(
+    table: Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """moto and DynamoDB Local always are, so a test cannot see the difference any other way."""
+    player = create_player(table, "alice", "correct-horse-battery")
+    token = issue_token(table, player.player_id)
+    started_game(table, "g1")
+    reads: list[bool] = []
+    get_item = table.get_item
+
+    def recorded(**kwargs: Any) -> Any:
+        reads.append(kwargs.get("ConsistentRead", False))
+        return get_item(**kwargs)
+
+    monkeypatch.setattr(table, "get_item", recorded)
+    get_state(table, "g1")
+    get_lobby(table, "g1")
+    find_request(table, "g1", "r1")
+    player_for_token(table, token)
+    assert reads == [True] * 4

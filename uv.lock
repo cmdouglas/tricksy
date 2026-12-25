@@ -1251,6 +1251,7 @@ dependencies = [
     { name = "boto3" },
     { name = "fastapi" },
     { name = "mangum" },
+    { name = "urllib3" },
 ]
 
 [package.optional-dependencies]
@@ -1297,6 +1298,7 @@ requires-dist = [
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
     { name = "testcontainers", marker = "extra == 'dev'", specifier = ">=4.8" },
+    { name = "urllib3", specifier = ">=2.0" },
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.52.3" },
 ]
 provides-extras = ["cli", "infra", "dev"]

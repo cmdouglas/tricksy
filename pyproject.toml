@@ -8,6 +8,7 @@ dependencies = [
     "boto3>=1.35",
     "fastapi>=0.141.1",
     "mangum>=0.21.0",
+    "urllib3>=2.0",
 ]
 
 [project.scripts]

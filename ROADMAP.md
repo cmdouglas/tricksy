@@ -1240,23 +1240,21 @@ Three decisions govern the order below.
 - **Fixed on the way**: two simultaneous joins by one player to different seats both succeeded, so
   they were dealt two hands. Two people adding a bot at once would have hit it. The claim is now
   also conditioned on the player not being at the table
-- **Do not create the bot accounts on a real table until 6.7 lands.** Nothing plays for them yet, so
-  a game with one in it stops at its first turn. Until they exist, adding one is refused with
-  `NO_BOT_AVAILABLE`
+- Until the accounts exist, adding a bot is refused with `NO_BOT_AVAILABLE`. Create them on a deployed
+  table only once 6.7 is deployed too, or a game with a bot in it stops at its first turn
 
-### 6.7 The runner
+### 6.7 The runner — done
 
-- Document creating the bot accounts in the README, for local runs and for a deploy
-- A loop over the public API: fetch, choose, submit, and repeat until it is not the bot's turn. A
-  flip of `is_my_turn` alone misses the seat that wins a trick and leads again
-- `Idempotency-Key` built from the player id and the `version` the move was chosen from
-- A local polling entry point first, then the Streams trigger, as its own Lambda so a slow or
-  failing bot cannot hold up email
-- Settle where the deployed token lives (DESIGN.md §13.4)
-- Measure decision time on the real Lambda size, then set memory and sample count from that. The
-  spike's timings are from a laptop, and a small Lambda gets only a fraction of a CPU
-- Tests: a duplicate trigger never causes a second move, including when the bot has just won a trick;
-  an integration test plays one human-driven seat and three bots to `GAME_OVER` on DynamoDB Local
+- `tricksy.runner`: fetch, choose, submit, and repeat until it is not the bot's turn, each move
+  keyed to the version it was chosen from
+- `python -m tricksy.runner.poll` for local play, and a Lambda on the stream for the deployed one
+- No stored token: one is minted per wake-up and revoked after (DESIGN.md §13.4)
+- 1024 MB and the default sample counts, from timings under an emulated CPU limit. Check them
+  against the real function's `REPORT` lines after the first deploy
+- Tests: every bot turn replayed from its starting position moves nothing, including a bot leading
+  again; one person and three bots play to `GAME_OVER` on DynamoDB Local, woken by its stream alone
+- **Fixed on the way**: the server's own reads were eventually consistent, so on real DynamoDB a
+  bot could have missed its turn for good, and a new token could have been refused
 
 ### 6.8 Bidding the special contracts
 

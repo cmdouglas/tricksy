@@ -471,9 +471,13 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 - **6.6 (accounts and seating)** is complete. `storage/bots.py` holds three ordinary accounts flagged
   `is_bot`; `POST /games/{id}/bots` seats one through the same `join_seat` everybody uses, and
   `allow_bots` on `META` lets a table refuse. **The flag is for showing people: do not branch on it
-  in the engine, lobby or repository.** Nothing plays for a bot until 6.7, so do not run
-  `python -m tricksy.storage.bots` against a real table before then. `_player_game_put` is
-  conditional on purpose: it is what stops one player taking two seats at once.
+  in the engine, lobby or repository.** `_player_game_put` is conditional on purpose: it is what stops one player taking two seats at once.
+- **6.7 (the runner)** is complete: `tricksy.runner` takes the bots' turns over the public API, woken
+  by the stream when deployed or by `python -m tricksy.runner.poll` locally. It mints a token per
+  wake-up, and its IAM role reaches no `GAME#` item; `tests/runner/test_handler.py` records every
+  key it touches, so **a new storage call there needs the policy in `infra/stack.py` to match**.
+  Reads that decide something (`get_state`, `get_lobby`, `find_request`, `player_for_token`) must
+  stay strongly consistent: no local test can catch a stale one.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -603,6 +607,11 @@ src/tricksy/bots/       bot players (Phase 6, in progress). A client that knows 
     heuristics.py   how the imagined hands are played out, per contract (6.3, 6.5)
     bidding.py      choose_bid, choose_trump and answer_proposal (6.4, 6.5)
     policy.py       choose(view, house_rules, rng) -> one of the view's legal moves (6.3)
+src/tricksy/runner/     takes the bots' turns (6.7). A client of the API; storage only to sign in
+    turns.py        play_turns: fetch, choose, submit, until it is somebody else's turn
+    session.py      signed_in (a token per run), the urllib3 transport Lambda uses
+    handler.py      lambda_handler over run_bots: the stream says whose turn started
+    poll.py         `python -m tricksy.runner.poll [--once]`: asks the API instead
 tests/conftest.py   the `table` (moto) and `real_table` (DynamoDB Local via testcontainers)
                     fixtures, shared by tests/storage/ and tests/api/
 tests/games/texas42/       mirrors the engine modules; test_full_game.py is the Phase 0 milestone demo;

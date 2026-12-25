@@ -869,10 +869,26 @@ engine, lobby and repository never look at it.
 A table may refuse them: `allow_bots: false` at creation. That is checked where a bot is added, not
 where a seat is claimed. Inviting a bot by name is refused, because it would never answer.
 
-**Left open**, to be settled in ROADMAP.md 6.7:
+**The runner.** `tricksy.runner` is the I/O around `tricksy.bots`: a Lambda of its own on the
+table's stream, so that a slow or failing bot cannot hold up email. An event filter wakes it only
+when some seat's turn starts, and it plays through the public API like any other client. Locally,
+`python -m tricksy.runner.poll` asks the API which games are waiting instead of reading the stream.
+With `--once` that is also the way to rescue a deployed game whose bot has failed for good, which
+the runner's dead-letter alarm reports.
 
-- Where a deployed bot's token lives. Tokens are stored only as hashes, so the runner needs the
-  real one from somewhere, and it would be the first true secret in the stack.
+**There is no stored bot token.** The runner has access to the table, so it mints a token when a
+turn starts and revokes it when the turn is over. The price is that access, and it is kept narrow:
+the role may read and write `PLAYER#` and `TOKEN#` items and nothing under `GAME#`, where the hands
+are. Being a stream consumer, the role can technically read the stream as well, but the filter hands
+the function only `PLAYER#` items.
+
+**The reads that decide things are strongly consistent**: token, lobby, state and idempotency
+marker. A bot woken by a move that then read the game from just before it would conclude that it was
+not its turn, and nothing would wake it again.
+
+**Size.** Lambda allots CPU by memory. In a container limited to the CPU that 1024 MB gets, a bid
+took 0.11 s at the median, and the slowest decision of any kind 0.17 s; at 512 MB, 0.40 s and
+0.67 s. That was on a laptop's cores, which are faster than Lambda's, so 1024 MB leaves room.
 
 ## 14. Deployment
 
@@ -885,10 +901,10 @@ a pipeline plus a staging environment would buy nothing that the fast suite and 
 integration suite do not already catch. A CI deploy is Phase 7's, added when deploying by hand is
 demonstrably annoying rather than in anticipation of it.
 
-The stack is small: the `Tricksy` table, two Lambda functions from one bundle
+The stack is small: the `Tricksy` table, three Lambda functions from one bundle
 (`tricksy.api.lambda_handler.handler` behind an API Gateway HTTP API, and
-`tricksy.notifications.handler.lambda_handler` behind a DynamoDB Streams event-source mapping with a
-dead-letter queue), the IAM to connect them, SES identities, log retention, a handful of alarms
+`tricksy.notifications.handler.lambda_handler` and `tricksy.runner.handler.lambda_handler`, each
+behind its own DynamoDB Streams event-source mapping with a dead-letter queue), the IAM to connect them, SES identities, log retention, a handful of alarms
 and a monthly budget. The table is deployed with `RETAIN`, point-in-time recovery and deletion
 protection, which is the difference between the real one and the one a test fixture creates.
 
