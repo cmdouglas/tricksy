@@ -671,6 +671,11 @@ uv run ruff check .            # lint
 uv run ruff format .           # format
 ```
 
+`docker compose up --build -d --wait` runs the whole stack at `http://127.0.0.1:8000` (`compose.yaml`,
+README.md): DynamoDB Local with its data on a volume, the API, the notifier and the bots, all from
+one image that AWS does not use. A new process or environment variable in `infra/stack.py` probably
+needs adding there too.
+
 Run `pytest`, `mypy`, `ruff check` and `ruff format` before considering a change done; CI runs the
 same set, plus the integration suite as its own step. `-n auto` (pytest-xdist) more than halves the
 full suite but costs startup time, so leave it off for a single file. Leave it off for `-m

@@ -1,0 +1,76 @@
+# The whole stack on one machine: docker compose up --build. See README.md.
+name: tricksy
+
+x-app: &app
+  image: tricksy-local
+  build: .
+  init: true
+  environment:
+    TRICKSY_TABLE_NAME: Tricksy
+    TRICKSY_DYNAMODB_ENDPOINT: http://dynamodb:8000
+    TRICKSY_EMAIL_SENDER: console
+    TRICKSY_API_URL: http://api:8000
+    # DynamoDB Local wants credentials but does not check them.
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+    AWS_DEFAULT_REGION: us-east-1
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /data
+    # The image's own user cannot write to a new volume.
+    user: root
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8000"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  # Creates the table and the bot accounts, or finds them already there, and exits.
+  setup:
+    <<: *app
+    command: sh -c "python -m tricksy.storage.schema && python -m tricksy.storage.bots"
+    depends_on:
+      dynamodb:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: uvicorn tricksy.api.app:app --host 0.0.0.0 --port 8000
+    # This machine only. The CLI looks here by default.
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      start_period: 20s
+      start_interval: 1s
+    restart: unless-stopped
+
+  # In AWS the table's stream wakes this and the bots. Here they poll.
+  notifier:
+    <<: *app
+    command: python -m tricksy.notifications.pump
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  bots:
+    <<: *app
+    command: python -m tricksy.runner.poll
+    # As Ctrl-C, so that the bots sign out.
+    stop_signal: SIGINT
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  data:

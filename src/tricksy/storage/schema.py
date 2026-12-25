@@ -84,8 +84,8 @@ def create_table(dynamodb: DynamoDBServiceResource, name: str) -> Table:
 
 
 def main() -> int:
-    """Creates the table against ``TRICKSY_DYNAMODB_ENDPOINT`` (DynamoDB Local, typically) under
-    ``TRICKSY_TABLE_NAME``.
+    """Creates the table under ``TRICKSY_TABLE_NAME`` against ``TRICKSY_DYNAMODB_ENDPOINT``
+    (DynamoDB Local, typically), unless it is already there.
 
     No default table name, matching ``tricksy.api.deps.get_table``: silently defaulting to a name is
     how a local run ends up pointed at production.
@@ -96,8 +96,12 @@ def main() -> int:
         return 1
     endpoint_url = os.environ.get(ENDPOINT_URL_ENV) or None
     dynamodb = boto3.resource("dynamodb", endpoint_url=endpoint_url)
-    create_table(dynamodb, name)
-    print(f"created {name!r}")
+    try:
+        create_table(dynamodb, name)
+    except dynamodb.meta.client.exceptions.ResourceInUseException:
+        print(f"{name!r} already exists")
+    else:
+        print(f"created {name!r}")
     return 0
 
 

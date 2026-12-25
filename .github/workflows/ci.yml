@@ -31,3 +31,6 @@ jobs:
 
       - name: Integration test
         run: uv run pytest -m integration
+
+      - name: Local stack starts
+        run: docker compose up --build -d --wait || (docker compose logs; exit 1)
