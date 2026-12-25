@@ -1,7 +1,7 @@
 # Roadmap
 
-Execution breakdown for the phases in [DESIGN.md](DESIGN.md) §10. Phases 0 through 5 are broken
-down in full; Phases 6 and 7 are sketched and will be expanded as they come up.
+Execution breakdown for the phases in [DESIGN.md](DESIGN.md) §10. Phases 0 through 6 are broken
+down in full; Phases 7 and 8 are sketched and will be expanded as they come up.
 
 Scaffolding is committed: toolchain, engine module layout, and the implemented primitives listed
 under "Done" below.
@@ -1129,11 +1129,117 @@ at DynamoDB Local, which is what keeps `uv run pytest` free and offline.
 
 ---
 
+## Phase 6: Bot players
+
+Goal: a bot that can fill a seat and play like a competent casual player, using only what a human in
+that seat could see. DESIGN.md §13 is the authority on the design and records the spike behind it.
+
+Three decisions govern the order below.
+
+- **The view comes first.** It is missing the auction, which no policy can play well without and
+  which human players are missing today. 6.1 is worth shipping even if nothing after it is.
+- **Strength is measured, not asserted.** The tournament harness lands with the first policy, so
+  every later change is judged on identical deals. Uniform random stays as its baseline and is
+  never shipped as a bot.
+- **Play every contract before bidding every contract.** A bot cannot choose what others bid, so it
+  must be able to play all six. It does not have to bid the specials, so that waits until 6.8.
+
+6.1 through 6.5 need nothing deployed and no bot accounts.
+
+### 6.1 The auction in the view
+
+- `project()` gains the auction: every bid and pass in order, the winning bid once there is one, and
+  the pending plunge while it awaits an answer
+- `GameResponse` gains `version`, the stored state version, for the bot's idempotency key (6.7)
+- The CLI renders all of it: the auction so far, what the declarer needs during play, and who is
+  proposing what when a plunge needs confirming
+- Tests: the view at every auction stage, including a plunge pending, accepted and declined. The
+  existing leakage sweeps (`project()`, the wire, the rendered screen) must still pass
+
+### 6.2 Simulator and sampler
+
+- `tricksy.bots`, with an import test: nothing from `tricksy.storage`, `tricksy.api` or `tricksy.cli`
+- The fast simulator, its lookup tables built from the engine's own suit and ranking functions.
+  Covers all six contracts, `doubles_are_own_suit` and declared leads
+- An equivalence test playing real games through both the simulator and the engine, requiring the
+  same legal moves, trick winners and hand results. This is what makes a second implementation of
+  the rules acceptable
+- The sampler: random deals consistent with played tiles, hand sizes, shown voids, and plunge or
+  splash minimum doubles. The true deal always satisfies these, so failing to find one is a bug and
+  the search must be exhaustive rather than give up after some number of tries
+- Property test: over real games, every sampled deal satisfies every constraint, and the true deal
+  is never excluded
+
+### 6.3 Playing the standard contract, and the harness
+
+- `choose(view, house_rules, rng) -> move`, always returning an entry from `legal_moves`
+- The standard playout heuristic, then sampling on top of it for plays and declared leads
+- The tournament harness: two policies, identical deals, sides swapped, difference reported with a
+  confidence interval
+- A small fixed-seed tournament in the ordinary test suite, asserting sampling beats the heuristic
+  and the heuristic beats random by margins wide enough not to flake. Larger runs are by hand
+
+### 6.4 Bidding and declaring, standard contract
+
+- Estimate the chance of making each points bid per trump, and choose trump the same way
+- Compare expected marks between bidding and passing, given the score and the auction so far
+- The dealer's forced bid when the other three pass
+- Harness: full games rather than single hands, plus a calibration report of predicted against
+  actual make rate
+
+### 6.5 Playing the special contracts
+
+- Playout heuristics for nello and nello_low (lose every trick, three-handed) and for sevens. Plunge
+  and splash reuse the standard heuristic with a target of all 42 points
+- Naming trump as a plunge or splash bidder's partner, and accepting or declining a plunge
+- The bot never bids these yet
+- Harness: each contract from both the declaring and the defending side
+
+### 6.6 Accounts and seating
+
+- `is_bot` on `PROFILE`, shown wherever a client shows a player
+- Settle how a bot is seated and how many bot accounts exist (DESIGN.md §13.4). Starting point: an
+  explicit "add a bot" call from a seated player, over a small fixed pool of accounts, leaving
+  idle-table auto-fill to Phase 7
+- A way for a table to decline bots
+- Bots have no contact channels, so the notifier already sends them nothing; a test pins that
+
+### 6.7 The runner
+
+- A loop over the public API: fetch, choose, submit, and repeat until it is not the bot's turn. A
+  flip of `is_my_turn` alone misses the seat that wins a trick and leads again
+- `Idempotency-Key` built from the player id and the `version` the move was chosen from
+- A local polling entry point first, then the Streams trigger, as its own Lambda so a slow or
+  failing bot cannot hold up email
+- Settle where the deployed token lives (DESIGN.md §13.4)
+- Measure decision time on the real Lambda size, then set memory and sample count from that. The
+  spike's timings are from a laptop, and a small Lambda gets only a fraction of a CPU
+- Tests: a duplicate trigger never causes a second move, including when the bot has just won a trick;
+  an integration test plays one human-driven seat and three bots to `GAME_OVER` on DynamoDB Local
+
+### 6.8 Bidding the special contracts
+
+- Record a declined plunge on `HandState` and show it in the view, so a refused bot does not propose
+  again forever. This changes the stored state shape, so older items must still decode
+- Nello, sevens, splash and plunge as bidding candidates, compared on expected marks
+- Harness: must not make the 6.5 bot weaker over full games
+
+Not planned, recorded as the next upgrade: weighting sampled deals by the auction and by discards
+(DESIGN.md §13.2).
+
+### Exit criteria
+
+- Every player, human or bot, can see the auction, the winning bid and a pending plunge
+- The simulator and the engine agree on every contract and house-rule variant
+- The bot always answers with a legal move, in every phase, contract and house-rule variant
+- Sampling beats the heuristic, and the heuristic beats random, on identical deals
+- One person and three bots play a full game to `GAME_OVER` through the public API
+- Nothing in the engine, lobby or repository branches on whether a player is a bot
+
+---
+
 ## Later phases
 
-- **Phase 6, Bot players**: DESIGN.md §13. Bot accounts, a uniform-random-legal policy over the
-  projected view's `legal_moves`, and a Streams-driven turn trigger reusing Phase 4's plumbing. Last
-  on purpose - a bot is a client of the finished API, so everything else has to work first
 - **Phase 7, Hardening**: abandoned games, CLI errors and help, login rate limiting, deeper
   observability, and the CI deploy (GitHub Actions via an OIDC role) that Phase 5 left manual
 - **Phase 8, Web client**: DESIGN.md §11. A rich React frontend against the same REST API - no new

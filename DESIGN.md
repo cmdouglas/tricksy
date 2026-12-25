@@ -139,7 +139,7 @@ Current state is derived by replaying events from the last snapshot (or from scr
 
 ### 4.2 Player-specific view
 
-The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place.
+The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place. The view does not yet include the auction, although it is public; section 13.1 covers the gap.
 
 ## 5. Domain / Rules Engine
 
@@ -602,7 +602,7 @@ DynamoDB Streams → Lambda → SES, for the three transitions in section 8: you
 Section 14. The table, the API and the notifier provisioned from code with AWS CDK in Python: one stack, one region, one environment, deployed by hand. The milestone is a full 4-player game against the deployed endpoint with `--api-url` as the only client-side change, and real turn emails arriving in between.
 
 **Phase 6 - Bot players**
-Section 13. Last on purpose: it is the only feature that needs everything else working first, since a bot is a client of the finished API.
+Section 13. Monte Carlo sampling over the projected view, aiming for a competent casual player. Starts by adding the auction to that view, which human players are missing too. After everything above on purpose, since a bot is a client of the finished API.
 
 **Phase 7 - Hardening**
 Abandoned-game handling, better CLI error messages/help, login rate limiting, deeper observability, and a CI deploy for the stack Phase 5 leaves on a manual `cdk deploy`. Interchangeable in order with Phase 6.
@@ -689,6 +689,9 @@ One thing a second engine would have to honour, worth knowing because it is invi
   unreplayable against its own rules. Server-provided presets are additive and deferred.
 - Resolved: **bot players are a client of the public API, not a server-side special case**
   (section 13), and are sequenced last.
+- Resolved: **bots choose moves by Monte Carlo sampling** (section 13.2), not machine learning, an
+  LLM or heuristics alone. A spike found it clearly stronger than its own heuristics and fast enough
+  to run per move.
 - Resolved: **the CLI is a client, not a component** (section 7). It imports nothing from
   `tricksy.games.texas42` or `tricksy.storage` and keeps its own seat and suit label tables, rather than importing
   the enums for a nicer rendering. The alternative saves a small duplicated name table and costs the
@@ -733,7 +736,8 @@ One thing a second engine would have to honour, worth knowing because it is invi
 
 Four-handed partnership games need four people, and asynchronous play means a table can stall for
 days on one absent seat. Bots that fill empty seats are the eventual answer. Nothing here is built;
-this section fixes the shape so the decisions that constrain earlier phases are already made.
+this section fixes the shape, and ROADMAP.md Phase 6 breaks it into tasks. The target is a
+competent casual player: reliably good bids and plays, not optimal ones.
 
 **A bot is an ordinary player account.** A `PROFILE` item with `is_bot: true`, a player id, a
 username, and a token - seated through the same join path as anybody else. Neither the rules engine,
@@ -742,28 +746,113 @@ flag exists so clients can render "Bot Bertha" honestly and so a table can decli
 to; nothing in the game logic branches on it.
 
 **A bot plays through the public HTTP API**, authenticating with its own bearer token and acting on
-exactly the `project()` output every other client gets. This is the load-bearing decision and the
-reason bots are cheap. An in-process bot reading `GameState` directly would be a second consumer of
-hidden information sitting next to the single gate of section 4.2 - and one that, by construction,
-can see every hand. Keeping the bot outside means it *cannot* cheat, and that this is true by the
-same argument that makes it true of the CLI, not by a separate audit.
+exactly the `project()` output every other client gets. This is the load-bearing decision. An
+in-process bot reading `GameState` directly would be a second consumer of hidden information
+sitting next to the single gate of section 4.2 - and one that, by construction, can see every hand.
+Keeping the bot outside means it *cannot* cheat, and that this is true by the same argument that
+makes it true of the CLI, not by a separate audit.
 
-The consequence worth noticing is that the projected view must be sufficient to play from. It
-already is: `legal_moves` is on every view, so the first policy - pick uniformly at random from the
-legal moves - is a few lines, and the interface is `choose(view) -> move`. That is the same shape as
-the `choose` hook the API test driver already uses to play whole games, so the first bot is
-substantially a promotion of test-harness code.
+### 13.1 What the view has to carry
 
-**Driving it.** Every write already stamps `is_my_turn` onto the four `PLAYER#` items (section 4.1),
-so a DynamoDB Streams reaction on that flip is the natural trigger, and Phase 4 introduces Streams
-for notifications regardless - a bot's turn and a human's turn notification are the same event with
-different deliveries. Polling `GET /players/me/games` is the fallback and is adequate for a game
-measured in hours.
+The consequence is that the projected view must be sufficient to play from. An earlier version of
+this section claimed it already was. It is not: `project()` treats the auction as public but never
+puts it in the view. Missing are every bid and pass, the winning bid (so during play nobody can see
+whether the declarer needs 30 or 41), and a pending plunge (its partner is asked to accept or
+decline without being told who proposed what, or for how many marks).
 
-**Left open**, to be settled when the phase is picked up: how a bot gets seated. An explicit "add a
-bot" call from a seated player is the simplest, and auto-filling a table that has sat idle past some
-`last_activity_at` threshold is the more useful; they are not exclusive, and the second overlaps
-Phase 7's abandoned-game work.
+All of that is public at a real table, so adding it widens nothing hidden, and it is a gap for
+human players as much as for bots. The view gains the auction, including the winning bid as a
+field of its own, so that no client re-derives which bid outranks which. `GameResponse` also gains
+the state `version`, which section 13.4 needs.
+
+One thing stays invisible for now: a declined plunge is an event on the log but leaves nothing on
+`HandState`, so the view cannot show it. That has to change before a bot may *bid* plunge. With no
+memory of the refusal, it would see the same position again and propose again, forever.
+
+### 13.2 The policy: sampling, not learning
+
+The interface is `choose(view, house_rules, rng) -> move`, a pure function that returns one of the
+view's own `legal_moves`. House rules are a separate argument because they sit beside `view` on
+`GameResponse`, not inside it. Randomness is injected, as in the engine.
+
+The method is determinized Monte Carlo:
+
+1. **Sample** complete deals of the unseen tiles that are consistent with everything public: tiles
+   already played, each seat's remaining tile count, suits a seat has shown it is void in, and the
+   minimum doubles a plunge or splash bidder must have held.
+2. **Play out** each sampled deal for each candidate move, with a cheap heuristic in all four seats.
+   Each simulated seat uses only its own tiles and public ones.
+3. **Pick** the move that most often makes the bid, or sets it when defending. Points break ties.
+
+Bidding uses the same machinery: for each candidate trump, the playouts estimate the chance of
+making each bid. The policy then compares expected marks across passing, points bids and special
+contracts, given the score. The value of passing is the weak term, since it depends on what the
+opponents would then do, and is the part expected to need tuning.
+
+This was chosen over the alternatives on evidence and fit. Machine learning would need a training
+pipeline to reach a strength the target does not call for, and would need retraining for house-rule
+variants that sampling simply takes as input. An LLM would be slower, costlier and less reliable at
+exactly the counting this game rewards. Hand-written heuristics alone are the playout policy, and
+measurably weaker than sampling on top of them.
+
+A throwaway spike (standard contract, default rules, declarer always needing 30, identical deals
+with the policies swapped between sides) measured how often each made its bid as declarer:
+
+| Matchup (A vs B) | A declaring | B declaring | Deals |
+|---|---|---|---|
+| Heuristic vs uniform random | 74% | 28% | 1269 |
+| 10 samples vs heuristic | 63% | 47% | 1269 |
+| 40 samples vs 10 samples | 60% | 53% | 507 |
+
+Hands its bidding estimate rated 60-80% likely to make 30 made it 64% of the time (n=594), and
+those rated 80-100% made it 86% (n=285). On a laptop, a 40-sample opening lead took about 12 ms and
+a 100-sample bid evaluation about 22 ms. The spike did not cover real auctions, special contracts,
+other house rules or human opponents, so these numbers support the method and are not a promise
+about the finished bot.
+
+**Known weaknesses, accepted.** Sampling assumes the hidden tiles will become known later, so it
+undervalues gathering information and never deliberately signals to a partner. The first version
+also draws no inference from bids beyond hard requirements, nor from discards. Weighting sampled
+deals by how well they explain the auction is the natural next step.
+
+### 13.3 Where it lives
+
+A new top-level package, `tricksy.bots`. It may import the rules from `tricksy.games.texas42`,
+because rules are not secret, but nothing from `tricksy.storage`, and it never handles a real
+`GameState`. An import test enforces the first, the same way `tricksy.cli` and
+`tricksy.notifications` are checked; `choose` taking only the view enforces the second.
+
+It carries its own fast simulator, because the engine's validation and immutable states are the
+right trade for correctness and the wrong one for thousands of playouts per decision. The spike
+managed about 24,000 heuristic hands per second against about 2,400 random ones through the engine.
+A second implementation of the rules is a real cost, contained two ways: its lookup tables are
+built from the engine's own suit and ranking functions, and a test plays real games through both and
+requires identical legal moves, trick winners and hand results for every contract.
+
+### 13.4 Driving it
+
+Every write already stamps `is_my_turn` onto the four `PLAYER#` items (section 4.1), so a DynamoDB
+Streams reaction on that flip is the natural trigger, reusing Phase 4's plumbing. Polling
+`GET /players/me/games` is the fallback and is adequate for a game measured in hours. Two rules
+make the trigger safe:
+
+- **Keep playing until it is not your turn.** A flip alone is not enough. A seat that plays last to
+  a trick and wins it leads the next one, so `is_my_turn` goes from true to true and no flip
+  happens. One wake-up therefore loops: fetch, choose, submit, repeat.
+- **Key every move to the version it was chosen from.** Streams delivers at least once, so two runs
+  can hold the same position and choose different tiles. In that same win-and-lead-again case, the
+  slower run's tile could be accepted as a legal but unintended lead. An `Idempotency-Key` built
+  from the player id and `GameResponse.version` makes the second submission a no-op.
+
+**Left open**, to be settled in ROADMAP.md 6.6 and 6.7:
+
+- How a bot gets seated. An explicit "add a bot" call from a seated player is the simplest, and
+  auto-filling a table that has sat idle past some `last_activity_at` threshold is the more useful;
+  they are not exclusive, and the second overlaps Phase 7's abandoned-game work.
+- How many bot accounts exist. A player may hold only one seat per game, so filling three seats
+  takes three accounts.
+- Where a deployed bot's token lives. Tokens are stored only as hashes, so the runner needs the
+  real one from somewhere, and it would be the first true secret in the stack.
 
 ## 14. Deployment
 
