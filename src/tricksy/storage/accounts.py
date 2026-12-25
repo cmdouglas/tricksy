@@ -49,10 +49,9 @@ from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42.state import PlayerId
 
@@ -70,6 +69,9 @@ from .errors import (
     TooManyDevices,
     UsernameTaken,
 )
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 #: scrypt cost parameters. ``n=2**14`` with ``r=8`` needs ~16 MiB per hash, which is a sane bar on
 #: a 128 MB Lambda and takes well under a second. They are recorded in each stored hash rather

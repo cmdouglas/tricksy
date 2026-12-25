@@ -622,7 +622,7 @@ Requires [uv](https://docs.astral.sh/uv/); Python 3.13 is fetched automatically.
 
 ```bash
 uv sync --extra dev            # venv + dev tooling
-uv run pytest                  # tests (fast; excludes the Docker-backed integration suite)
+uv run pytest -n auto          # tests, across all cores (excludes the Docker-backed integration suite)
 uv run pytest -m integration   # integration tests against a real DynamoDB Local (needs Docker)
 uv run mypy                    # strict type check over src and tests
 uv run ruff check .            # lint
@@ -630,7 +630,14 @@ uv run ruff format .           # format
 ```
 
 Run `pytest`, `mypy`, `ruff check` and `ruff format` before considering a change done; CI runs the
-same set, plus the integration suite as its own step.
+same set, plus the integration suite as its own step. `-n auto` (pytest-xdist) more than halves the
+full suite but costs startup time, so leave it off for a single file. Leave it off for `-m
+integration` too, where each worker would start its own DynamoDB Local.
+
+`tests/infra/` checks the CloudFormation template with Lambda bundling switched off
+(`_helpers.WITHOUT_BUNDLING`), so it needs no Docker and runs in the fast suite. Only
+`test_bundle.py` builds the real package. A new infra test should use the `template` fixture rather
+than build its own stack.
 
 ## Workflow
 
@@ -671,6 +678,8 @@ These are the rules that keep the design working. Breaking one is a design chang
 - Line length 100, ruff lint rules per `pyproject.toml`, mypy `strict` over both `src` and `tests`.
 - Prefer frozen slotted dataclasses and plain functions over classes with behaviour, except for
   the contract strategies, where the protocol is the point.
+- `mypy_boto3_*` are dev-only stubs, absent from the Lambda bundle. Import them under
+  `if TYPE_CHECKING:` only; `tests/infra/test_bundle.py` fails if a handler needs one at runtime.
 - Tests are table-driven or property-based where the input space is enumerable; the engine gets the
   heaviest test investment, since this is where domino implementations go subtly wrong.
 - Stubs raise `NotImplementedError("Phase N: <what>")` and have no tests written against them, so a

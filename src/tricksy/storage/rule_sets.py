@@ -34,10 +34,9 @@ import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.contracts import validate_house_rules
@@ -47,6 +46,9 @@ from tricksy.games.texas42.state import PlayerId
 from ._dynamo import as_text, from_dynamo
 from .codec import decode_house_rules, encode_house_rules
 from .errors import RuleSetNotFound
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 _RULE_SET_ID_BYTES: Final = 12
 

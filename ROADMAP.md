@@ -978,7 +978,10 @@ an ISO-8601 **string**, and DynamoDB TTL reads only a Number of epoch seconds, s
   route, no API-key/usage-plan resources, and the `CfnOutput`. Constructing `TricksyStack` now
   bundles in Docker as a side effect, so this file and `test_table_parity.py` are both marked
   `@pytest.mark.integration` - the fast suite must not need Docker, and the roadmap text above
-  already anticipated reusing that marker for this.
+  already anticipated reusing that marker for this. **Since revised**: each file was rebuilding the
+  bundle to check a template that does not depend on it, so those tests now switch bundling off and
+  run in the fast suite. `tests/infra/test_bundle.py` is the one that bundles, and it imports both
+  handlers from the package inside Lambda's runtime image.
 
 ### 5.4 The notifier and SES — done
 

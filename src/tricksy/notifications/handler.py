@@ -20,17 +20,19 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import boto3
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.storage.accounts import Player, get_player
 
 from .messages import render_game_over, render_invite, render_your_turn
 from .records import transition_from_record
 from .sender import EmailSender, get_sender
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 #: Same env vars tricksy.api.deps and tricksy.notifications.pump read, so a shell already set up for
 #: one needs nothing extra to run this too.

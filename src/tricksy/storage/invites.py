@@ -27,13 +27,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
-
-from mypy_boto3_dynamodb.service_resource import Table
+from typing import TYPE_CHECKING, Any
 
 from tricksy.games.texas42.state import GameId, PlayerId
 
 from ._dynamo import as_text, from_dynamo, transact_write
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 
 def _utcnow() -> datetime:

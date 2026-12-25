@@ -27,7 +27,7 @@ jobs:
         run: uv run mypy
 
       - name: Test
-        run: uv run pytest
+        run: uv run pytest -n auto
 
       - name: Integration test
         run: uv run pytest -m integration
