@@ -176,6 +176,7 @@ def _view(**overrides: Any) -> dict[str, Any]:
         "bids": [],
         "high_bid": None,
         "pending_bid": None,
+        "declined_bids": [],
         "declarer": None,
         "contract": None,
         "trump": None,
@@ -306,6 +307,17 @@ def test_pending_plunge_says_who_proposed_what() -> None:
     assert (
         "  north: plunge, 4 marks  (proposed - waiting for south to confirm or decline)" in result
     )
+
+
+def test_a_declined_plunge_is_shown_before_what_its_bidder_did_next() -> None:
+    declined = {"seat": 0, "contract": "plunge", "marks": 4}
+    waiting = render.render_game(_seated_game(_view(bids=[_bid(3)], declined_bids=[declined])))
+    assert "  west: pass\n  north: plunge, 4 marks  (declined)\n\n" in waiting
+
+    view = _view(bids=[_bid(3), _bid(0, points=31), _bid(1)], declined_bids=[declined])
+    assert (
+        "  west: pass\n  north: plunge, 4 marks  (declined)\n  north: 31\n  east: pass\n"
+    ) in render.render_game(_seated_game(view))
 
 
 def test_the_bid_to_make_stays_visible_during_play() -> None:

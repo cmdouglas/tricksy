@@ -137,6 +137,15 @@ def test_every_consistent_deal_is_equally_likely() -> None:
     raise AssertionError("no position with the right number of deals turned up")
 
 
+def test_a_declined_plunge_still_shows_the_doubles() -> None:
+    config = HouseRules(contract_options={"plunge": {"minimum_doubles": 1}})
+    state = new_game("g-declined", PLAYERS, config, rng=Random(12))
+    propose = PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=4)
+    state = apply_move(state, propose, rng=Random(0))
+    state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=False), rng=Random(0))
+    assert _knowledge(state, Seat.NORTH).min_doubles == (0, 1, 0, 0)
+
+
 @pytest.mark.parametrize("contract", ["plunge", "splash"])
 def test_a_doubles_bid_is_remembered_even_when_it_is_outbid(contract: str) -> None:
     rng = Random(12)

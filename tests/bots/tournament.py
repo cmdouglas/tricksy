@@ -10,6 +10,7 @@ Short matches run in the ordinary suite. For a longer one::
     uv run python -m tests.bots.tournament sampled heuristic --deals 1000
     uv run python -m tests.bots.tournament sampled heuristic --contract nello --deals 300
     uv run python -m tests.bots.tournament sampled estimate --auction --cards sampled:16
+    uv run python -m tests.bots.tournament sampled points --games 200 --cards sampled:16
 """
 
 from __future__ import annotations
@@ -31,18 +32,19 @@ from tricksy.bots.policy import _play_of, choose
 from tricksy.bots.rules import hand_rules
 from tricksy.bots.simulator import Table, play_out
 from tricksy.bots.tiles import mask_of
+from tricksy.games.texas42.bidding import highest_bid
 from tricksy.games.texas42.contracts import available
 from tricksy.games.texas42.contracts import get as get_contract
 from tricksy.games.texas42.dominoes import FULL_SET, Domino, parse
 from tricksy.games.texas42.errors import IllegalMove
-from tricksy.games.texas42.game import apply_move, legal_moves
+from tricksy.games.texas42.game import apply_move, legal_moves, new_game
 from tricksy.games.texas42.house_rules import STANDARD_CONTRACT, HouseRules
 from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import Bid, GameState, Phase, Seat, Team, team_of
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
-from ..games.texas42._helpers import deal, make_game, player_of
+from ..games.texas42._helpers import PLAYERS, deal, make_game, player_of
 
 type ViewPolicy = Callable[[Mapping[str, Any], HouseRules, Random], dict[str, Any]]
 
@@ -85,6 +87,14 @@ def bid_by_estimate(view: Mapping[str, Any], config: HouseRules, rng: Random) ->
     ):
         return passes[0]
     return bids[0]
+
+
+def bid_points_only(view: Mapping[str, Any], config: HouseRules, rng: Random) -> dict[str, Any]:
+    """The bot as it was before it could bid the special contracts itself."""
+    if view["phase"] == "BIDDING" and view["pending_bid"] is None:
+        moves = [m for m in view["legal_moves"] if m["kind"] == "PASS" or m["points"] is not None]
+        view = {**view, "legal_moves": moves}
+    return choose(view, config, rng)
 
 
 def sampled(samples: int) -> ViewPolicy:
@@ -294,21 +304,85 @@ def _wins_hand(
     return state.marks[side] > before[side]
 
 
-def take_turn(state: GameState, policy: ViewPolicy, rng: Random) -> GameState:
-    """Let ``policy`` move for the seat to act, showing it that seat's view and nothing else."""
+def play_games(
+    first: ViewPolicy,
+    second: ViewPolicy,
+    *,
+    games: int,
+    seed: str = "games",
+    config: HouseRules | None = None,
+    cards: ViewPolicy | None = None,
+    workers: int = 0,
+) -> Result:
+    """Play whole games, each twice with the policies changing sides. The same deals come up in the
+    same order both times, so for as long as the two bid alike their games are alike too."""
+    play = partial(_game_both_ways, first, second, config or HouseRules(), cards)
+    seeds = [f"{seed}-{number}" for number in range(games)]
+    if workers:
+        with ProcessPoolExecutor(workers) as pool:
+            won = list(pool.map(play, seeds, chunksize=1))
+    else:
+        won = [play(seed) for seed in seeds]
+    differences = [a - b for a, b in won]
+    return Result(
+        deals=games,
+        first=fmean(a for a, _ in won),
+        second=fmean(b for _, b in won),
+        lead=fmean(differences),
+        margin=1.96 * stdev(differences) / sqrt(games),
+    )
+
+
+def _game_both_ways(
+    first: ViewPolicy, second: ViewPolicy, config: HouseRules, cards: ViewPolicy | None, seed: str
+) -> tuple[bool, bool]:
+    return (
+        _wins_game(first, second, config, cards, seed),
+        _wins_game(second, first, config, cards, seed),
+    )
+
+
+def _wins_game(
+    ours: ViewPolicy, theirs: ViewPolicy, config: HouseRules, cards: ViewPolicy | None, seed: str
+) -> bool:
+    """Whether ``ours``, sitting North and South, wins a game."""
+    # The engine shuffles with the generator the last play of a hand is given, so the deals get one
+    # of their own that nothing else draws from.
+    dealing, thinking = Random(seed), Random(f"{seed}-thinking")
+    state = new_game(seed, PLAYERS, config, rng=dealing)
+    while state.phase is not Phase.GAME_OVER:
+        assert state.to_act is not None
+        policy = ours if team_of(state.to_act) is Team.NORTH_SOUTH else theirs
+        if state.phase is Phase.PLAYING:
+            policy = cards or policy
+        state = take_turn(state, policy, thinking, dealing=dealing)
+    return state.marks[Team.NORTH_SOUTH] >= config.marks_to_win
+
+
+def take_turn(
+    state: GameState, policy: ViewPolicy, rng: Random, *, dealing: Random | None = None
+) -> GameState:
+    """Let ``policy`` move for the seat to act, showing it that seat's view and nothing else.
+    ``dealing`` shuffles the next hand, if this move ends one; otherwise ``rng`` does."""
     assert state.to_act is not None
     actor = player_of(state.to_act)
     view = project(state, actor)
     chosen = view["legal_moves"].index(policy(view, state.config, rng))
-    return apply_move(state, legal_moves(state, actor)[chosen], rng=rng)
+    return apply_move(state, legal_moves(state, actor)[chosen], rng=dealing or rng)
 
 
 def bids_made(
-    policy: ViewPolicy, cards: ViewPolicy, *, deals: int, seed: str = "bids", workers: int = 0
+    policy: ViewPolicy,
+    cards: ViewPolicy,
+    *,
+    deals: int,
+    seed: str = "bids",
+    config: HouseRules | None = None,
+    workers: int = 0,
 ) -> dict[str, tuple[int, float]]:
     """With ``policy`` bidding in all four seats, how many contracts were bid at each level and what
     share were made. A bidder worth trusting makes well over half of those it chose to bid."""
-    play = partial(_bid_made, policy, cards)
+    play = partial(_bid_made, policy, cards, config or HouseRules())
     seeds = [f"{seed}-{number}" for number in range(deals)]
     if workers:
         with ProcessPoolExecutor(workers) as pool:
@@ -321,17 +395,24 @@ def bids_made(
     return {label: (len(made), fmean(made)) for label, made in sorted(grouped.items())}
 
 
-def _bid_made(policy: ViewPolicy, cards: ViewPolicy, seed: str) -> tuple[str, bool]:
+def _bid_made(
+    policy: ViewPolicy, cards: ViewPolicy, config: HouseRules, seed: str
+) -> tuple[str, bool]:
     rng = Random(seed)
-    state = make_game(deal(rng.getrandbits(32)), dealer=Seat(rng.randrange(len(Seat))))
+    state = make_game(
+        deal(rng.getrandbits(32)), config=config, dealer=Seat(rng.randrange(len(Seat)))
+    )
     while state.phase is not Phase.PLAYING:
         state = take_turn(state, policy, rng)
     hand = state.hand
     assert hand is not None and hand.declarer is not None
     side = team_of(hand.declarer)
-    bids = [bid.points for bid in hand.bids if bid.points is not None]
-    forced = len(bids) == 1 and hand.declarer == hand.dealer
-    label = "dealer, after three passes" if forced else f"bid {max(bids)}"
+    bid = highest_bid(hand.bids)
+    assert bid is not None
+    if hand.declarer == hand.dealer and sum(not bid.is_pass for bid in hand.bids) == 1:
+        label = f"dealer, after three passes, {bid.contract or bid.points}"
+    else:
+        label = f"bid {bid.points}" if bid.marks is None else f"{bid.contract}, {bid.marks} marks"
     return label, _wins_hand(state, side, cards, cards, None, seed)
 
 
@@ -339,11 +420,13 @@ _NAMED: dict[str, ViewPolicy] = {
     "random": play_randomly,
     "heuristic": play_by_heuristic,
     "estimate": bid_by_estimate,
+    "points": bid_points_only,
 }
 
 
 def _policy(name: str) -> ViewPolicy:
-    """``random``, ``heuristic``, ``estimate``, ``sampled``, or ``sampled:<n>`` for n samples."""
+    """``random``, ``heuristic``, ``estimate``, ``points``, ``sampled``, or ``sampled:<n>`` for n
+    samples."""
     if name in _NAMED:
         return _NAMED[name]
     kind, _, samples = name.partition(":")
@@ -367,13 +450,34 @@ def main() -> None:
     parser.add_argument(
         "--bids-made", action="store_true", help="instead, report how often FIRST makes its bids"
     )
+    parser.add_argument(
+        "--games", type=int, help="play this many whole games each way instead of single hands"
+    )
     args = parser.parse_args()
+    config = HouseRules(enabled_contracts=frozenset(available()))
     if args.bids_made:
         report = bids_made(
-            args.first, args.cards or args.first, deals=args.deals, workers=args.workers
+            args.first,
+            args.cards or args.first,
+            deals=args.deals,
+            config=config,
+            workers=args.workers,
         )
         for label, (count, share) in report.items():
-            print(f"{label:28}{count:5} hands  {share:.0%} made")
+            print(f"{label:36}{count:5} hands  {share:.0%} made")
+        return
+    if args.games:
+        print(
+            play_games(
+                args.first,
+                args.second,
+                games=args.games,
+                seed=args.seed,
+                config=config,
+                cards=args.cards,
+                workers=args.workers,
+            )
+        )
         return
     print(
         match(
@@ -381,7 +485,7 @@ def main() -> None:
             args.second,
             deals=args.deals,
             seed=args.seed,
-            config=HouseRules(enabled_contracts=frozenset(available())),
+            config=config,
             contract=args.contract,
             auction=args.auction,
             cards=args.cards,

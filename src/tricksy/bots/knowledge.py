@@ -91,10 +91,11 @@ def _replay(view: Mapping[str, Any], config: HouseRules) -> tuple[Table, list[in
 
 def _doubles_shown(view: Mapping[str, Any], config: HouseRules) -> list[int]:
     """The doubles each seat must have been dealt to make the bids it made. Read off the contract's
-    own options, so this names no contract: one without the option asks for none."""
+    own options, so this names no contract: one without the option asks for none. A proposal shows
+    as much whether it is pending, accepted or declined."""
     shown = [0] * len(Seat)
-    pending = view["pending_bid"]
-    for bid in (*view["bids"], *([pending] if pending is not None else [])):
+    pending = [view["pending_bid"]] if view["pending_bid"] is not None else []
+    for bid in (*view["bids"], *view["declined_bids"], *pending):
         if bid["contract"] is None:
             continue
         defaults = get_contract(bid["contract"]).option_defaults()

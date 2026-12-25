@@ -83,7 +83,7 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
     their legal moves when it is their turn. ``high_bid`` is the bid winning the auction so far and,
     once play starts, the one the declarer has to make; it is stated rather than left to clients
     because ranking bids is a rule. ``pending_bid`` is a proposal awaiting its bidder's partner,
-    which is not in ``bids`` until accepted.
+    which is not in ``bids`` until accepted; ``declined_bids`` are the ones that were refused.
 
     Raises ``KeyError`` if ``player_id`` is not seated in this game, the same convention
     :func:`tricksy.games.texas42.state.seat_of` uses elsewhere in the engine.
@@ -108,6 +108,11 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
             _encode_pending_bid(hand.pending_bid)
             if hand is not None and hand.pending_bid is not None
             else None
+        ),
+        "declined_bids": (
+            [_encode_pending_bid(declined) for declined in hand.declined_bids]
+            if hand is not None
+            else []
         ),
         "declarer": (
             hand.declarer.value if hand is not None and hand.declarer is not None else None

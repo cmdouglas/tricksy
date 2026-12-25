@@ -169,6 +169,7 @@ def _assert_auction(
     bids: list[dict[str, Any]],
     high_bid: dict[str, Any] | None,
     pending_bid: dict[str, Any] | None = None,
+    declined_bids: tuple[dict[str, Any], ...] = (),
 ) -> None:
     """The auction is public, so every seat must see exactly the same one."""
     for seat in Seat:
@@ -176,6 +177,7 @@ def _assert_auction(
         assert projected["bids"] == bids
         assert projected["high_bid"] == high_bid
         assert projected["pending_bid"] == pending_bid
+        assert projected["declined_bids"] == list(declined_bids)
 
 
 def test_every_seat_sees_the_auction_as_it_unfolds_and_through_play() -> None:
@@ -206,7 +208,7 @@ def test_every_seat_sees_the_auction_as_it_unfolds_and_through_play() -> None:
 
 
 @pytest.mark.parametrize("accept", [True, False])
-def test_a_plunge_is_visible_while_pending_and_joins_the_auction_only_if_accepted(
+def test_a_plunge_is_visible_while_pending_and_after_either_answer(
     accept: bool,
 ) -> None:
     config = HouseRules(contract_options={"plunge": {"minimum_doubles": 0}})
@@ -217,16 +219,15 @@ def test_a_plunge_is_visible_while_pending_and_joins_the_auction_only_if_accepte
         PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=4),
         rng=rng,
     )
-    _assert_auction(
-        state,
-        bids=[],
-        high_bid=None,
-        pending_bid={"seat": Seat.EAST.value, "contract": "plunge", "marks": 4},
-    )
+    proposal = {"seat": Seat.EAST.value, "contract": "plunge", "marks": 4}
+    _assert_auction(state, bids=[], high_bid=None, pending_bid=proposal)
 
     state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=accept), rng=rng)
     plunge = _bid_view(Seat.EAST, contract="plunge", marks=4)
-    _assert_auction(state, bids=[plunge] if accept else [], high_bid=plunge if accept else None)
+    if accept:
+        _assert_auction(state, bids=[plunge], high_bid=plunge)
+    else:
+        _assert_auction(state, bids=[], high_bid=None, declined_bids=(proposal,))
 
 
 def test_unseated_player_raises_key_error() -> None:

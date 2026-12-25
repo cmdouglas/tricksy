@@ -113,6 +113,7 @@ def _encode_hand_state(hand: HandState) -> AttributeMap:
         "pending_bid": (
             _encode_pending_bid(hand.pending_bid) if hand.pending_bid is not None else None
         ),
+        "declined_bids": [_encode_pending_bid(declined) for declined in hand.declined_bids],
         "declarer": hand.declarer.value if hand.declarer is not None else None,
         "contract": hand.contract,
         "trump": hand.trump.value if hand.trump is not None else None,
@@ -133,6 +134,8 @@ def _decode_hand_state(data: Mapping[str, Any]) -> HandState:
         },
         bids=tuple(_decode_bid(bid) for bid in data["bids"]),
         pending_bid=_decode_pending_bid(pending_bid) if pending_bid is not None else None,
+        # Absent from hands stored before ROADMAP.md 6.8.
+        declined_bids=tuple(_decode_pending_bid(bid) for bid in data.get("declined_bids", [])),
         declarer=Seat(declarer) if declarer is not None else None,
         contract=data["contract"],
         trump=Suit(trump) if trump is not None else None,

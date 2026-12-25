@@ -4,6 +4,7 @@ HouseRules, every Event type, and GameState.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from random import Random
 
 import pytest
@@ -20,8 +21,9 @@ from tricksy.games.texas42.events import (
     HandDealt,
     Passed,
 )
-from tricksy.games.texas42.game import new_game
+from tricksy.games.texas42.game import apply_move, new_game
 from tricksy.games.texas42.house_rules import AllowDeclaredLead, HouseRules
+from tricksy.games.texas42.moves import ConfirmBid, PlaceBid
 from tricksy.games.texas42.state import GameState, Seat
 from tricksy.games.texas42.suits import Suit
 from tricksy.storage import (
@@ -149,3 +151,19 @@ def _game_state_snapshots(contract_name: str, seed: int) -> list[GameState]:
 def test_game_state_round_trips_across_a_full_game(contract_name: str) -> None:
     for snapshot in _game_state_snapshots(contract_name, seed=hash(contract_name) & 0xFFFF):
         assert decode_game_state(encode_game_state(snapshot)) == snapshot
+
+
+def test_a_declined_plunge_round_trips_and_older_hands_decode_without_one() -> None:
+    config = HouseRules(contract_options={"plunge": {"minimum_doubles": 0}})
+    state = new_game("g-declined", PLAYERS, config, rng=Random(0))
+    propose = PlaceBid(actor=PLAYERS[Seat.EAST], contract="plunge", marks=4)
+    state = apply_move(state, propose, rng=Random(0))
+    state = apply_move(state, ConfirmBid(actor=PLAYERS[Seat.WEST], accept=False), rng=Random(0))
+    assert state.hand is not None and state.hand.declined_bids
+
+    stored = encode_game_state(state)
+    assert decode_game_state(stored) == state
+
+    del stored["hand"]["declined_bids"]
+    older = decode_game_state(stored)
+    assert older == replace(state, hand=replace(state.hand, declined_bids=()))

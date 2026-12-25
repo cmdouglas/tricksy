@@ -767,9 +767,9 @@ human players as much as for bots. ROADMAP.md 6.1 closed it: the view carries `b
 and `high_bid`, the last as a field of its own so that no client re-derives which bid outranks
 which. `GameResponse` also gained the state `version`, which section 13.4 needs.
 
-One thing stays invisible for now: a declined plunge is an event on the log but leaves nothing on
-`HandState`, so the view cannot show it. That has to change before a bot may *bid* plunge. With no
-memory of the refusal, it would see the same position again and propose again, forever.
+A declined plunge is there too, as `declined_bids` (ROADMAP.md 6.8). It changes nothing about the
+auction, but the table heard it, and without it a refused bot would see the same position again and
+propose again, forever.
 
 ### 13.2 The policy: sampling, not learning
 
@@ -793,10 +793,22 @@ bid it expects to fail more often than not. A weak bid can look profitable as a 
 the opponents higher, but a partner has to be able to believe a bid, and ruling bluffs out cost
 nothing in tournaments.
 
-The score matters only when a hand can be worth more than one mark. So far that is when a partner
-proposes a plunge: the bot compares accepting and declining by the chance each leaves of winning the
-game, treating every later hand as an even contest for one mark. Far behind, it will gamble on a
-plunge it would otherwise refuse. Bidding the special contracts itself comes in ROADMAP.md 6.8.
+Special contracts can stake more than one mark, so what is really compared is the chance each choice
+leaves of winning the *game*, treating every later hand as an even contest for one mark. While
+everything in sight is worth one mark, that is the same as winning the hand most often. Far behind,
+the bot will gamble on a plunge it would otherwise refuse. Three rules shape how it bids them:
+
+- **Only the fewest marks allowed.** Raising the stakes on every small edge is what the arithmetic
+  above would suggest, and is not how anybody wants to be played with.
+- **Somebody else's mark bid is taken on trust**, as likely to be made, and not played out. The
+  sampled deals do not know what a bid says about the hand behind it, so a partner's nello would
+  look hopeless and be bid over.
+- **A plunge is proposed only when it looks worth it before the partner answers.** Even with all
+  seven doubles it was made in under half the sampled deals, and with a typical four in about a
+  quarter. Asking every time would be free on paper, since the partner can refuse, but nearly every
+  answer would be no, and in a game played over days each question can cost a person hours. So bots
+  propose mostly when far behind. Splash has the same shape, has no partner to stop it, and has to
+  be likelier than not, so in practice they do not bid it.
 
 This was chosen over the alternatives on evidence and fit. Machine learning would need a training
 pipeline to reach a strength the target does not call for, and would need retraining for house-rule
@@ -887,8 +899,8 @@ marker. A bot woken by a move that then read the game from just before it would 
 not its turn, and nothing would wake it again.
 
 **Size.** Lambda allots CPU by memory. In a container limited to the CPU that 1024 MB gets, a bid
-took 0.11 s at the median, and the slowest decision of any kind 0.17 s; at 512 MB, 0.40 s and
-0.67 s. That was on a laptop's cores, which are faster than Lambda's, so 1024 MB leaves room.
+with every contract enabled took 0.19 s at the median and 0.31 s at worst; at 512 MB, 0.68 s and
+1.09 s. No other decision was slower. That was on a laptop's cores, which are faster than Lambda's, so 1024 MB leaves room.
 
 ## 14. Deployment
 

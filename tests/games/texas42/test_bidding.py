@@ -7,7 +7,7 @@ from tricksy.games.texas42.dominoes import Domino
 from tricksy.games.texas42.errors import IllegalMove, OutOfTurn
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import ConfirmBid, Pass, PlaceBid
-from tricksy.games.texas42.state import Bid, Phase, Seat
+from tricksy.games.texas42.state import Bid, PendingBid, Phase, Seat
 
 from ._helpers import custom_deal, deal, make_game, player_of
 
@@ -118,6 +118,7 @@ def test_declined_plunge_leaves_no_bid_and_the_proposer_acts_again() -> None:
     assert state.hand is not None
     assert state.hand.pending_bid is None
     assert state.hand.bids == ()
+    assert state.hand.declined_bids == (PendingBid(Seat.NORTH, "plunge", 4),)
     assert state.to_act is Seat.NORTH
 
     state = apply_bid(state, PlaceBid(actor=player_of(Seat.NORTH), points=31))
