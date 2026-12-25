@@ -784,10 +784,12 @@ The method is determinized Monte Carlo:
    Each simulated seat uses only its own tiles and public ones.
 3. **Pick** the move that most often makes the bid, or sets it when defending. Points break ties.
 
-Bidding uses the same machinery: for each candidate trump, the playouts estimate the chance of
-making each bid. The policy then compares expected marks across passing, points bids and special
-contracts, given the score. The value of passing is the weak term, since it depends on what the
-opponents would then do, and is the part expected to need tuning.
+Bidding uses the same machinery, asking of every bid and of passing how often our side ends up
+winning the hand. That needs the rest of the auction, so each sampled deal imagines it: the others
+bid on a quick estimate of their hands, and whoever wins plays the hand out. It also never makes a
+bid it expects to fail more often than not. A weak bid can look profitable as a bluff that pushes
+the opponents higher, but a partner has to be able to believe a bid, and ruling bluffs out cost
+nothing in tournaments. Special contracts, and with them the score, enter in ROADMAP.md 6.8.
 
 This was chosen over the alternatives on evidence and fit. Machine learning would need a training
 pipeline to reach a strength the target does not call for, and would need retraining for house-rule

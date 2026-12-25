@@ -455,9 +455,15 @@ Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 - **6.3 (playing the standard contract)** is complete. `policy.choose(view, house_rules, rng)` returns
   one of the view's own `legal_moves`: it tries each against the same 40 sampled deals, plays them
   out with `heuristics.standard`, and keeps the one that most often makes the contract (or sets it).
-  Bidding, declaring (6.4) and the special contracts (6.5) still raise `NotImplementedError`. **Judge
+  The special contracts (6.5) still raise `NotImplementedError`. **Judge
   any change to play with `tests/bots/tournament.py`**, which plays each deal both ways round and
   reports a confidence interval; a short fixed-seed match runs in the fast suite.
+- **6.4 (bidding and declaring, standard contract)** is complete, so four bots can play a whole game
+  that stays on the standard contract. `bidding.choose_bid` asks which bid, or pass, leaves our side
+  winning the hand most often, imagining the rest of each sampled auction from `bidding.estimate`;
+  it never makes a bid it expects to fail more often than not (`_HONEST`). It uses ten times the
+  samples of a play, because too few make hopeless hands look biddable: **tournaments barely notice
+  junk bids, so check `--bids-made` too when changing this.**
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -583,6 +589,7 @@ src/tricksy/bots/       bot players (Phase 6, in progress). A client that knows 
     knowledge.py    read_view: projected view -> Table plus what the seat can deduce (6.2)
     sampler.py      DealSampler: uniform draws from the deals consistent with that (6.2)
     heuristics.py   how the imagined hands are played out, per contract (6.3: standard)
+    bidding.py      choose_bid and choose_trump for the standard contract (6.4)
     policy.py       choose(view, house_rules, rng) -> one of the view's legal moves (6.3)
 tests/conftest.py   the `table` (moto) and `real_table` (DynamoDB Local via testcontainers)
                     fixtures, shared by tests/storage/ and tests/api/

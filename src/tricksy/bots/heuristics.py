@@ -26,9 +26,13 @@ def _lead(table: Table, hand: int) -> int:
     their_trumps = hidden & rules.trumps
 
     if my_trumps and their_trumps and table.to_act % 2 == rules.declarer % 2:
-        best = min(tiles_in(my_trumps), key=lambda t: rules.leads[t].beaten_by[t].bit_count())
-        if not rules.leads[best].beaten_by[best] & hidden or my_trumps.bit_count() >= 3:
+        strength = {t: -rules.leads[t].beaten_by[t].bit_count() for t in tiles_in(my_trumps)}
+        best = max(strength, key=strength.__getitem__)
+        if not rules.leads[best].beaten_by[best] & hidden:
             return best
+        if len(strength) >= 3:
+            # Somebody has a higher one. Make them spend it on the trump we will miss least.
+            return min(strength, key=lambda t: (COUNTS[t], strength[t]))
 
     # Tiles nobody can beat by following suit. One can still be trumped, but there is no better
     # moment to lead it. Trumps are kept back unless they are all there is.

@@ -14,7 +14,7 @@ from typing import Any, Final
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.house_rules import HouseRules
 
-from . import heuristics
+from . import bidding, heuristics
 from .knowledge import read_view
 from .rules import DECLARED
 from .sampler import DealSampler
@@ -23,6 +23,11 @@ from .tiles import index_of
 
 #: Imagined deals per decision. In tournaments 40 clearly beat 10, and 100 did no better than 40.
 DEFAULT_SAMPLES: Final = 40
+
+#: How many times more deals to imagine for a bid or a trump than for a play. Two bids can leave
+#: different people playing different contracts, so comparing them is much noisier than comparing
+#: two tiles in the same trick, and with too few samples a hopeless hand can look worth bidding.
+_BIDDING_FACTOR: Final = 10
 
 #: How each contract is played inside the imagined hands.
 _PLAYOUTS: Final[Mapping[str, Policy]] = {"standard": heuristics.standard}
@@ -35,14 +40,17 @@ def choose(
     *,
     samples: int = DEFAULT_SAMPLES,
 ) -> dict[str, Any]:
-    """The move to make, taken from ``view["legal_moves"]``."""
+    """The move to make, taken from ``view["legal_moves"]``. ``samples`` is the number of deals
+    imagined to choose a play; the other choices scale with it."""
     legal: Sequence[dict[str, Any]] = view["legal_moves"]
     if not legal:
         raise ValueError("it is not this seat's turn")
     if len(legal) == 1:
         return legal[0]
-    if view["phase"] != "PLAYING":
-        raise NotImplementedError("Phase 6.4: bidding and declaring")
+    if view["phase"] == "BIDDING":
+        return bidding.choose_bid(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
+    if view["phase"] == "DECLARING":
+        return bidding.choose_trump(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
     if view["contract"] not in _PLAYOUTS:
         raise NotImplementedError("Phase 6.5: playing the special contracts")
     return _choose_play(view, house_rules, rng, legal, samples)
