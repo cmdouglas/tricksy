@@ -1186,14 +1186,18 @@ Three decisions govern the order below.
 - Property test: over real games, every sampled deal satisfies every constraint, and the true deal
   is never excluded
 
-### 6.3 Playing the standard contract, and the harness
+### 6.3 Playing the standard contract, and the harness — done
 
 - `choose(view, house_rules, rng) -> move`, always returning an entry from `legal_moves`
 - The standard playout heuristic, then sampling on top of it for plays and declared leads
 - The tournament harness: two policies, identical deals, sides swapped, difference reported with a
   confidence interval
 - A small fixed-seed tournament in the ordinary test suite, asserting sampling beats the heuristic
-  and the heuristic beats random by margins wide enough not to flake. Larger runs are by hand
+  and the heuristic beats random by margins wide enough not to flake. Larger runs are by hand:
+  `uv run python -m tests.bots.tournament sampled heuristic --deals 1000`. It lives under `tests/`
+  because it plays through the real engine, which `tricksy.bots` may not import
+- **Learned**: 40 samples a decision clearly beat 10, and 100 did no better than 40. Two attempts at
+  a cleverer playout heuristic made no measurable difference, so the simple one stayed
 
 ### 6.4 Bidding and declaring, standard contract
 

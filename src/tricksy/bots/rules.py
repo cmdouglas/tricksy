@@ -14,9 +14,9 @@ engine.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from functools import cmp_to_key
-from typing import Final
+from dataclasses import dataclass, fields
+from functools import cmp_to_key, lru_cache
+from typing import Any, Final
 
 from tricksy.games.texas42.contracts import Contract
 from tricksy.games.texas42.contracts import get as get_contract
@@ -24,7 +24,7 @@ from tricksy.games.texas42.dominoes import FULL_SET, Domino
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.scoring import MAX_HAND_POINTS, TRICKS_PER_HAND
 from tricksy.games.texas42.state import GameState, HandState, PlayedDomino, Seat, Trick
-from tricksy.games.texas42.suits import Suit, Trump, declarable_suits
+from tricksy.games.texas42.suits import Suit, Trump, declarable_suits, is_trump
 from tricksy.games.texas42.tricks import declared_lead_permitted
 
 from .tiles import TILE_COUNT, index_of, mask_of, tiles_in
@@ -53,6 +53,7 @@ class HandRules:
     next_seat: tuple[int, ...]
     #: Plays that complete a trick: four, or three when a seat sits out.
     trick_size: int
+    trumps: int
     #: Every possible opening play, declared leads included, whether or not the house allows them.
     leads: Mapping[int, Lead]
     #: Tiles that may be led as their low end on the first trick, and on later ones.
@@ -93,9 +94,38 @@ _MADE: Final[Mapping[str, Callable[[int, int, int | None], bool]]] = {
 }
 
 
+class _ByValue:
+    """A ``HouseRules`` that can key a cache. The real one holds a dict, so it is not hashable; this
+    compares every field it has, including any added later."""
+
+    __slots__ = ("config", "key")
+
+    def __init__(self, config: HouseRules) -> None:
+        self.config = config
+        self.key = tuple(_hashable(getattr(config, field.name)) for field in fields(config))
+
+    def __hash__(self) -> int:
+        return hash(self.key)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _ByValue) and self.key == other.key
+
+
+def _hashable(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return tuple(sorted((key, _hashable(item)) for key, item in value.items()))
+    return value
+
+
 def hand_rules(contract_name: str, trump: Trump, declarer: Seat, config: HouseRules) -> HandRules:
-    """Work out how a hand of ``contract_name`` plays. Costs milliseconds, so build one per trump
-    being considered and share it between playouts rather than rebuilding it for each."""
+    """Work out how a hand of ``contract_name`` plays. That takes milliseconds, and a bot asks again
+    at every turn of the same hand, so recent answers are kept."""
+    return _hand_rules(contract_name, trump, declarer, _ByValue(config))
+
+
+@lru_cache(maxsize=64)
+def _hand_rules(contract_name: str, trump: Trump, declarer: Seat, by_value: _ByValue) -> HandRules:
+    config = by_value.config
     contract = get_contract(contract_name)
     # The engine's questions take a GameState. This one holds only what is public: no hands.
     hand = HandState(
@@ -125,6 +155,7 @@ def hand_rules(contract_name: str, trump: Trump, declarer: Seat, config: HouseRu
         opening_leader=contract.opening_leader(state),
         next_seat=next_seat,
         trick_size=len(active),
+        trumps=mask_of(domino for domino in FULL_SET if is_trump(domino, trump, config)),
         leads=leads,
         declarable_first=two_way if declared_lead_permitted(config, hand) else 0,
         declarable_later=two_way if declared_lead_permitted(config, after_a_trick) else 0,
