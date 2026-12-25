@@ -57,7 +57,7 @@ fetched automatically.
 
 ```bash
 uv sync --extra dev            # create the venv and install dev tooling
-uv run pytest                  # tests (fast; excludes the Docker-backed integration suite)
+uv run pytest -n auto          # tests, across all cores (excludes the Docker-backed integration suite)
 uv run pytest -m integration   # integration tests against real DynamoDB Local (needs Docker)
 uv run mypy                    # type check (strict, over src and tests)
 uv run ruff check .            # lint
@@ -178,7 +178,7 @@ first deploy.
 
 ```bash
 uv sync --extra dev --extra infra --extra cli
-uv run pytest && uv run pytest -m integration
+uv run pytest -n auto && uv run pytest -m integration
 aws sts get-caller-identity          # the account and region you mean to deploy to
 ```
 

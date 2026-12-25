@@ -1,37 +1,17 @@
-"""The notifier Lambda, its event source, DLQ and SES identities (ROADMAP.md 5.4).
-
-Constructing ``TricksyStack`` bundles the function's deployment package in Docker, so every test
-here is marked ``integration`` - the same reason ``test_table_parity.py``/``test_api_function.py``
-are. ``tests/infra/conftest.py``'s ``ses_addresses`` fixture supplies the fake
-``TRICKSY_SES_FROM_ADDRESS``/``TRICKSY_SES_DOGFOOD_RECIPIENTS`` values the stack now needs to
-synthesize at all.
-"""
+"""The notifier Lambda, its event source, DLQ and SES identities (ROADMAP.md 5.4)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-import aws_cdk as cdk
-import pytest
 from aws_cdk.assertions import Match, Template
-
-from stack import TricksyStack
-
-pytestmark = pytest.mark.integration
 
 #: The other Lambda function is the API function (ROADMAP.md 5.3), so these tests select the
 #: notifier by its handler rather than assuming it's the only one.
 _NOTIFIER_FUNCTION_PROPS = {
     "Properties": {"Handler": "tricksy.notifications.handler.lambda_handler"}
 }
-
-
-@pytest.fixture(scope="module")
-def template() -> Template:
-    app = cdk.App()
-    stack = TricksyStack(app, "TricksyStack")
-    return Template.from_stack(stack)
 
 
 def _only_resource(template: Template, resource_type: str, props: Any = None) -> Mapping[str, Any]:

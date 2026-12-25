@@ -1,28 +1,11 @@
-"""The API Lambda function and the HTTP API in front of it (ROADMAP.md 5.3).
-
-Constructing ``TricksyStack`` bundles the function's deployment package in Docker, so every test
-here is marked ``integration`` - the same reason ``test_table_parity.py`` is.
-"""
+"""The API Lambda function and the HTTP API in front of it (ROADMAP.md 5.3)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-import aws_cdk as cdk
-import pytest
 from aws_cdk.assertions import Match, Template
-
-from stack import TricksyStack
-
-pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(scope="module")
-def template() -> Template:
-    app = cdk.App()
-    stack = TricksyStack(app, "TricksyStack")
-    return Template.from_stack(stack)
 
 
 def _only_resource(template: Template, resource_type: str, props: Any = None) -> Mapping[str, Any]:

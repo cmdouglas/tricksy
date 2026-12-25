@@ -1,30 +1,17 @@
-"""Shared fixtures for ``tests/infra/`` (ROADMAP.md 5.4, 5.5).
-
-Constructing ``TricksyStack`` now reads ``TRICKSY_SES_FROM_ADDRESS``/
-``TRICKSY_SES_DOGFOOD_RECIPIENTS``/``TRICKSY_OPERATOR_EMAIL``/``TRICKSY_HOSTED_ZONE_ID`` from the
-environment to build its SES identities and alerts subscription, the same way
-``tests/conftest.py``'s ``table`` fixture keeps the storage tests independent of a real AWS
-account: fake-but-valid-looking values here, never anything real committed to this (public) repo.
-"""
+"""Shared fixtures for ``tests/infra/`` (ROADMAP.md 5.1-5.5)."""
 
 from __future__ import annotations
 
-import os
-from collections.abc import Iterator
-
+import aws_cdk as cdk
 import pytest
+from aws_cdk.assertions import Template
+
+from ._helpers import WITHOUT_BUNDLING, build_stack
 
 
-@pytest.fixture(autouse=True, scope="module")
-def ses_addresses() -> Iterator[None]:
-    os.environ["TRICKSY_SES_FROM_ADDRESS"] = "noreply@example.com"
-    os.environ["TRICKSY_SES_DOGFOOD_RECIPIENTS"] = "player1@example.com,player2@example.com"
-    os.environ["TRICKSY_OPERATOR_EMAIL"] = "operator@example.com"
-    os.environ["TRICKSY_HOSTED_ZONE_ID"] = "Z0000000000EXAMPLE"
-    try:
-        yield
-    finally:
-        del os.environ["TRICKSY_SES_FROM_ADDRESS"]
-        del os.environ["TRICKSY_SES_DOGFOOD_RECIPIENTS"]
-        del os.environ["TRICKSY_OPERATOR_EMAIL"]
-        del os.environ["TRICKSY_HOSTED_ZONE_ID"]
+@pytest.fixture(scope="session")
+def template() -> Template:
+    """The synthesized CloudFormation template. Building the Lambda bundle is skipped, since nothing
+    in a template depends on what is inside it: that is ``test_bundle.py``'s job, and skipping it is
+    what lets every other test here run without Docker."""
+    return Template.from_stack(build_stack(cdk.App(context=WITHOUT_BUNDLING)))

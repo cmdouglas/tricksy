@@ -6,13 +6,6 @@ against ``describe_time_to_live``, since real DynamoDB reports it separately. Bi
 RETAIN, point-in-time recovery and deletion protection have no shape in common with (or no
 counterpart in) the fixture side and get standalone, template-only assertions instead - see the
 module docstring in ``infra/stack.py``.
-
-Marked ``integration`` since ROADMAP.md 5.3: constructing ``TricksyStack`` now bundles the API
-Lambda's deployment package in Docker as a side effect, which the fast suite must not need.
-
-``table_resource`` is module-scoped rather than the plain per-test default: bundling is that same
-Docker side effect, so a function-scoped fixture would redo it once per test in this file
-(ROADMAP.md 5.4 caught this - it was still function-scoped from before any Lambda existed here).
 """
 
 from __future__ import annotations
@@ -20,21 +13,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Template
 from mypy_boto3_dynamodb.service_resource import Table
 
-from stack import TricksyStack
 
-pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(scope="module")
-def table_resource() -> Mapping[str, Any]:
-    app = cdk.App()
-    stack = TricksyStack(app, "TricksyStack")
-    resources = Template.from_stack(stack).find_resources("AWS::DynamoDB::Table")
+@pytest.fixture
+def table_resource(template: Template) -> Mapping[str, Any]:
+    resources = template.find_resources("AWS::DynamoDB::Table")
     assert len(resources) == 1
     return next(iter(resources.values()))
 
