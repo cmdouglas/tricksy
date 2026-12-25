@@ -545,6 +545,7 @@ src/tricksy/games/texas42/     pure rules library (Phase 0 - complete)
     projection.py   project(state, player_id): the hidden-information gate (1.5 - complete)
 src/tricksy/storage/    DynamoDB event log + materialized state   (Phases 1, 2 and 2.7, complete)
     _dynamo.py      shared boto3 plumbing: transact_write, Decimal and str narrowing
+    _ids.py         typeable_token: random ids safe to pass to a command
     codec.py        GameState/HouseRules/Event <-> plain attribute maps (1.1)
     events.py       move/deal -> Event (write direction)                (1.2)
     replay.py       Event log -> GameState via real new_game/apply_move (1.2)

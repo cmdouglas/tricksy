@@ -107,3 +107,10 @@ def test_deleting_twice_is_a_no_op(table: Table) -> None:
 
     delete_rule_set(table, "player-1", saved.rule_set_id)
     delete_rule_set(table, "player-1", saved.rule_set_id)  # must not raise
+
+
+def test_a_rule_set_id_can_always_be_typed_as_an_argument(table: Table) -> None:
+    """An id starting with ``-`` reads as an option, so ``tricksy rules show`` could never name it.
+    About one in 64 used to; enough are drawn here that the old code all but always fails."""
+    for _ in range(400):
+        assert not create_rule_set(table, "p", "casual", HouseRules()).rule_set_id.startswith("-")
