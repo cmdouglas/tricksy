@@ -110,6 +110,29 @@ def test_event_source_mapping(template: Template) -> None:
 
 
 def test_ses_identities(template: Template) -> None:
-    # The from-address plus the two fake dogfood recipients the conftest fixture sets.
+    # The from-address's domain plus the two fake dogfood recipients the conftest fixture sets.
     identities = template.find_resources("AWS::SES::EmailIdentity")
-    assert len(identities) == 3
+    names = sorted(resource["Properties"]["EmailIdentity"] for resource in identities.values())
+    assert names == ["example.com", "player1@example.com", "player2@example.com"]
+
+
+def test_domain_identity_writes_its_dkim_records(template: Template) -> None:
+    # Easy DKIM's three CNAMEs, written into the conftest fixture's hosted zone, are what verify
+    # the domain with no confirmation click and sign every message sent from it.
+    records = template.find_resources(
+        "AWS::Route53::RecordSet",
+        {"Properties": {"Type": "CNAME", "HostedZoneId": "Z0000000000EXAMPLE"}},
+    )
+    assert len(records) == 3
+
+
+def test_send_permission_covers_sender_and_sandbox_recipients(template: Template) -> None:
+    statements = [
+        statement
+        for policy in template.find_resources("AWS::IAM::Policy").values()
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+        if statement["Action"] == "ses:SendEmail"
+    ]
+    assert len(statements) == 1
+    # The domain identity plus one per dogfood recipient.
+    assert len(statements[0]["Resource"]) == 3

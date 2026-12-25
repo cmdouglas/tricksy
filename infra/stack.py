@@ -35,6 +35,7 @@ from aws_cdk.aws_iam import PolicyStatement
 from aws_cdk.aws_lambda import Architecture, Code, Function, Runtime, StartingPosition
 from aws_cdk.aws_lambda_event_sources import DynamoEventSource, SqsDlq
 from aws_cdk.aws_logs import LogGroup, RetentionDays
+from aws_cdk.aws_route53 import HostedZone
 from aws_cdk.aws_ses import EmailIdentity, Identity
 from aws_cdk.aws_sns import Topic
 from aws_cdk.aws_sns_subscriptions import EmailSubscription
@@ -45,6 +46,13 @@ from constructs import Construct
 #: synth time (to build the SES identity) and passed through verbatim as the notifier function's
 #: own runtime environment variable, so there is one source of truth rather than two.
 _SES_FROM_ADDRESS_ENV = "TRICKSY_SES_FROM_ADDRESS"
+
+#: Synth-time only - the Route 53 public hosted zone for the from-address's domain. SES verifies
+#: the whole domain (Easy DKIM) rather than one address, with CDK writing the DKIM CNAME records
+#: into this zone, so the from-address needs no inbox and no confirmation click. An explicit ID
+#: rather than ``HostedZone.from_lookup``, which would force the stack to pin an account/region
+#: and cache the lookup in ``cdk.context.json``.
+_HOSTED_ZONE_ID_ENV = "TRICKSY_HOSTED_ZONE_ID"
 
 #: Synth-time only - comma-separated dogfood recipient addresses to pre-register as SES
 #: identities so the sandbox will accept sending to them. No runtime code reads this: each
@@ -69,6 +77,13 @@ def _require_env(name: str) -> str:
     if not value:
         raise RuntimeError(f"{name} is not set")
     return value
+
+
+def _domain_of(address: str) -> str:
+    local, at, domain = address.partition("@")
+    if not (local and at and domain):
+        raise RuntimeError(f"{_SES_FROM_ADDRESS_ENV} is not an email address: {address!r}")
+    return domain.lower()
 
 
 def _dogfood_recipients() -> list[str]:
@@ -225,18 +240,36 @@ class TricksyStack(Stack):
             )
         )
 
-        from_address_identity = EmailIdentity(
-            self, "FromAddressIdentity", identity=Identity.email(from_address)
+        # The sending identity is the from-address's whole domain, verified through Easy DKIM
+        # records CDK writes into its Route 53 zone - so it verifies itself within minutes of the
+        # deploy, needs no inbox at the from-address, and signs every message, which is most of
+        # what keeps it out of spam. It is also what leaving the SES sandbox wants behind it.
+        sending_zone = HostedZone.from_hosted_zone_attributes(
+            self,
+            "SendingZone",
+            hosted_zone_id=_require_env(_HOSTED_ZONE_ID_ENV),
+            zone_name=_domain_of(from_address),
         )
-        for index, recipient in enumerate(_dogfood_recipients()):
+        domain_identity = EmailIdentity(
+            self, "SendingDomainIdentity", identity=Identity.public_hosted_zone(sending_zone)
+        )
+        # Recipient identities exist only because the sandbox delivers to verified addresses
+        # alone; each still needs a human to click SES's confirmation mail (ROADMAP.md 5.6).
+        recipient_identities = [
             EmailIdentity(self, f"DogfoodRecipient{index}", identity=Identity.email(recipient))
+            for index, recipient in enumerate(_dogfood_recipients())
+        ]
 
-        # Each identity still needs a human to click SES's confirmation mail before it can send
-        # or receive (ROADMAP.md 5.4/5.6) - that step is inherently manual, not automated here.
+        # The recipient identities are listed too: in the sandbox SES authorizes a send against
+        # the recipient's identity as well as the sender's, rejecting it as "not authorized to
+        # perform ses:SendEmail on resource .../identity/<recipient>" otherwise.
         self.notifier_function.add_to_role_policy(
             PolicyStatement(
                 actions=["ses:SendEmail"],
-                resources=[from_address_identity.email_identity_arn],
+                resources=[
+                    domain_identity.email_identity_arn,
+                    *(identity.email_identity_arn for identity in recipient_identities),
+                ],
             )
         )
 
