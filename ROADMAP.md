@@ -1199,13 +1199,22 @@ Three decisions govern the order below.
 - **Learned**: 40 samples a decision clearly beat 10, and 100 did no better than 40. Two attempts at
   a cleverer playout heuristic made no measurable difference, so the simple one stayed
 
-### 6.4 Bidding and declaring, standard contract
+### 6.4 Bidding and declaring, standard contract — done
 
-- Estimate the chance of making each points bid per trump, and choose trump the same way
-- Compare expected marks between bidding and passing, given the score and the auction so far
-- The dealer's forced bid when the other three pass
-- Harness: full games rather than single hands, plus a calibration report of predicted against
-  actual make rate
+- For each bid and for passing: how often does our side end up winning the hand? Every option is
+  tried against the same sampled deals, with the rest of the auction imagined from a quick estimate
+  of what each other hand would bid, and the winner's contract played out
+- A standard hand is worth one mark whatever was bid, so the score does not matter until marks bids
+  arrive in 6.8, and single hands measure as much as full games would. A whole game under every
+  house rule is played as a test of legality instead
+- Never bid what we expect to fail more often than not. The dealer's forced bid is the exception
+- Choose trump the same way, against the bid already won
+- Harness: `--auction` bids for each hand, `--cards` fixes who plays the tiles so that only bidding
+  differs, and `--bids-made` reports how often a bidder makes what it bids at each level
+- **Learned**: bidding needs far more samples than play (400 against 40), or hopeless hands get bid
+  by luck. Its edge over a rule of thumb is only a few points, because a borderline bid and a pass
+  are worth nearly the same. Two ideas did not help: correcting for real declarers doing better than
+  imagined ones, and weighting sampled deals by the auction so far
 
 ### 6.5 Playing the special contracts
 

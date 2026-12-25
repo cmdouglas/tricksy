@@ -9,5 +9,6 @@ progress comes only from the projected view, so it cannot see a hand it should n
 plays and writes the answers into lookup tables, and ``simulator`` plays hands out on those tables
 far faster than the engine can. ``knowledge`` reads a view into what this seat knows about the
 hidden tiles, ``sampler`` draws complete deals consistent with that, and ``heuristics`` plays each
-of them out. ``policy.choose`` puts it together: a view in, a move out.
+of them out. ``bidding`` weighs up an auction, and ``policy.choose`` puts it all together: a view
+in, a move out.
 """

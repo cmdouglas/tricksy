@@ -140,14 +140,8 @@ def _hand_rules(contract_name: str, trump: Trump, declarer: Seat, by_value: _ByV
         next(s for step in range(1, 5) if (s := Seat((seat + step) % 4)) in active) for seat in Seat
     )
 
-    leads: dict[int, Lead] = {}
-    two_way = 0
-    for domino in FULL_SET:
-        tile = index_of(domino)
-        leads[tile] = _lead(contract, domino, None, trump, config)
-        for suit in declarable_suits(domino, trump, config):
-            two_way |= 1 << tile
-            leads[tile + DECLARED] = _lead(contract, domino, suit, trump, config)
+    leads = _leads(contract_name, trump, by_value)
+    two_way = mask_of(FULL_SET[play - DECLARED] for play in leads if play >= DECLARED)
 
     return HandRules(
         contract=contract_name,
@@ -160,6 +154,20 @@ def _hand_rules(contract_name: str, trump: Trump, declarer: Seat, by_value: _ByV
         declarable_first=two_way if declared_lead_permitted(config, hand) else 0,
         declarable_later=two_way if declared_lead_permitted(config, after_a_trick) else 0,
     )
+
+
+@lru_cache(maxsize=64)
+def _leads(contract_name: str, trump: Trump, by_value: _ByValue) -> Mapping[int, Lead]:
+    """The slow part of :func:`hand_rules`, kept separately because it does not depend on who
+    declares: weighing up an auction asks about every seat."""
+    contract, config = get_contract(contract_name), by_value.config
+    leads: dict[int, Lead] = {}
+    for domino in FULL_SET:
+        tile = index_of(domino)
+        leads[tile] = _lead(contract, domino, None, trump, config)
+        for suit in declarable_suits(domino, trump, config):
+            leads[tile + DECLARED] = _lead(contract, domino, suit, trump, config)
+    return leads
 
 
 def _lead(

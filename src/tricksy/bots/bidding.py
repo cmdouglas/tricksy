@@ -1,0 +1,217 @@
+"""Bidding and naming trump for the standard contract (DESIGN.md §13.2).
+
+A standard hand is worth one mark to whoever wins it, whatever was bid. So there is one question to
+ask of every bid, and of passing: how often does our side end up winning the hand? Each is tried
+against the same sampled deals. For each deal the rest of the auction is imagined, the winner plays
+the hand out, and the choice that comes out ahead most often is made. The score does not come into
+it, since every hand counts the same.
+
+Imagining the auction needs a guess at what the others would bid on the hands they were dealt.
+:func:`estimate` is that guess: too rough to bid our own hand on, but quick, and right on average.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from random import Random
+from typing import Any, NamedTuple
+
+from tricksy.games.texas42.house_rules import STANDARD_CONTRACT, HouseRules
+from tricksy.games.texas42.scoring import MINIMUM_BID
+from tricksy.games.texas42.state import Seat
+from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
+
+from .heuristics import standard
+from .knowledge import read_view
+from .rules import HandRules, hand_rules
+from .sampler import DealSampler
+from .simulator import Table, play_out
+from .tiles import ALL_TILES, COUNTS, tiles_in
+
+#: How many of our own suits are worth trying as trump, best guesses first.
+_TRUMPS_TRIED = 3
+
+#: How often we must expect to make a bid before considering it. Bluffing a weak hand to push the
+#: opponents higher can look worth it on paper, but a partner takes a bid at its word, and in
+#: tournaments ruling it out cost nothing.
+_HONEST = 0.5
+
+
+class _Standing(NamedTuple):
+    """The bid winning an auction, and whose it is."""
+
+    points: int
+    seat: int
+
+
+def estimate(rules: HandRules, hand: int) -> float:
+    """Roughly the points a declarer holding ``hand`` takes with ``rules``'s trump.
+
+    Fitted by least squares to thousands of played-out hands, then rounded. It is typically three or
+    four points out either way on a single deal's average, under either doubles rule.
+    """
+    hidden = ALL_TILES & ~hand
+    trumps = hand & rules.trumps
+    unbeatable = 0
+    safe_count = 0
+    for tile in tiles_in(trumps):
+        unbeatable += not rules.leads[tile].beaten_by[tile] & hidden
+        safe_count += COUNTS[tile]
+    winners = 0
+    for tile in tiles_in(hand & ~rules.trumps):
+        lead = rules.leads[tile]
+        if not lead.beaten_by[tile] & lead.follow & hidden:
+            winners += 1
+            safe_count += COUNTS[tile]
+    return 12 + 3 * trumps.bit_count() + 1.75 * unbeatable + 3 * winners + safe_count / 4
+
+
+def choose_trump(
+    view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
+) -> dict[str, Any]:
+    """The trump that most often makes the bid already won."""
+    if view["contract"] != STANDARD_CONTRACT:
+        raise NotImplementedError("Phase 6.5: naming trump for a plunge or splash")
+    legal: Sequence[dict[str, Any]] = view["legal_moves"]
+    _, knowledge = read_view(view, config)
+    sampler = DealSampler(knowledge)
+    deals = [sampler.sample(rng) for _ in range(samples)]
+    bid = view["high_bid"]["points"]
+
+    def worth(move: Mapping[str, Any]) -> tuple[int, int]:
+        rules = _rules(Suit(move["trump"]), knowledge.seat, config)
+        points = [_declarer_points(rules, deal) for deal in deals]
+        return sum(p >= bid for p in points), sum(points)
+
+    return max(legal, key=worth)
+
+
+def choose_bid(
+    view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
+) -> dict[str, Any]:
+    """A points bid or a pass, whichever leaves our side winning the hand most often."""
+    if view["pending_bid"] is not None:
+        raise NotImplementedError("Phase 6.5: answering a plunge")
+    options = [move for move in view["legal_moves"] if _is_pass(move) or move["points"] is not None]
+    if len(options) == 1:
+        only: dict[str, Any] = options[0]
+        return only
+
+    _, knowledge = read_view(view, config)
+    seat = knowledge.seat
+    suits = _suits(config)
+    own_trumps = sorted(
+        suits, key=lambda s: estimate(_rules(s, seat, config), knowledge.hand), reverse=True
+    )[:_TRUMPS_TRIED]
+    high = view["high_bid"]
+    standing = _Standing(high["points"], high["seat"]) if high is not None else None
+    still_to_bid = [(seat + step) % 4 for step in range(1, 4 - len(view["bids"]))]
+
+    sampler = DealSampler(knowledge)
+    imagined = [
+        _Imagined(sampler.sample(rng), seat, own_trumps, suits, config) for _ in range(samples)
+    ]
+
+    def wins(move: Mapping[str, Any]) -> int:
+        """Sampled deals our side wins after ``move``."""
+        after = standing if _is_pass(move) else _Standing(move["points"], seat)
+        ours = 0
+        kept: list[tuple[_Imagined, int]] = []
+        for deal in imagined:
+            final = deal.finish_auction(after, still_to_bid, seat)
+            if final.seat == seat:
+                kept.append((deal, final.points))
+            else:
+                made = deal.points_for(final.seat) >= final.points
+                ours += made == (final.seat % 2 == seat % 2)
+        # We name one trump for all of these, not knowing which deal it is.
+        return ours + max(
+            sum(deal.own_points(trump) >= bid for deal, bid in kept) for trump in own_trumps
+        )
+
+    def is_honest(move: Mapping[str, Any]) -> bool:
+        """Whether we would make this bid often enough to mean it."""
+        needed = _HONEST * samples
+        return any(
+            sum(deal.own_points(trump) >= move["points"] for deal in imagined) >= needed
+            for trump in own_trumps
+        )
+
+    passes = [move for move in options if _is_pass(move)]
+    bids = [move for move in options if not _is_pass(move)]
+    # A dealer everyone passed to has no pass to fall back on, honest or not.
+    honest = [move for move in bids if is_honest(move)] or ([] if passes else bids)
+    # Ties go to a pass, then to the cheapest bid that does as well.
+    return max([*passes, *honest], key=wins)
+
+
+class _Imagined:
+    """One sampled deal, with what each seat would bid and take on it worked out when asked."""
+
+    def __init__(
+        self,
+        hands: list[int],
+        seat: int,
+        own_trumps: Sequence[Suit],
+        suits: Sequence[Suit],
+        config: HouseRules,
+    ) -> None:
+        self._hands = hands
+        self._seat = seat
+        self._suits = suits
+        self._config = config
+        self._own = {
+            trump: _declarer_points(_rules(trump, seat, config), hands) for trump in own_trumps
+        }
+        self._best: dict[int, tuple[float, HandRules]] = {}
+        self._points: dict[int, int] = {}
+
+    def own_points(self, trump: Suit) -> int:
+        return self._own[trump]
+
+    def points_for(self, seat: int) -> int:
+        """What another seat takes declaring its best trump."""
+        if seat not in self._points:
+            self._points[seat] = _declarer_points(self._best_for(seat)[1], self._hands)
+        return self._points[seat]
+
+    def finish_auction(
+        self, standing: _Standing | None, still_to_bid: Sequence[int], us: int
+    ) -> _Standing:
+        """Everyone left bids as little as they can while they think they can make it, and leaves a
+        partner's bid alone."""
+        for seat in still_to_bid:
+            if standing is not None and standing.seat % 2 == seat % 2:
+                continue
+            needed = MINIMUM_BID if standing is None else standing.points + 1
+            if self._best_for(seat)[0] >= needed:
+                standing = _Standing(needed, seat)
+        if standing is None:
+            # Everyone passed, so the dealer has to bid: the last to act, or us if nobody is left.
+            standing = _Standing(MINIMUM_BID, still_to_bid[-1] if still_to_bid else us)
+        return standing
+
+    def _best_for(self, seat: int) -> tuple[float, HandRules]:
+        if seat not in self._best:
+            hand = self._hands[seat]
+            options = [_rules(suit, seat, self._config) for suit in self._suits]
+            self._best[seat] = max(
+                ((estimate(rules, hand), rules) for rules in options), key=lambda pair: pair[0]
+            )
+        return self._best[seat]
+
+
+def _declarer_points(rules: HandRules, hands: Sequence[int]) -> int:
+    return play_out(Table(rules), hands, standard).points[rules.declarer % 2]
+
+
+def _rules(trump: Suit, declarer: int, config: HouseRules) -> HandRules:
+    return hand_rules(STANDARD_CONTRACT, trump, Seat(declarer), config)
+
+
+def _suits(config: HouseRules) -> tuple[Suit, ...]:
+    return (*NUMBER_SUITS, Suit.DOUBLES) if config.doubles_are_own_suit else NUMBER_SUITS
+
+
+def _is_pass(move: Mapping[str, Any]) -> bool:
+    return bool(move["kind"] == "PASS")
