@@ -18,10 +18,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from random import Random
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.events import Event
@@ -33,6 +32,9 @@ from ._dynamo import from_dynamo, is_transaction_cancelled, transact_write
 from .codec import decode_game_state, encode_event, encode_game_state
 from .errors import GameAlreadyStarted, GameNotFound, VersionConflict
 from .events import hand_dealt_event
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 
 def _utcnow() -> datetime:

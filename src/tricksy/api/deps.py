@@ -14,17 +14,23 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import boto3
 from fastapi import Depends, Header
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42.state import PlayerId
 from tricksy.notifications import EmailSender, get_sender
 from tricksy.storage.accounts import player_for_token
 
 from .errors import not_authenticated
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
+else:
+    # FastAPI evaluates ``TableDep`` at runtime, where the stubs are not installed (they are a dev
+    # dependency, so not in the Lambda bundle). It never looks at the type of a ``Depends``.
+    Table = Any
 
 #: Overridable so a local run can point at DynamoDB Local without editing code.
 TABLE_NAME_ENV = "TRICKSY_TABLE_NAME"

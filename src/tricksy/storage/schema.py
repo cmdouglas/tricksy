@@ -25,9 +25,12 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import TYPE_CHECKING
 
 import boto3
-from mypy_boto3_dynamodb.service_resource import DynamoDBServiceResource, Table
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import DynamoDBServiceResource, Table
 
 #: Same env vars ``tricksy.api.deps`` reads, so a shell already set up to run the API needs nothing
 #: extra to create the table it points at.

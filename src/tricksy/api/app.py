@@ -12,9 +12,9 @@ may see. Nothing in this module reimplements any of that, and no handler reaches
 from __future__ import annotations
 
 from random import Random
+from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, status
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.errors import RulesError
@@ -109,6 +109,9 @@ from .schemas import (
     TokenResponse,
     VerifyContactRequest,
 )
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 app = FastAPI(
     title="Tricksy",

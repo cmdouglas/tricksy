@@ -19,11 +19,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
-from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
+    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 
 def transact_write(table: Table, items: list[dict[str, Any]]) -> None:
@@ -31,7 +33,7 @@ def transact_write(table: Table, items: list[dict[str, Any]]) -> None:
     unaware that ``table.meta.client`` accepts plain Python values at runtime (see the module
     docstring) - the ``cast`` reconciles the two."""
     table.meta.client.transact_write_items(
-        TransactItems=cast(Sequence[TransactWriteItemTypeDef], items)
+        TransactItems=cast("Sequence[TransactWriteItemTypeDef]", items)
     )
 
 

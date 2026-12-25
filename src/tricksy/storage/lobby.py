@@ -30,10 +30,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from random import Random
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
-from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.contracts import validate_house_rules
@@ -53,6 +52,9 @@ from .errors import (
 )
 from .invites import find_invite, revoke_invite
 from .repository import GameStatus, start_game
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.service_resource import Table
 
 #: Game ids double as join codes (DESIGN.md §4.1), so they get read aloud and typed from a phone
 #: screen. ``I``/``L``/``O``/``U``/``0``/``1`` are omitted: the first four are confusable in most

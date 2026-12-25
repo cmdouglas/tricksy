@@ -28,13 +28,15 @@ import os
 import sys
 import time
 from collections.abc import Callable
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import boto3
-from mypy_boto3_dynamodb.client import DynamoDBClient
-from mypy_boto3_dynamodbstreams.client import DynamoDBStreamsClient
 
 from .handler import lambda_handler
+
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb.client import DynamoDBClient
+    from mypy_boto3_dynamodbstreams.client import DynamoDBStreamsClient
 
 #: Same env vars ``tricksy.storage.schema`` reads, so a shell already set up to create the table
 #: needs nothing extra to point the pump at it.
