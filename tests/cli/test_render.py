@@ -173,6 +173,9 @@ def _view(**overrides: Any) -> dict[str, Any]:
         "dealer": 3,
         "to_act": 2,
         "marks": {"north_south": 2, "east_west": 1},
+        "bids": [],
+        "high_bid": None,
+        "pending_bid": None,
         "declarer": None,
         "contract": None,
         "trump": None,
@@ -266,10 +269,51 @@ def test_playing_phase_partial_trick_with_declared_suit() -> None:
 
 
 def test_no_trump_contract_renders_prose_no_trump() -> None:
-    view = _view(phase="DECLARING", declarer=2, contract="nello", trump=None)
+    view = _view(phase="PLAYING", declarer=2, contract="nello", trump=None)
     result = render.render_game(_seated_game(view))
     assert "trump: no trump" in result
     assert "trump: None" not in result
+
+
+@pytest.mark.parametrize("phase", ["BIDDING", "DECLARING"])
+def test_unnamed_trump_is_not_rendered_as_no_trump(phase: str) -> None:
+    result = render.render_game(_seated_game(_view(phase=phase, trump=None)))
+    assert "trump: -" in result
+    assert "no trump" not in result
+
+
+def _bid(seat: int, **overrides: Any) -> dict[str, Any]:
+    return {"seat": seat, "contract": None, "points": None, "marks": None, **overrides}
+
+
+def test_auction_before_any_bid() -> None:
+    result = render.render_game(_seated_game(_view()))
+    assert "auction:\n  (no bids yet)" in result
+    assert "high bid: -" in result
+
+
+def test_auction_lists_every_bid_in_order_with_the_high_bid() -> None:
+    nello = _bid(2, contract="nello", marks=1)
+    view = _view(bids=[_bid(0), _bid(1, points=31), nello], high_bid=nello)
+    result = render.render_game(_seated_game(view))
+    assert "auction:\n  north: pass\n  east: 31\n  south: nello, 1 mark\n" in result
+    assert "high bid: nello, 1 mark (south)" in result
+
+
+def test_pending_plunge_says_who_proposed_what() -> None:
+    view = _view(bids=[_bid(3)], pending_bid={"seat": 0, "contract": "plunge", "marks": 4})
+    result = render.render_game(_seated_game(view))
+    assert (
+        "  north: plunge, 4 marks  (proposed - waiting for south to confirm or decline)" in result
+    )
+
+
+def test_the_bid_to_make_stays_visible_during_play() -> None:
+    bid = _bid(0, points=36)
+    view = _view(
+        phase="PLAYING", declarer=0, contract="standard", trump=5, bids=[bid], high_bid=bid
+    )
+    assert "high bid: 36 (north)" in render.render_game(_seated_game(view))
 
 
 def test_none_dealer_and_declarer_render_as_dash_not_string_none() -> None:

@@ -14,6 +14,7 @@ import pytest
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.game import apply_move, legal_moves, new_game
 from tricksy.games.texas42.house_rules import HouseRules
+from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import GameState, Phase, Seat
 
@@ -148,11 +149,84 @@ def test_game_over_projection_has_no_active_hand_fields() -> None:
         assert projected["declarer"] is None
         assert projected["contract"] is None
         assert projected["trump"] is None
+        assert projected["bids"] == []
+        assert projected["high_bid"] is None
+        assert projected["pending_bid"] is None
         assert projected["current_trick"] is None
         assert projected["completed_tricks"] == []
         assert projected["to_act"] is None
         assert projected["legal_moves"] == []
         assert sum(projected["marks"].values()) == sum(final.marks.values())
+
+
+def _bid_view(seat: Seat, **overrides: Any) -> dict[str, Any]:
+    return {"seat": seat.value, "contract": None, "points": None, "marks": None, **overrides}
+
+
+def _assert_auction(
+    state: GameState,
+    *,
+    bids: list[dict[str, Any]],
+    high_bid: dict[str, Any] | None,
+    pending_bid: dict[str, Any] | None = None,
+) -> None:
+    """The auction is public, so every seat must see exactly the same one."""
+    for seat in Seat:
+        projected = project(state, player_of(seat))
+        assert projected["bids"] == bids
+        assert projected["high_bid"] == high_bid
+        assert projected["pending_bid"] == pending_bid
+
+
+def test_every_seat_sees_the_auction_as_it_unfolds_and_through_play() -> None:
+    rng = Random(9)
+    state = new_game("g-auction", PLAYERS, CONFIG, rng=rng)
+    _assert_auction(state, bids=[], high_bid=None)
+
+    def act(move: Move) -> None:
+        nonlocal state
+        state = apply_move(state, move, rng=rng)
+
+    act(PlaceBid(actor=player_of(Seat.EAST), contract=None, points=41, marks=None))
+    east = _bid_view(Seat.EAST, points=41)
+    _assert_auction(state, bids=[east], high_bid=east)
+
+    act(Pass(actor=player_of(Seat.SOUTH)))
+    bids = [east, _bid_view(Seat.SOUTH)]
+    _assert_auction(state, bids=bids, high_bid=east)
+
+    # Any mark bid outranks any points bid, which is why ``high_bid`` is the engine's answer.
+    act(PlaceBid(actor=player_of(Seat.WEST), contract="nello", points=None, marks=1))
+    west = _bid_view(Seat.WEST, contract="nello", marks=1)
+    _assert_auction(state, bids=[*bids, west], high_bid=west)
+
+    act(Pass(actor=player_of(Seat.NORTH)))
+    assert state.phase is Phase.PLAYING
+    _assert_auction(state, bids=[*bids, west, _bid_view(Seat.NORTH)], high_bid=west)
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_a_plunge_is_visible_while_pending_and_joins_the_auction_only_if_accepted(
+    accept: bool,
+) -> None:
+    config = HouseRules(contract_options={"plunge": {"minimum_doubles": 0}})
+    rng = Random(10)
+    state = new_game("g-plunge", PLAYERS, config, rng=rng)
+    state = apply_move(
+        state,
+        PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=4),
+        rng=rng,
+    )
+    _assert_auction(
+        state,
+        bids=[],
+        high_bid=None,
+        pending_bid={"seat": Seat.EAST.value, "contract": "plunge", "marks": 4},
+    )
+
+    state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=accept), rng=rng)
+    plunge = _bid_view(Seat.EAST, contract="plunge", marks=4)
+    _assert_auction(state, bids=[plunge] if accept else [], high_bid=plunge if accept else None)
 
 
 def test_unseated_player_raises_key_error() -> None:

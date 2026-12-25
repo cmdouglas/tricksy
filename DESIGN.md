@@ -139,7 +139,7 @@ Current state is derived by replaying events from the last snapshot (or from scr
 
 ### 4.2 Player-specific view
 
-The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place. The view does not yet include the auction, although it is public; section 13.1 covers the gap.
+The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place. It includes the auction: every bid and pass, the bid currently winning (and later the one to make), and a plunge awaiting confirmation (section 13.1).
 
 ## 5. Domain / Rules Engine
 
@@ -303,7 +303,7 @@ All mutating endpoints: validate via the domain engine, append event + update ma
 
 **There is one move endpoint, not one per phase.** Its body is discriminated on `kind` over the engine's whole move alphabet - `BID`, `PASS`, `CONFIRM_BID`, `DECLARE_CONTRACT`, `PLAY_DOMINO` - so bidding, the plunge confirmation, declaring trump and playing a tile all post to the same place. Nothing is lost by merging them: the handler never inspects the move, so a per-phase URL said nothing the body did not already say. What is gained is that these are the same `kind` tags `project()` stamps on each entry of `legal_moves`, so **a client can post a legal move straight back** rather than keeping a table that maps move kinds to paths.
 
-The client never sends a version. The server reads the current one, applies the move and writes conditionally in the same request, so optimistic-concurrency bookkeeping stays server-side and `version` never appears on the wire. A lost race surfaces as `409`, with no automatic retry — real contention is impossible in a turn-based game, since a concurrent submission by another player is rejected as out-of-turn first and a resubmission by the same player is absorbed by its idempotency key.
+The client never sends a version. The server reads the current one, applies the move and writes conditionally in the same request, so optimistic-concurrency bookkeeping stays server-side. A seated caller's `GameResponse` does report the `version` its view was projected from, but it is read-only: no request accepts one. It exists so a client can build an `Idempotency-Key` that names the turn it is answering, which is how two runs of the same bot are kept from moving twice (section 13.4). A lost race surfaces as `409`, with no automatic retry — real contention is impossible in a turn-based game, since a concurrent submission by another player is rejected as out-of-turn first and a resubmission by the same player is absorbed by its idempotency key.
 
 ### 6.1 Authentication
 
@@ -735,7 +735,7 @@ One thing a second engine would have to honour, worth knowing because it is invi
 ## 13. Bot Players (post-MVP)
 
 Four-handed partnership games need four people, and asynchronous play means a table can stall for
-days on one absent seat. Bots that fill empty seats are the eventual answer. Nothing here is built;
+days on one absent seat. Bots that fill empty seats are the eventual answer. No bot is built yet;
 this section fixes the shape, and ROADMAP.md Phase 6 breaks it into tasks. The target is a
 competent casual player: reliably good bids and plays, not optimal ones.
 
@@ -755,15 +755,15 @@ makes it true of the CLI, not by a separate audit.
 ### 13.1 What the view has to carry
 
 The consequence is that the projected view must be sufficient to play from. An earlier version of
-this section claimed it already was. It is not: `project()` treats the auction as public but never
-puts it in the view. Missing are every bid and pass, the winning bid (so during play nobody can see
-whether the declarer needs 30 or 41), and a pending plunge (its partner is asked to accept or
+this section claimed it already was. It was not: `project()` treated the auction as public but never
+put it in the view. Missing were every bid and pass, the winning bid (so during play nobody could
+see whether the declarer needed 30 or 41), and a pending plunge (its partner was asked to accept or
 decline without being told who proposed what, or for how many marks).
 
-All of that is public at a real table, so adding it widens nothing hidden, and it is a gap for
-human players as much as for bots. The view gains the auction, including the winning bid as a
-field of its own, so that no client re-derives which bid outranks which. `GameResponse` also gains
-the state `version`, which section 13.4 needs.
+All of that is public at a real table, so adding it widened nothing hidden, and it was a gap for
+human players as much as for bots. ROADMAP.md 6.1 closed it: the view carries `bids`, `pending_bid`
+and `high_bid`, the last as a field of its own so that no client re-derives which bid outranks
+which. `GameResponse` also gained the state `version`, which section 13.4 needs.
 
 One thing stays invisible for now: a declined plunge is an event on the log but leaves nothing on
 `HandState`, so the view cannot show it. That has to change before a bot may *bid* plunge. With no

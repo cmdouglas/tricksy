@@ -119,10 +119,11 @@ def resolve_auction(state: GameState) -> GameState:
     """Close the auction: set declarer, winning bid and contract, and open declaring or play."""
     hand = state.hand
     assert hand is not None
-    real_bids = [b for b in hand.bids if not b.is_pass]
-    assert real_bids, "no bids to resolve - the dealer-must-bid rule makes this unreachable"
+    winning = highest_bid(hand.bids)
+    assert winning is not None, (
+        "no bids to resolve - the dealer-must-bid rule makes this unreachable"
+    )
 
-    winning = max(real_bids, key=_rank)
     contract_name = winning.contract if winning.contract is not None else STANDARD_CONTRACT
     contract = get_enabled_contract(contract_name, state.config)
 
@@ -130,6 +131,12 @@ def resolve_auction(state: GameState) -> GameState:
     if contract.requires_declaration():
         return replace(new_state, phase=Phase.DECLARING, to_act=contract.declaring_seat(new_state))
     return replace(new_state, phase=Phase.PLAYING, to_act=contract.opening_leader(new_state))
+
+
+def highest_bid(bids: tuple[Bid, ...]) -> Bid | None:
+    """The bid currently winning the auction, or ``None`` if nobody has bid. Once the auction is
+    settled this is the bid the declarer has to make."""
+    return max((b for b in bids if not b.is_pass), key=_rank, default=None)
 
 
 def _settle_or_advance(state: GameState, actor_seat: Seat) -> GameState:
@@ -146,10 +153,8 @@ def _rank(bid: Bid) -> tuple[int, int]:
 
 
 def _highest_rank(bids: tuple[Bid, ...]) -> tuple[int, int]:
-    real_bids = [b for b in bids if not b.is_pass]
-    if not real_bids:
-        return (0, MINIMUM_BID - 1)
-    return max(_rank(b) for b in real_bids)
+    highest = highest_bid(bids)
+    return _rank(highest) if highest is not None else (0, MINIMUM_BID - 1)
 
 
 def _dealer_must_bid(state: GameState) -> bool:

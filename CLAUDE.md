@@ -434,6 +434,15 @@ Phase 4 (notifications) is complete; see ROADMAP.md for the full 4.1-4.7 breakdo
   test now asserts that rather than assuming silence. With this, Phase 4's exit criteria
   (ROADMAP.md) are all met.
 
+Phase 6 (bot players) is in progress; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
+
+- **6.1 (the auction in the view)** is complete. `project()` called the auction public but never
+  included it, so nobody could see the bids, what the declarer needed, or what a plunge
+  confirmation was confirming. The view now carries `bids`, `high_bid` (stated by the engine through
+  `bidding.highest_bid`, since ranking bids is a rule) and `pending_bid`, and `render.py` shows all
+  three. `GameResponse.version` is new and read-only: it lets a client key a move to the turn it was
+  chosen from. A *declined* plunge still leaves no trace in the view (6.8).
+
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
 taken while nothing was deployed and therefore while anything written to disk or exposed on the wire

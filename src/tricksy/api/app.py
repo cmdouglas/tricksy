@@ -12,7 +12,6 @@ may see. Nothing in this module reimplements any of that, and no handler reaches
 from __future__ import annotations
 
 from random import Random
-from typing import Any
 
 from fastapi import FastAPI, status
 from mypy_boto3_dynamodb.service_resource import Table
@@ -579,10 +578,10 @@ def _game_response(table: Table, lobby: Lobby, player_id: PlayerId) -> GameRespo
     never bypassed or partially reimplemented - it is the one gate hidden information passes
     through (invariant 5).
     """
-    view: dict[str, Any] | None = None
-    if lobby.seat_of(player_id) is not None:
-        try:
-            view = project(get_state(table, lobby.game_id).state, player_id)
-        except GameNotFound:  # pragma: no cover - only if META and STATE disagree
-            view = None
-    return GameResponse.of(lobby, view)
+    if lobby.seat_of(player_id) is None:
+        return GameResponse.of(lobby, None)
+    try:
+        stored = get_state(table, lobby.game_id)
+    except GameNotFound:  # seated, but the game is still waiting for its fourth player
+        return GameResponse.of(lobby, None)
+    return GameResponse.of(lobby, project(stored.state, player_id), version=stored.version)
