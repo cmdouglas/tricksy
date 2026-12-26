@@ -101,6 +101,15 @@ export type Move =
   | { kind: "DECLARE_CONTRACT"; contract: string; trump: number | null }
   | { kind: "PLAY_DOMINO"; domino: string; declared_suit: number | null };
 
+/** A way to reach the player. The site only deals in email, whose `kind` is "email". */
+export interface Contact {
+  kind: string;
+  address: string;
+  verified: boolean;
+  /** Whether to write there about games. */
+  notify: boolean;
+}
+
 export interface Credentials {
   username: string;
   password: string;
@@ -147,6 +156,8 @@ async function errorFrom(response: Response): Promise<ApiError> {
   );
 }
 
+const contactPath = (address: string) => `/players/me/contacts/${encodeURIComponent(address)}`;
+
 const gamePath = (id: string) => `/games/${encodeURIComponent(id)}`;
 
 /** What this browser is called in the player's list of signed-in devices. */
@@ -157,6 +168,20 @@ export const api = {
   register: (who: Credentials) => request<Player>("POST", "/web/players", { ...who, ...DEVICE }),
   signIn: (who: Credentials) => request<Player>("POST", "/web/sessions", { ...who, ...DEVICE }),
   signOut: () => request<void>("DELETE", "/sessions/current"),
+  contacts: () =>
+    request<{ contacts: Contact[] }>("GET", "/players/me/contacts").then((r) => r.contacts),
+  addContact: (address: string) =>
+    request<Contact>("POST", "/players/me/contacts", { kind: "email", address }),
+  setContactNotify: (address: string, notify: boolean) =>
+    request<Contact>("PATCH", contactPath(address), { notify }),
+  removeContact: (address: string) => request<void>("DELETE", contactPath(address)),
+  sendVerification: (address: string) =>
+    request<void>("POST", `${contactPath(address)}/verification`),
+  verifyContact: (token: string) => request<void>("POST", "/contacts/verify", { token }),
+  requestPasswordReset: (username: string) =>
+    request<void>("POST", "/password-resets", { username }),
+  resetPassword: (token: string, new_password: string) =>
+    request<void>("POST", "/password-resets/confirm", { token, new_password }),
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
   createGame: (seat: number) => request<Game>("POST", "/games", { seat }),
   game: (id: string) => request<Game>("GET", gamePath(id)),

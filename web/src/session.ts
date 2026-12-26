@@ -23,6 +23,10 @@ export const meQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
+export const contactsKey = ["contacts"] as const;
+
+export const contactsQuery = queryOptions({ queryKey: contactsKey, queryFn: api.contacts });
+
 export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({
@@ -54,6 +58,12 @@ export function useSignIn(kind: "register" | "signIn") {
     mutationFn: (who: Credentials) => api[kind](who),
     onSuccess: (player) => nowPlaying(client, player),
   });
+}
+
+/** For when something other than signing out has signed this browser out. */
+export function useSignedOut() {
+  const client = useQueryClient();
+  return () => nowPlaying(client, null);
 }
 
 export function useSignOut() {

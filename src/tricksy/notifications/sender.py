@@ -20,6 +20,7 @@ from functools import lru_cache
 from typing import Protocol
 
 import boto3
+from botocore.exceptions import ClientError
 
 #: Selects the ``EmailSender`` implementation: "console" (default) or "ses".
 EMAIL_SENDER_ENV = "TRICKSY_EMAIL_SENDER"
@@ -27,8 +28,19 @@ EMAIL_SENDER_ENV = "TRICKSY_EMAIL_SENDER"
 SES_FROM_ADDRESS_ENV = "TRICKSY_SES_FROM_ADDRESS"
 
 
+#: How SES says no to one address, rather than failing. In its sandbox that is every address nobody
+#: has verified in AWS, reported as either of the first two depending on the sender's policy.
+_REFUSALS = frozenset({"MessageRejected", "AccessDeniedException", "BadRequestException"})
+
+
+class EmailRefused(Exception):
+    """The mail service will not send to this address, now or if asked again."""
+
+
 class EmailSender(Protocol):
-    def send(self, to: str, subject: str, body: str) -> None: ...
+    def send(self, to: str, subject: str, body: str) -> None:
+        """Raises :class:`EmailRefused` if this address cannot be mailed."""
+        ...
 
 
 @dataclass(slots=True)
@@ -53,11 +65,17 @@ class SesSender:
     client: object
 
     def send(self, to: str, subject: str, body: str) -> None:
-        self.client.send_email(  # type: ignore[attr-defined]
-            FromEmailAddress=self.from_address,
-            Destination={"ToAddresses": [to]},
-            Content={"Simple": {"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}}},
-        )
+        text = {"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}}
+        try:
+            self.client.send_email(  # type: ignore[attr-defined]
+                FromEmailAddress=self.from_address,
+                Destination={"ToAddresses": [to]},
+                Content={"Simple": text},
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] in _REFUSALS:
+                raise EmailRefused(f"cannot send email to {to}") from error
+            raise
 
 
 @lru_cache(maxsize=1)

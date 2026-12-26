@@ -11,6 +11,7 @@ may see. Nothing in this module reimplements any of that, and no handler reaches
 
 from __future__ import annotations
 
+import logging
 from random import Random
 from typing import TYPE_CHECKING
 
@@ -126,6 +127,8 @@ from .schemas import (
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
+
+_log = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Tricksy",
@@ -307,7 +310,11 @@ def request_password_reset(
         return
     token = begin_password_reset(table, player_id)
     subject, body_text = render_password_reset({"token": token, "web_url": web_url()})
-    sender.send(verified.address, subject, body_text)
+    try:
+        sender.send(verified.address, subject, body_text)
+    except Exception:
+        # An error here would tell anybody who asks that this account exists.
+        _log.exception("could not send a password reset")
 
 
 @app.post("/password-resets/confirm", status_code=status.HTTP_204_NO_CONTENT)

@@ -7,6 +7,8 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from tricksy.notifications import EmailRefused
+
 from ..notifications._helpers import FakeSender
 from ._helpers import Client
 
@@ -106,6 +108,22 @@ def test_removing_an_unknown_address_is_a_404(client: TestClient, alice: Client)
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "CONTACT_NOT_FOUND"
+
+
+def test_an_address_that_cannot_be_mailed_says_so_and_can_be_tried_again(
+    client: TestClient, alice: Client, fake_sender: FakeSender
+) -> None:
+    alice.post("/players/me/contacts", {"kind": "email", "address": "a@example.com"})
+    fake_sender.fail_next = EmailRefused("cannot send email to a@example.com")
+
+    refused = alice.post("/players/me/contacts/a@example.com/verification")
+
+    assert refused.status_code == 409
+    assert refused.json()["error"] == {
+        "code": "EMAIL_REFUSED",
+        "message": "cannot send email to a@example.com",
+    }
+    assert alice.post("/players/me/contacts/a@example.com/verification").status_code == 202
 
 
 def test_verification_mails_a_single_email_to_the_address(

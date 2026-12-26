@@ -27,6 +27,7 @@
   min-width: 0;
 }
 .username {
+  color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

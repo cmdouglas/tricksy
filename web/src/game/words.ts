@@ -1,6 +1,9 @@
 /** Names for what the API numbers. The CLI keeps its own copy too (DESIGN.md §7). */
 
-import { ApiError, type Bid, type FinishedHand, type Game, type Marks } from "../api";
+import type { Bid, FinishedHand, Game, Marks } from "../api";
+import { capital, explain } from "../errors";
+
+export { capital };
 
 export const SEATS = ["North", "East", "South", "West"] as const;
 
@@ -37,8 +40,6 @@ export function namer(game: Game, mySeat: number) {
 /** For a name that starts a sentence. A username is left as its owner wrote it. */
 export const atStart = (name: string) => (name === "you" ? "You" : name);
 
-export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 /** The contract being played, if it is a special one that the bid did not name. */
 export const unnamedContract = (bid: Bid, contract: string | null) =>
   contract === null || contract === "standard" || bid.contract ? null : contractName(contract);
@@ -61,20 +62,11 @@ export function resultOf(hand: FinishedHand, mySeat: number, name: (seat: number
   );
 }
 
-export function explainRefusal(error: Error): string {
-  if (!(error instanceof ApiError) || error.status >= 500)
-    return "Cannot reach the server. Try again in a moment.";
-  switch (error.code) {
-    case "OUT_OF_TURN":
-    case "VERSION_CONFLICT":
-      return "The game had already moved on. This is how it is now.";
-    case "SEAT_TAKEN":
-      return "Somebody has just taken that seat.";
-    case "NO_BOT_AVAILABLE":
-      return "There are no more bots to add.";
-    case "GAME_NOT_JOINABLE":
-      return "The game has already started.";
-    default:
-      return `${capital(error.message)}.`;
-  }
-}
+export const explainRefusal = (error: Error) =>
+  explain(error, {
+    OUT_OF_TURN: "The game had already moved on. This is how it is now.",
+    VERSION_CONFLICT: "The game had already moved on. This is how it is now.",
+    SEAT_TAKEN: "Somebody has just taken that seat.",
+    NO_BOT_AVAILABLE: "There are no more bots to add.",
+    GAME_NOT_JOINABLE: "The game has already started.",
+  });

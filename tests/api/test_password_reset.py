@@ -7,6 +7,8 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from tricksy.notifications import EmailRefused
+
 from ..notifications._helpers import FakeSender
 from ._helpers import PASSWORD, Client
 
@@ -45,6 +47,20 @@ def test_request_for_a_username_with_no_verified_contact_is_202_with_no_email(
 
     assert response.status_code == 202
     assert fake_sender.sent == []
+
+
+@pytest.mark.parametrize("failure", [EmailRefused("no"), RuntimeError("the mail service is down")])
+def test_a_reset_that_cannot_be_mailed_looks_like_any_other(
+    client: TestClient, alice: Client, fake_sender: FakeSender, failure: Exception
+) -> None:
+    """Otherwise the error would say that the account exists."""
+    _verify(client, alice, "a@example.com", fake_sender)
+    fake_sender.fail_next = failure
+
+    response = client.post("/password-resets", json={"username": "alice"})
+
+    assert response.status_code == 202
+    assert response.json() == client.post("/password-resets", json={"username": "nobody"}).json()
 
 
 def test_request_for_a_username_with_a_verified_contact_mails_it(

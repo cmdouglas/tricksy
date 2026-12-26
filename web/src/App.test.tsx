@@ -31,7 +31,7 @@ test("somebody new creates an account and lands on their games", async () => {
 test.each([
   [401, "INVALID_CREDENTIALS", "That username and password do not match."],
   [500, "UNKNOWN", "Cannot reach the server. Try again in a moment."],
-  [418, "SOMETHING_NEW", "the server's own words"],
+  [418, "SOMETHING_NEW", "The server's own words."],
 ])("a sign-in refused with %i %s says why and can be tried again", async (status, code, words) => {
   const server = serve({
     "GET /api/players/me": SIGNED_OUT,

@@ -1,0 +1,52 @@
+.page {
+  max-width: 34rem;
+}
+.addresses {
+  display: grid;
+  margin: 1.5rem 0;
+  padding: 0;
+  border-top: 1px solid var(--tile-edge);
+  list-style: none;
+}
+.addresses li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--tile-edge);
+}
+.addresses strong,
+.addresses p {
+  width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.note,
+.mute {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.mute {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.mute input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--link);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.actions button {
+  border-color: var(--line);
+}

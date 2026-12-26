@@ -1373,12 +1373,17 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - A game in progress carries on. **`replay()` cannot rebuild a log written before this**, since most hold
   plays made after their hand was decided. Nothing was deployed, and only tests replay
 
-### 8.6 Email and password reset
+### 8.6 Email and password reset — done
 
-- Add, verify, mute and remove an address; reset a password. A mailed link needs a button press to use
-  its token, so a mail scanner cannot spend it
-- Say so when an address cannot be mailed. In SES's sandbox that is any address not verified in AWS, and
-  today the request fails with a 500
+- `/account`, reached by pressing your own name: add an address, which sends its link at once, verify,
+  mute and remove. `/forgot-password` asks for a reset
+- `/verify-email#<token>` and `/reset-password#<token>` are where emailed links lead, signed in or not.
+  **Opening one uses nothing**: a mail scanner does that too, so the token goes with a button press
+- An address that SES will not send to is now `409 EMAIL_REFUSED` rather than a 500, and the page says so
+- **Found on the way**: a reset that could not be mailed answered 500, which told anybody asking that the
+  account exists. It is logged now, and the answer is always 202
+- The browser test follows the real links, read from the API's log. It runs `docker compose logs`, so set
+  `COMPOSE_PROJECT_NAME` when testing a stack under another name
 
 ### 8.7 On AWS
 

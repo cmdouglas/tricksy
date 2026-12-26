@@ -6,11 +6,13 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from botocore.exceptions import ClientError
 
 from tricksy.notifications.sender import (
     EMAIL_SENDER_ENV,
     SES_FROM_ADDRESS_ENV,
     ConsoleSender,
+    EmailRefused,
     SesSender,
     _sesv2_client,
     get_sender,
@@ -88,3 +90,23 @@ def test_ses_sender_calls_send_email_with_expected_shape() -> None:
             "Body": {"Text": {"Data": "body text"}},
         }
     }
+
+
+@pytest.mark.parametrize(
+    ("code", "raised"),
+    [
+        ("MessageRejected", EmailRefused),
+        ("AccessDeniedException", EmailRefused),
+        ("BadRequestException", EmailRefused),
+        ("TooManyRequestsException", ClientError),
+    ],
+)
+def test_ses_sender_tells_a_refused_address_from_a_failure(
+    code: str, raised: type[Exception]
+) -> None:
+    class Refusing:
+        def send_email(self, **_: Any) -> None:
+            raise ClientError({"Error": {"Code": code, "Message": ""}}, "SendEmail")
+
+    with pytest.raises(raised):
+        SesSender("noreply@example.com", Refusing()).send("player@example.com", "s", "b")
