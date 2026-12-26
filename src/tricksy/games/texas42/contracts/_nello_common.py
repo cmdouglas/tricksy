@@ -14,9 +14,10 @@ from dataclasses import replace
 from ..dominoes import Domino
 from ..errors import IllegalMove, RulesError
 from ..house_rules import HouseRules, OptionValue
-from ..state import Bid, GameState, Seat, Team, Trick, other_team, partner_of, team_of
+from ..state import Bid, GameState, Seat, Team, Trick, partner_of
 from ..suits import DoublesRank, Trump
 from ..trick_rules import follow_suit_plays, highest_trump_or_led_suit_wins
+from ._outcome import lost_every_trick, marks_for, winning_bid
 
 _OPTION_DEFAULTS: Mapping[str, OptionValue] = {"minimum_marks": 1}
 
@@ -72,18 +73,9 @@ class NelloBase:
             trick, None, self._suit_config(config), doubles_rank=self._doubles_rank
         )
 
-    def score_hand(self, state: GameState) -> dict[Team, int]:
+    def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
-        assert hand is not None and hand.declarer is not None
-        declarer = hand.declarer
-        declaring_team = team_of(declarer)
-        winning_bid = next(b for b in hand.bids if b.bidder == declarer and not b.is_pass)
-        assert winning_bid.marks is not None
-
-        declarer_took_a_trick = any(
-            trick.winner is not None and team_of(trick.winner) == declaring_team
-            for trick in hand.completed_tricks
-        )
-        if not declarer_took_a_trick:
-            return {declaring_team: winning_bid.marks}
-        return {other_team(declaring_team): winning_bid.marks}
+        assert hand is not None
+        bid = winning_bid(hand)
+        assert bid.marks is not None
+        return marks_for(hand, lost_every_trick(hand), bid.marks)

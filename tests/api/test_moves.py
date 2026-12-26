@@ -318,7 +318,8 @@ def test_no_response_ever_contains_another_seats_tiles(players: list[Client]) ->
         own = set(view["hand"] or ())
         last_hand = view.pop("last_hand")  # the same 28 tiles, played face up in the hand before
         if last_hand is not None:
-            assert len(_tiles_in(last_hand)) == 28
+            tricks = last_hand["completed_tricks"]
+            assert _tiles_in(last_hand) == _tiles_in(tricks)
             last_hands.append(last_hand)
         # Tiles that have been played are public, so exclude them from the comparison.
         public = _tiles_in(view["current_trick"]) | _tiles_in(view["completed_tricks"])

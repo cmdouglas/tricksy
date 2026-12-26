@@ -72,6 +72,9 @@ class Contract(Protocol):
         """Winner of a completed trick under this contract (sevens ranks by pip distance from 7)."""
         ...
 
-    def score_hand(self, state: GameState) -> dict[Team, int]:
-        """Marks won by each team when the hand ends."""
+    def score_hand(self, state: GameState) -> dict[Team, int] | None:
+        """Marks won by each team, or ``None`` while the tricks still to come could change that.
+
+        Asked after every trick: the hand ends at the first answer. It must have one once all seven
+        tricks are played, and must not change it had the hand been played on."""
         ...

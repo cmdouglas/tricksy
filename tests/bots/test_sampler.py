@@ -109,7 +109,9 @@ def test_no_possible_deal_is_left_out(contract: str) -> None:
     """Late in a hand there are few enough deals to try them all. The sampler's count must be
     exactly those the engine would have allowed, the real one among them."""
     rng = Random(f"{contract}-complete")
-    for _ in range(3):
+    checked = 0
+    # Most hands that must win or lose every trick are over long before that.
+    while checked < 20:
         for state in random_hand(contract, CONFIG, rng):
             assert state.hand is not None and state.to_act is not None
             if len(state.hand.completed_tricks) < 5:
@@ -118,6 +120,7 @@ def test_no_possible_deal_is_left_out(contract: str) -> None:
             possible = [d for d in _all_deals(knowledge) if _could_have_happened(state, d)]
             assert _hands(state) in possible
             assert DealSampler(knowledge).count == len(possible)
+            checked += 1
 
 
 def test_every_consistent_deal_is_equally_likely() -> None:

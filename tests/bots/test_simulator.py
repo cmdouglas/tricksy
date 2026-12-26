@@ -44,7 +44,10 @@ def _engine_plays(state: GameState) -> dict[int, PlayDomino]:
 
 def _play_both(state: GameState, table: Table, hands: list[int], line: list[int] | Random) -> bool:
     """Play one hand through engine and simulator together, following ``line`` or at random, and
-    check them against each other at every step. Returns whether the declaring side made it."""
+    check them against each other at every step. Returns whether the declaring side made it.
+
+    The engine stops once the result is settled. The simulator then plays on alone to the last tile,
+    which is what shows that the engine was right to stop."""
     assert state.hand is not None and state.hand.declarer is not None
     declaring = team_of(state.hand.declarer)
     bid = next(b.points for b in state.hand.bids if not b.is_pass)
@@ -52,13 +55,15 @@ def _play_both(state: GameState, table: Table, hands: list[int], line: list[int]
     hands = list(hands)
     turn = 0
     while not table.is_over:
-        assert table.to_act == state.to_act
-        plays = _engine_plays(state)
-        assert sorted(table.legal_plays(hands[table.to_act])) == sorted(plays)
-        play = line.choice(sorted(plays)) if isinstance(line, Random) else line[turn]
+        legal = sorted(table.legal_plays(hands[table.to_act]))
+        play = line.choice(legal) if isinstance(line, Random) else line[turn]
+        if state.last_hand is None:
+            assert table.to_act == state.to_act
+            plays = _engine_plays(state)
+            assert legal == sorted(plays)
+            state = apply_move(state, plays[play], rng=Random(0))
         hands[table.to_act] &= ~(1 << play % DECLARED)
         table.play(play)
-        state = apply_move(state, plays[play], rng=Random(0))
         turn += 1
 
     # The engine has scored the hand and dealt another, so its verdict is in who gained marks.

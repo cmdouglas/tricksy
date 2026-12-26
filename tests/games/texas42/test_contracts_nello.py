@@ -53,12 +53,9 @@ def test_no_declaration_no_confirmation_partner_sits_out_declarer_leads() -> Non
 
 
 def test_taking_zero_tricks_makes_the_bid() -> None:
-    tricks = (
-        _trick(Seat.EAST, Domino(6, 4)),
-        _trick(Seat.WEST, Domino(5, 0)),
-    )
-    state = _state_with_tricks(tricks)
-    assert NELLO.score_hand(state) == {Team.NORTH_SOUTH: 2}
+    tricks = tuple(_trick(Seat.EAST, Domino(6, pips)) for pips in range(7))
+    assert NELLO.score_hand(_state_with_tricks(tricks[:6])) is None
+    assert NELLO.score_hand(_state_with_tricks(tricks)) == {Team.NORTH_SOUTH: 2}
 
 
 def test_taking_a_single_trick_sets_the_bid() -> None:

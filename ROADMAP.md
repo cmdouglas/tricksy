@@ -1358,6 +1358,17 @@ Not planned. Found by playing: "2 marks, nello" told everybody about the bidder'
 - The bots choose the contract after winning, and bid marks on near-certain trumps
 - The table and the CLI show the contract once it is named, now that the bid does not
 
+### 8.5b Ending a hand once it is decided — done
+
+Not planned. Asked for after playing: nobody wants to play out a hand that is already made or set.
+
+- `Contract.score_hand` returns `None` until the result cannot change, and the hand ends at the first
+  answer (DESIGN.md §5). It applies to every table and is not a house rule, since no result differs
+- The simulator still plays every imagined hand to the last tile. Its tests use that to show that the
+  engine never stops too soon
+- A game in progress carries on. **`replay()` cannot rebuild a log written before this**, since most hold
+  plays made after their hand was decided. Nothing was deployed, and only tests replay
+
 ### 8.6 Email and password reset
 
 - Add, verify, mute and remove an address; reset a password. A mailed link needs a button press to use

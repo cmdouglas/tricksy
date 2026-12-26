@@ -11,9 +11,10 @@ from collections.abc import Mapping
 from ..dominoes import Domino
 from ..errors import IllegalMove, RulesError
 from ..house_rules import HouseRules, OptionValue
-from ..state import Bid, GameState, Seat, Team, Trick, other_team, team_of
+from ..state import Bid, GameState, Seat, Team, Trick
 from ..suits import Trump
 from ..trick_rules import follow_suit_plays
+from ._outcome import marks_for, winning_bid, won_every_trick
 from .registry import register
 
 _OPTION_DEFAULTS: Mapping[str, OptionValue] = {"minimum_marks": 1}
@@ -68,21 +69,12 @@ class SevensContract:
                 best, best_distance = play, distance
         return best.seat
 
-    def score_hand(self, state: GameState) -> dict[Team, int]:
+    def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
-        assert hand is not None and hand.declarer is not None
-        declarer = hand.declarer
-        declaring_team = team_of(declarer)
-        winning_bid = next(b for b in hand.bids if b.bidder == declarer and not b.is_pass)
-        assert winning_bid.marks is not None
-
-        swept = all(
-            trick.winner is not None and team_of(trick.winner) == declaring_team
-            for trick in hand.completed_tricks
-        )
-        if swept:
-            return {declaring_team: winning_bid.marks}
-        return {other_team(declaring_team): winning_bid.marks}
+        assert hand is not None
+        bid = winning_bid(hand)
+        assert bid.marks is not None
+        return marks_for(hand, won_every_trick(hand), bid.marks)
 
 
 register(SevensContract())

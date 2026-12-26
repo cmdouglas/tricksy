@@ -17,7 +17,6 @@ from .dominoes import Domino
 from .errors import IllegalMove, OutOfTurn
 from .house_rules import HouseRules
 from .moves import PlayDomino
-from .scoring import TRICKS_PER_HAND
 from .state import GameState, HandState, Phase, PlayedDomino, Seat, Trick, seat_of
 from .suits import Trump, declarable_suits
 
@@ -97,14 +96,12 @@ def play(state: GameState, move: PlayDomino) -> GameState:
     completed_trick = replace(new_trick, winner=winner)
     new_completed = (*hand.completed_tricks, completed_trick)
 
-    if len(new_completed) == TRICKS_PER_HAND:
-        new_hand = replace(
-            hand, hands=new_hands, completed_tricks=new_completed, current_trick=Trick()
-        )
-        return replace(state, hand=new_hand, phase=Phase.HAND_COMPLETE, to_act=None)
-
     new_hand = replace(hand, hands=new_hands, completed_tricks=new_completed, current_trick=Trick())
-    return replace(state, hand=new_hand, to_act=winner)
+    state = replace(state, hand=new_hand)
+    # Usually before the seventh trick: nobody plays on once the result cannot change.
+    if contract.score_hand(state) is not None:
+        return replace(state, phase=Phase.HAND_COMPLETE, to_act=None)
+    return replace(state, to_act=winner)
 
 
 def _active_seats(state: GameState, contract: Contract) -> tuple[Seat, ...]:

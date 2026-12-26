@@ -96,7 +96,24 @@ def test_bid_set_by_one_scores_the_defending_team_one_mark() -> None:
         _trick(Seat.NORTH, Domino(5, 0)),
         _trick(Seat.NORTH, Domino(4, 1)),
         _trick(Seat.NORTH, Domino(3, 2)),
+        _trick(Seat.EAST, Domino(5, 5)),
+        _trick(Seat.EAST, Domino(1, 1)),
+        _trick(Seat.EAST, Domino(2, 2)),
         # total: 29, one short of the 30 bid
     )
     state = _state_with_tricks(30, tricks)
     assert STANDARD.score_hand(state) == {Team.EAST_WEST: 1}
+
+
+def test_a_hand_is_scored_as_soon_as_the_bid_is_out_of_reach_and_no_sooner() -> None:
+    count = _trick(Seat.EAST, Domino(5, 5))  # 10 + 1: the declarer can still take 31
+    assert STANDARD.score_hand(_state_with_tricks(31, (count,))) is None
+    assert STANDARD.score_hand(_state_with_tricks(32, (count,))) == {Team.EAST_WEST: 1}
+
+
+def test_a_bid_in_marks_is_lost_with_the_first_trick() -> None:
+    state = _state_with_tricks(30, (_trick(Seat.EAST, Domino(1, 1)),))
+    assert state.hand is not None
+    bid = Bid(bidder=Seat.NORTH, marks=2)
+    state = replace(state, hand=replace(state.hand, bids=(bid,)))
+    assert STANDARD.score_hand(state) == {Team.EAST_WEST: 2}
