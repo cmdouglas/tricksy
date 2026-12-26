@@ -52,7 +52,7 @@ def choose(
             )
         return bidding.choose_bid(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
     if view["phase"] == "DECLARING":
-        return bidding.choose_trump(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
+        return bidding.choose_declaration(view, house_rules, rng, samples=samples * _BIDDING_FACTOR)
     return _choose_play(view, house_rules, rng, legal, samples)
 
 

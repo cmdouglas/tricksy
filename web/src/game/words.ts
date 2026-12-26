@@ -14,7 +14,7 @@ export const contractName = (contract: string) => contract.replaceAll("_", " ");
 
 export const marks = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
 
-/** "pass", "32", or "nello, 2 marks". */
+/** "pass", "32", "2 marks", or "plunge, 4 marks", which had to be named to be agreed. */
 export function bidName(bid: Omit<Bid, "seat">): string {
   if (bid.marks === null) return bid.points === null ? "pass" : String(bid.points);
   return bid.contract ? `${contractName(bid.contract)}, ${marks(bid.marks)}` : marks(bid.marks);
@@ -39,15 +39,24 @@ export const atStart = (name: string) => (name === "you" ? "You" : name);
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** The contract being played, if it is a special one that the bid did not name. */
+export const unnamedContract = (bid: Bid, contract: string | null) =>
+  contract === null || contract === "standard" || bid.contract ? null : contractName(contract);
+
+/** "fives trump", "nello", or "splash, fives trump". */
+function playedAs({ high_bid, contract, trump }: FinishedHand): string {
+  const parts = [unnamedContract(high_bid, contract), trump !== null && `${suitName(trump)} trump`];
+  return parts.filter(Boolean).join(", ") || "no trump";
+}
+
 /** "You bid 32 with fives trump and made it. Your side takes 1 mark." */
 export function resultOf(hand: FinishedHand, mySeat: number, name: (seat: number) => string) {
   const declaring = sideOf(hand.declarer);
   const winner = hand.marks_won[declaring] > 0 ? declaring : otherSide(declaring);
-  const trump = hand.trump === null ? "no trump" : `${suitName(hand.trump)} trump`;
   const outcome = winner === declaring ? "made it" : "went set";
   const whose = winner === sideOf(mySeat) ? "Your side takes" : "The other side takes";
   return (
-    `${atStart(name(hand.declarer))} bid ${bidName(hand.high_bid)} with ${trump} and ${outcome}. ` +
+    `${atStart(name(hand.declarer))} bid ${bidName(hand.high_bid)} with ${playedAs(hand)} and ${outcome}. ` +
     `${whose} ${marks(hand.marks_won[winner])}.`
   );
 }

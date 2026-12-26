@@ -64,7 +64,7 @@ def test_a_certain_hand_outbids_an_opponent() -> None:
     state = apply_move(state, PlaceBid(actor=player_of(Seat.EAST), points=34), rng=rng)
     for seat in (Seat.SOUTH, Seat.WEST):
         state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
-    assert _choose(state)["points"] > 34
+    assert _choose(state)["kind"] == "BID"
 
 
 @pytest.mark.parametrize("deal_number", range(12))
@@ -100,13 +100,31 @@ def test_a_hand_made_for_a_special_contract_bids_it(hand: str, contract: str) ->
     config = HouseRules(enabled_contracts=frozenset({"standard", contract}))
     state = make_game(custom_deal(east=_tiles(hand)), config=config)
     chosen = _choose(state)
-    assert (chosen["contract"], chosen["marks"]) == (contract, 1)
+    assert (chosen["contract"], chosen["marks"]) == (None, 1)
+
+    state = apply_move(state, _bid(Seat.EAST, 1), rng=Random(0))
+    for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
+        state = apply_move(state, Pass(actor=player_of(seat)), rng=Random(0))
+    assert _choose(state)["contract"] == contract
 
 
-def test_a_contract_the_house_does_not_play_is_never_bid() -> None:
+def test_a_near_certain_hand_bids_marks_on_trumps() -> None:
+    """Otherwise a bot's mark bid would always mean a special contract."""
+    state = make_game(custom_deal(east=_tiles(_POWERHOUSE)))
+    chosen = _choose(state)
+    assert (chosen["contract"], chosen["marks"]) == (None, 1)
+
+    state = apply_move(state, _bid(Seat.EAST, 1), rng=Random(0))
+    for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
+        state = apply_move(state, Pass(actor=player_of(seat)), rng=Random(0))
+    declared = _choose(state)
+    assert (declared["contract"], declared["trump"]) == ("standard", Suit.FOURS)
+
+
+def test_a_contract_the_house_does_not_play_is_never_bid_for() -> None:
     config = HouseRules(enabled_contracts=frozenset({"standard"}))
     chosen = _choose(make_game(custom_deal(east=_tiles(_LOWEST)), config=config))
-    assert chosen.get("contract") is None
+    assert chosen.get("marks") is None
 
 
 def test_a_plunge_is_proposed_when_far_behind_and_not_again_after_a_refusal() -> None:
@@ -118,32 +136,37 @@ def test_a_plunge_is_proposed_when_far_behind_and_not_again_after_a_refusal() ->
     proposal = _choose(state)
     assert (proposal["contract"], proposal["marks"]) == ("plunge", 4)
 
-    state = apply_move(state, _bid(Seat.EAST, "plunge", 4), rng=Random(0))
+    state = apply_move(state, _bid(Seat.EAST, 4, "plunge"), rng=Random(0))
     state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=False), rng=Random(0))
     assert state.to_act is Seat.EAST
     assert _choose(state).get("contract") != "plunge"
 
 
-def test_a_partners_special_contract_is_trusted() -> None:
-    """East has bid nello and West could too, for one mark more. Most deals would beat East's, but
+def test_a_partners_mark_bid_is_trusted() -> None:
+    """East has bid a mark and West could play nello for two. Most deals would beat East, but
     East has seen its hand and we have not."""
     state = make_game(
         custom_deal(east=_tiles(_RUBBISH), west=_tiles("2-0 3-0 2-1 3-1 4-1 5-0 6-4"))
     )
-    state = apply_move(state, _bid(Seat.EAST, "nello", 1), rng=Random(0))
+    state = apply_move(state, _bid(Seat.EAST, 1), rng=Random(0))
     state = apply_move(state, Pass(actor=player_of(Seat.SOUTH)), rng=Random(0))
     assert _choose(state)["kind"] == "PASS"
 
 
-def _bid(seat: Seat, contract: str, marks: int) -> PlaceBid:
+def _bid(seat: Seat, marks: int, contract: str | None = None) -> PlaceBid:
     return PlaceBid(actor=player_of(seat), contract=contract, marks=marks)
 
 
-def test_a_mark_bid_cannot_be_topped_with_points_so_the_bot_passes() -> None:
-    state = make_game(custom_deal(south=_tiles(_POWERHOUSE)))
-    nello = PlaceBid(actor=player_of(Seat.EAST), contract="nello", marks=1)
-    state = apply_move(state, nello, rng=Random(0))
-    assert _choose(state)["kind"] == "PASS"
+@pytest.mark.parametrize(
+    ("hand", "marks"), [(_POWERHOUSE, 2), ("4-4 6-4 5-4 4-3 6-1 5-2 3-0", None)]
+)
+def test_an_opponents_mark_is_topped_only_by_a_hand_that_takes_everything(
+    hand: str, marks: int | None
+) -> None:
+    """Points cannot beat a mark, so it takes two, and with them all 42 points."""
+    state = make_game(custom_deal(south=_tiles(hand)))
+    state = apply_move(state, _bid(Seat.EAST, 1), rng=Random(0))
+    assert _choose(state).get("marks") == marks
 
 
 def test_the_estimate_ranks_hands_the_right_way() -> None:
@@ -189,7 +212,12 @@ def test_the_chance_of_winning_the_game_follows_the_score() -> None:
 
 def _bids_specials(view: Any, rules: HouseRules, rng: Random) -> dict[str, Any]:
     """Somebody who bids a special contract whenever they may, and is otherwise a bot."""
-    specials = [m for m in view["legal_moves"] if m["kind"] == "BID" and m["contract"]]
+    specials = [
+        m
+        for m in view["legal_moves"]
+        if (m["kind"] == "BID" and m["marks"] is not None)
+        or (m["kind"] == "DECLARE_CONTRACT" and m["contract"] != "standard")
+    ]
     # A declined proposal comes straight back to the bidder, so do not insist on it for ever.
     if specials and rng.random() < 0.8:
         return rng.choice(specials)
@@ -200,7 +228,7 @@ def _bids_specials(view: Any, rules: HouseRules, rng: Random) -> dict[str, Any]:
 def test_bots_can_finish_a_game_against_somebody_who_bids_the_special_contracts(
     config: HouseRules,
 ) -> None:
-    config = replace(config, marks_to_win=20)
+    config = replace(config, marks_to_win=60)
     rng = Random("specials")
     state = new_game("g-specials", PLAYERS, config, rng=rng)
     contracts = set()

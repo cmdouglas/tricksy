@@ -72,7 +72,7 @@ export function Turn(props: Props) {
       )}
       <Bidding {...props} />
       <Answer {...props} />
-      <Trump {...props} />
+      <Declare {...props} />
     </section>
   );
 }
@@ -105,6 +105,11 @@ function Bidding({ view, busy, onMove }: Props) {
           ))}
         </fieldset>
       ))}
+      {groups.has("Marks") && (
+        <p className={styles.hint}>
+          If a bid in marks wins, you then choose what to play. Nobody is told before that.
+        </p>
+      )}
       <div className={styles.actions}>
         {pass && (
           <button type="button" className="quiet" disabled={busy} onClick={() => onMove(pass)}>
@@ -147,34 +152,58 @@ function Answer({ view, name, busy, onMove }: Props) {
   );
 }
 
-function Trump({ view, busy, onMove }: Props) {
+function Declare({ view, busy, onMove }: Props) {
   const choices = ofKind(view.legal_moves, "DECLARE_CONTRACT");
   const [picked, setPicked] = useState<Of<"DECLARE_CONTRACT"> | null>(null);
   if (choices.length === 0) return null;
-  const label = (move: Of<"DECLARE_CONTRACT">) =>
-    move.trump === null ? "No trump" : capital(suitName(move.trump));
+  const label = ({ contract, trump }: Of<"DECLARE_CONTRACT">) =>
+    capital(trump === null ? contractName(contract) : suitName(trump));
+  const [trumps, others] = [true, false].map((hasTrump) =>
+    choices.filter((move) => (move.trump !== null) === hasTrump),
+  );
   return (
     <div className={styles.panel}>
-      <fieldset disabled={busy}>
-        <legend>Trump</legend>
-        {choices.map((move) => (
-          <button
-            key={move.trump}
-            type="button"
-            className={styles.choice}
-            aria-pressed={move === picked}
-            onClick={() => setPicked(move)}
-          >
-            {label(move)}
-          </button>
-        ))}
-      </fieldset>
+      <Choices title="Trump" moves={trumps} {...{ label, picked, busy }} onPick={setPicked} />
+      <Choices title="Or play" moves={others} {...{ label, picked, busy }} onPick={setPicked} />
       <div className={styles.actions}>
         <button type="button" disabled={busy || !picked} onClick={() => picked && onMove(picked)}>
-          {picked ? `Play with ${label(picked).toLowerCase()} as trump` : "Choose trump"}
+          {!picked
+            ? "Choose one"
+            : picked.trump === null
+              ? `Play ${label(picked).toLowerCase()}`
+              : `Play with ${label(picked).toLowerCase()} as trump`}
         </button>
       </div>
     </div>
+  );
+}
+
+interface ChoicesProps {
+  title: string;
+  moves: Of<"DECLARE_CONTRACT">[] | undefined;
+  label: (move: Of<"DECLARE_CONTRACT">) => string;
+  picked: Of<"DECLARE_CONTRACT"> | null;
+  busy: boolean;
+  onPick: (move: Of<"DECLARE_CONTRACT">) => void;
+}
+
+function Choices({ title, moves, label, picked, busy, onPick }: ChoicesProps) {
+  if (!moves?.length) return null;
+  return (
+    <fieldset disabled={busy}>
+      <legend>{title}</legend>
+      {moves.map((move) => (
+        <button
+          key={label(move)}
+          type="button"
+          className={styles.choice}
+          aria-pressed={move === picked}
+          onClick={() => onPick(move)}
+        >
+          {label(move)}
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
@@ -188,7 +217,8 @@ function statusOf(view: View, name: (seat: number) => string): string {
   return before + (mine ? `Your turn ${task()}.` : `Waiting for ${name(view.to_act)} ${task()}.`);
 
   function task() {
-    if (view.phase === "DECLARING") return "to choose trump";
+    if (view.phase === "DECLARING")
+      return view.contract ? "to choose trump" : "to choose what to play";
     if (view.phase === "PLAYING") return leading ? "to lead" : "to play";
     if (view.pending_bid) return `to answer ${name(view.pending_bid.seat)}`;
     // Only a dealer whom everybody else has passed cannot.

@@ -52,6 +52,8 @@ packages = ["src/tricksy"]
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config -m \"not integration\""
 pythonpath = ["infra"]
+# A test still going after this many seconds prints where it is, so a stall in CI names itself.
+faulthandler_timeout = 60
 markers = [
     "integration: needs Docker - a real DynamoDB Local (ROADMAP.md 1.6) or CDK asset bundling (ROADMAP.md 5.3); run with `-m integration`",
 ]

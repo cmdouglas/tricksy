@@ -76,7 +76,8 @@ def bid_by_estimate(view: Mapping[str, Any], config: HouseRules, rng: Random) ->
     trump = max(worth, key=worth.__getitem__)
     moves: list[dict[str, Any]] = view["legal_moves"]
     if view["phase"] == "DECLARING":
-        return next(move for move in moves if move["trump"] == trump.value)
+        contract = view["contract"] or STANDARD_CONTRACT
+        return next(m for m in moves if (m["contract"], m["trump"]) == (contract, trump.value))
     high = view["high_bid"]
     passes = [move for move in moves if move["kind"] == "PASS"]
     bids = [move for move in moves if move["kind"] == "BID" and move["points"] is not None]
@@ -213,10 +214,16 @@ def _biddable_hand(contract: str, config: HouseRules, rng: Random) -> GameState:
 def _bid_contract(state: GameState, contract: str) -> GameState:
     """Have the first seat bid ``contract`` as cheaply as it may, and everyone else let it."""
     assert state.to_act is not None
+    bidder = state.to_act
+    named = contract if get_contract(contract).requires_partner_confirmation() else None
+    # As cheaply as this contract may be bid, which a bid that does not name it cannot say.
+    lowest = state.config.options_for(contract, get_contract(contract).option_defaults())
     bid = next(
         move
         for move in legal_moves(state, player_of(state.to_act))
-        if isinstance(move, PlaceBid) and move.contract == contract
+        if isinstance(move, PlaceBid)
+        and move.contract == named
+        and move.marks == lowest["minimum_marks"]
     )
     state = apply_move(state, bid, rng=Random(0))
     while state.phase is Phase.BIDDING:
@@ -225,6 +232,9 @@ def _bid_contract(state: GameState, contract: str) -> GameState:
         agree = ConfirmBid(actor=actor, accept=True)
         move: Move = agree if state.hand.pending_bid is not None else Pass(actor=actor)
         state = apply_move(state, move, rng=Random(0))
+    if state.hand is not None and state.hand.contract is None:
+        name = DeclareContract(actor=player_of(bidder), contract=contract)
+        state = apply_move(state, name, rng=Random(0))
     return state
 
 

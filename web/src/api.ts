@@ -93,7 +93,7 @@ export type Move =
   | { kind: "BID"; contract: string | null; points: number | null; marks: number | null }
   | { kind: "PASS" }
   | { kind: "CONFIRM_BID"; accept: boolean }
-  | { kind: "DECLARE_CONTRACT"; trump: number | null }
+  | { kind: "DECLARE_CONTRACT"; contract: string; trump: number | null }
   | { kind: "PLAY_DOMINO"; domino: string; declared_suit: number | null };
 
 export interface Credentials {

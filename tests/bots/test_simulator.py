@@ -16,6 +16,7 @@ from tricksy.games.texas42.game import apply_move, legal_moves
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import PlayDomino
 from tricksy.games.texas42.state import GameState, Seat, Team, team_of
+from tricksy.games.texas42.suits import Suit
 
 from ..games.texas42._helpers import player_of
 from ._helpers import CONFIGS, CONTRACTS, config_for, hand_ready_to_play
@@ -126,7 +127,8 @@ def test_every_registered_contract_can_be_scored() -> None:
     assert set(_MADE) == set(CONTRACTS)
 
 
-def test_a_points_contract_refuses_to_be_scored_without_its_bid() -> None:
-    rules = hand_rules("standard", None, Seat.NORTH, HouseRules())
-    with pytest.raises(ValueError, match="bid"):
-        rules.made(35, 5, None)
+def test_a_bid_in_marks_on_trumps_needs_every_point() -> None:
+    rules = hand_rules("standard", Suit.FIVES, Seat.NORTH, HouseRules())
+    assert rules.made(35, 5, 35)
+    assert not rules.made(41, 6, None)
+    assert rules.made(42, 7, None)

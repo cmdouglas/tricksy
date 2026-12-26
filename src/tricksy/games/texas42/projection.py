@@ -89,7 +89,11 @@ def _encode_move(move: Move) -> dict[str, Any]:
     if isinstance(move, ConfirmBid):
         return {"kind": move.kind, "accept": move.accept}
     if isinstance(move, DeclareContract):
-        return {"kind": move.kind, "trump": move.trump.value if move.trump is not None else None}
+        return {
+            "kind": move.kind,
+            "contract": move.contract,
+            "trump": move.trump.value if move.trump is not None else None,
+        }
     if isinstance(move, PlayDomino):
         return {
             "kind": move.kind,

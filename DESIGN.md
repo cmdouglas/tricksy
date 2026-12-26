@@ -14,7 +14,7 @@ Design priorities, in order: correctness of rules, no leakage of hidden informat
 
 In scope:
 - 4-player, fixed-partnership games (2v2, partners seated across from each other)
-- Standard bidding (30–42, points-based) plus mark-based special contracts: nello, plunge, sevens
+- Bidding in points (30–42) or marks, and the special contracts nello, plunge and sevens
 - Configurable rule variants selected at game creation: which special contracts are enabled (nello, plunge, sevens, splash, ...) and whether doubles count as their own suit
 - Saved house-rule sets a player can name, edit, and apply to tables they create (section 5.1)
 - Tables created either public or invite-only, with invites addressed by username (section 6.2)
@@ -148,7 +148,7 @@ It also includes `last_hand`: the auction, contract, tricks and marks won of the
 Structured as a pure library, independent of AWS, with these components:
 
 - **Domino & suit logic**: representation of the 28 tiles, suit-of-a-domino given trump (including doubles-as-trump variant), ranking within a suit/trump.
-- **Bid state machine**: turn order for bidding, valid bid values (numeric 30–42, and mark-based contract bids), pass handling, re-bid rules, determining the winning bid and declarer.
+- **Bid state machine**: turn order for bidding, valid bid values (30–42 points, or marks), pass handling, re-bid rules, determining the winning bid and declarer.
 - **Contract strategies**: a `Contract` interface with implementations for Standard, Nello, Plunge, Sevens, and Splash, each defining: who leads, whether/how a partner sits out or is dictated, trump-selection rules, legal-play rules, and scoring math for the hand. New contracts plug in without touching core trick logic — the engine holds a registry of known contracts keyed by name rather than a hardcoded switch.
 - **Rule-variant flags**: every rule choice that varies between tables - which contracts are legal to bid, the terms each may be bid on, doubles-as-own-suit, marks-to-win - is per-game configuration rather than a global constant, set once at game creation (see `META` in section 4.1) and read by the bidding state machine and contract registry on every move. Section 5.1 defines the model.
 - **Trick engine**: given current trick state and a proposed play, validates follow-suit legality and determines the trick winner.
@@ -477,8 +477,8 @@ Every endpoint in section 6 is reachable from a command:
 | `tricksy uninvite <code> <username>` | `GET` then `DELETE /games/{id}/invites/{playerId}` |
 | `tricksy decline <code>` | `DELETE /games/{id}/invites/{own id}` |
 | `tricksy invites` | `GET /players/me/invites` |
-| `tricksy bid <code> 32 \| pass \| 2-marks --contract nello \| confirm \| decline` | `POST /games/{id}/moves` |
-| `tricksy declare <code> trump=fives \| trump=doubles \| trump=none` | `POST /games/{id}/moves` |
+| `tricksy bid <code> 32 \| pass \| 2-marks \| 4-marks --contract plunge \| confirm \| decline` | `POST /games/{id}/moves` |
+| `tricksy declare <code> trump=fives \| trump=doubles \| nello` | `POST /games/{id}/moves` |
 | `tricksy play <code> 4-1 [--declare treys]` | `POST /games/{id}/moves` |
 
 The five spellings of `bid` are one command because they are three request bodies on one endpoint,
@@ -704,8 +704,19 @@ or people, on a phone or a desktop. Its decisions:
   - **Plunge**: bidder holds 4+ of the 7 doubles, bids 4+ marks, and the bid only becomes live once the bidder's partner explicitly agrees ("do you want to plunge?"). If declined, no bid was placed and the proposer bids again on the same turn. The proposal and the response are both public — ordinary events on the game log, visible to every seat, whether accepted or declined; this is table information, not a private channel between partners. On a made bid, the bidder's partner (not the bidder) names trump and leads the first trick.
   - **Splash**: bidder holds 3+ of the 7 doubles, bids 2+ marks, no partner confirmation needed. Otherwise the same shape as plunge (partner names trump and leads). Off by default.
   - **Sevens**: no trump. The trick winner is whichever played tile has pip-sum closest to 7; ties go to whichever tied tile was played earliest (a later play must strictly beat the standing winner, not just match it).
-  - **All-pass**: the dealer may not pass. If the other three seats have all passed, the dealer must place some legal bid — 30 points, or a mark bid for any contract they qualify for.
-- Resolved: enabling both `nello` and `nello_low` in the same game is legal, not a rule-set contradiction. They are two separately registered contracts, so a bidder names the doubles ranking they want by naming the contract; nothing about the game state is ambiguous. A table that plays only one way simply enables only one.
+  - **All-pass**: the dealer may not pass. If the other three seats have all passed, the dealer must place some legal bid.
+- Resolved: **a bid in marks does not say what it is for.** Everybody hears a bid, so "2 marks, nello"
+  would tell the table about the bidder's hand, for nothing if the bid is then beaten. Whoever wins the
+  auction names the contract, choosing among those that the bid and their hand allow. Three consequences:
+  - **Marks may be bid on trumps**, as standard. All 42 points are needed, for the marks bid. Without
+    this, a bid in marks would still say "nello or sevens".
+  - **Plunge is the exception**, and is named in the bid, because the partner is asked about it. The rule
+    in code is `requires_partner_confirmation()`, not the contract's name.
+  - **Splash is named after winning**, though its partner names the trump. That is two declarations: the
+    bidder's contract, then the partner's suit.
+
+  Whatever nobody is told includes the bidder who loses: nothing records what they had in mind.
+- Resolved: enabling both `nello` and `nello_low` in the same game is legal, not a rule-set contradiction. They are two separately registered contracts, so the winner of the auction names the doubles ranking they want by naming the contract; nothing about the game state is ambiguous. A table that plays only one way simply enables only one.
 - Resolved: marks-to-win is configurable per game, defaulting to 7.
 - Resolved: player identity/account model. A player is an **opaque server-generated id** with a
   **unique username** and a **list of contact channels**, authenticated by username + password
@@ -843,12 +854,16 @@ nothing in tournaments.
 Special contracts can stake more than one mark, so what is really compared is the chance each choice
 leaves of winning the *game*, treating every later hand as an even contest for one mark. While
 everything in sight is worth one mark, that is the same as winning the hand most often. Far behind,
-the bot will gamble on a plunge it would otherwise refuse. Three rules shape how it bids them:
+the bot will gamble on a plunge it would otherwise refuse. Four rules shape how it bids them:
 
+- **Each bid in marks is weighed for every contract it could be**, since it does not say which, and the bot
+  decides again when it has won. On trumps that take all 42 points in at least seven deals in ten it bids
+  a mark rather than points. That wins no more hands. It is so that a bot's mark bid does not always mean
+  nello, though most still do: about four in five.
 - **Only the fewest marks allowed.** Raising the stakes on every small edge is what the arithmetic
   above would suggest, and is not how anybody wants to be played with.
 - **Somebody else's mark bid is taken on trust**, as likely to be made, and not played out. The
-  sampled deals do not know what a bid says about the hand behind it, so a partner's nello would
+  sampled deals do not know what a bid says about the hand behind it, so a partner's mark would
   look hopeless and be bid over.
 - **A plunge is proposed only when it looks worth it before the partner answers.** Even with all
   seven doubles it was made in under half the sampled deals, and with a typical four in about a

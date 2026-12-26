@@ -56,8 +56,8 @@ _MOVE_CASES: tuple[tuple[dict[str, Any], str], ...] = (
         "tricksy bid ABCD 32",
     ),
     (
-        {"kind": "BID", "contract": "nello", "points": None, "marks": 2},
-        "tricksy bid ABCD 2-marks --contract nello",
+        {"kind": "BID", "contract": "plunge", "points": None, "marks": 4},
+        "tricksy bid ABCD 4-marks --contract plunge",
     ),
     (
         {"kind": "BID", "contract": None, "points": None, "marks": 1},
@@ -67,12 +67,12 @@ _MOVE_CASES: tuple[tuple[dict[str, Any], str], ...] = (
     ({"kind": "CONFIRM_BID", "accept": True}, "tricksy bid ABCD confirm"),
     ({"kind": "CONFIRM_BID", "accept": False}, "tricksy bid ABCD decline"),
     (
-        {"kind": "DECLARE_CONTRACT", "trump": 5},
+        {"kind": "DECLARE_CONTRACT", "contract": "standard", "trump": 5},
         "tricksy declare ABCD trump=fives",
     ),
     (
-        {"kind": "DECLARE_CONTRACT", "trump": None},
-        "tricksy declare ABCD trump=none",
+        {"kind": "DECLARE_CONTRACT", "contract": "nello", "trump": None},
+        "tricksy declare ABCD nello",
     ),
     (
         {"kind": "PLAY_DOMINO", "domino": "4-1", "declared_suit": None},
@@ -235,13 +235,13 @@ def test_bidding_phase_renders_legal_bids_as_commands() -> None:
     view = _view(
         legal_moves=[
             {"kind": "BID", "contract": None, "points": 30, "marks": None},
-            {"kind": "BID", "contract": "nello", "points": None, "marks": 2},
+            {"kind": "BID", "contract": "plunge", "points": None, "marks": 4},
             {"kind": "PASS"},
         ]
     )
     result = render.render_game(_seated_game(view))
     assert "tricksy bid ABCD 30" in result
-    assert "tricksy bid ABCD 2-marks --contract nello" in result
+    assert "tricksy bid ABCD 4-marks --contract plunge" in result
     assert "tricksy bid ABCD pass" in result
 
 

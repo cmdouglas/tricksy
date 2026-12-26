@@ -1,4 +1,4 @@
-"""Bidding, naming trump, and answering a partner's plunge (DESIGN.md §13.2).
+"""Bidding, naming the contract and its trump, and answering a partner's plunge (DESIGN.md §13.2).
 
 Every bid, and passing, is tried against the same sampled deals. For each deal the rest of the
 auction is imagined, the winner plays the hand out, and the choice that leaves our side the best
@@ -7,6 +7,9 @@ choice that wins the hand most often; it matters once a special contract stakes 
 
 Imagining the auction needs a guess at what the others would bid on the hands they were dealt.
 :func:`estimate` is that guess: too rough to bid our own hand on, but quick, and right on average.
+A bid in marks does not say what it is for, so each is weighed once for every contract we might play
+if it won, and :func:`choose_declaration` decides again once it has.
+
 The others are imagined bidding points only. A mark bid somebody has really made is not played out,
 because the sampled deals do not know what it says about the hand behind it: see
 :data:`_BELIEVED`.
@@ -21,9 +24,11 @@ from random import Random
 from typing import Any, NamedTuple
 
 from tricksy.games.texas42.contracts import get as get_contract
+from tricksy.games.texas42.dominoes import Domino, parse
+from tricksy.games.texas42.errors import IllegalMove
 from tricksy.games.texas42.house_rules import STANDARD_CONTRACT, HouseRules
-from tricksy.games.texas42.scoring import MINIMUM_BID
-from tricksy.games.texas42.state import Seat
+from tricksy.games.texas42.scoring import MAX_HAND_POINTS, MINIMUM_BID
+from tricksy.games.texas42.state import Bid, Seat
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
 from .heuristics import PLAYOUTS
@@ -45,10 +50,15 @@ _HONEST = 0.5
 #: not: dealt at random, a partner's nello looks hopeless and well worth bidding over.
 _BELIEVED = 0.65
 
+#: How often our trumps must take all 42 points before we bid marks on them instead of points. It
+#: wins no more often. It is so that the table cannot take a bot's mark bid to mean nello.
+_CERTAIN = 0.7
+
 
 class _Standing(NamedTuple):
     """The bid winning an auction, and whose it is. Exactly one of ``points`` and ``marks`` is set,
-    as on the engine's own ``Bid``."""
+    as on the engine's own ``Bid``. ``contract`` is what it is for, if we know: always, for a bid of
+    our own that we are weighing up."""
 
     seat: int
     points: int | None = None
@@ -85,19 +95,27 @@ def estimate(rules: HandRules, hand: int) -> float:
     return 12 + 3 * trumps.bit_count() + 1.75 * unbeatable + 3 * winners + safe_count / 4
 
 
-def choose_trump(
+def choose_declaration(
     view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
 ) -> dict[str, Any]:
-    """The trump that most often makes the bid already won, whether it is ours or the plunge or
-    splash of a partner who has left the choice to us."""
+    """The contract and trump that most often make the bid already won, whether it is ours or the
+    plunge or splash of a partner who has left the trump to us."""
     legal: Sequence[dict[str, Any]] = view["legal_moves"]
     _, knowledge = read_view(view, config)
     sampler = DealSampler(knowledge)
     deals = [sampler.sample(rng) for _ in range(samples)]
-    bid, contract, declarer = view["high_bid"]["points"], view["contract"], Seat(view["declarer"])
+    bid, declarer = view["high_bid"]["points"], Seat(view["declarer"])
 
     def worth(move: Mapping[str, Any]) -> tuple[int, int]:
-        return _record(hand_rules(contract, Suit(move["trump"]), declarer, config), deals, bid)
+        contract, trump = move["contract"], move["trump"]
+        if trump is None and get_contract(contract).requires_declaration():
+            # Our partner would name it, having seen a hand we have not.
+            imagined = [
+                _Imagined(deal, knowledge.seat, (), _suits(config), config) for deal in deals
+            ]
+            return sum(deal.makes_special(contract) for deal in imagined), 0
+        suit = None if trump is None else Suit(trump)
+        return _record(hand_rules(contract, suit, declarer, config), deals, bid)
 
     return max(legal, key=worth)
 
@@ -173,13 +191,20 @@ def _record(
     return made, points
 
 
+class _Option(NamedTuple):
+    """A bid or pass, and the contract we would play if it won."""
+
+    move: dict[str, Any]
+    contract: str | None
+
+
 def choose_bid(
     view: Mapping[str, Any], config: HouseRules, rng: Random, *, samples: int
 ) -> dict[str, Any]:
     """The bid, or pass, that leaves our side the best chance of winning the game."""
-    options = _worth_considering(view)
+    options = _worth_considering(view, config)
     if len(options) == 1:
-        return options[0]
+        return options[0].move
 
     _, knowledge = read_view(view, config)
     seat = knowledge.seat
@@ -196,53 +221,105 @@ def choose_bid(
         _Imagined(sampler.sample(rng), seat, own_trumps, suits, config) for _ in range(samples)
     ]
 
-    def after(move: Mapping[str, Any]) -> _Standing | None:
+    def after(option: _Option) -> _Standing | None:
+        move = option.move
         if _is_pass(move):
             return standing
-        return _Standing(seat, move["points"], move["marks"], move["contract"])
+        return _Standing(seat, move["points"], move["marks"], option.contract)
 
-    def worth(move: Mapping[str, Any]) -> float:
-        return _chance(_outcomes(imagined, after(move), still_to_bid, seat, own_trumps), *needed)
+    def worth(option: _Option) -> float:
+        return _chance(_outcomes(imagined, after(option), still_to_bid, seat, own_trumps), *needed)
 
-    def is_honest(move: Mapping[str, Any]) -> bool:
+    def makes(option: _Option) -> int:
+        assert option.contract is not None
+        return _makes(imagined, option.contract, own_trumps, option.move["points"])
+
+    def is_honest(option: _Option) -> bool:
         """Whether we would make this bid often enough to mean it. A proposal is a question, not a
         claim: our partner looks at its own hand and has the last word."""
-        if move["points"] is None:
-            if get_contract(move["contract"]).requires_partner_confirmation():
-                return True
-            made = sum(deal.makes_special(move["contract"]) for deal in imagined)
-        else:
-            made = max(
-                sum(deal.own_points(trump) >= move["points"] for deal in imagined)
-                for trump in own_trumps
-            )
-        return made >= _HONEST * samples
+        assert option.contract is not None
+        if get_contract(option.contract).requires_partner_confirmation():
+            return True
+        return makes(option) >= _HONEST * samples
 
-    passes = [move for move in options if _is_pass(move)]
-    bids = [move for move in options if not _is_pass(move)]
+    passes = [option for option in options if _is_pass(option.move)]
+    bids = [option for option in options if not _is_pass(option.move)]
     # A dealer everyone passed to has no pass to fall back on, honest or not, and then thirty is the
     # least that can go wrong.
-    honest = [move for move in bids if is_honest(move)]
+    honest = [option for option in bids if is_honest(option)]
     if not passes and not honest:
-        honest = [move for move in bids if move["points"] is not None]
+        honest = [option for option in bids if option.move["points"] is not None]
     # Ties go to a pass, then to the cheapest bid that does as well.
-    return max([*passes, *honest], key=worth)
+    best = max([*passes, *honest], key=worth)
+    if best.move.get("points") is not None:
+        for option in honest:
+            if (
+                option.contract == STANDARD_CONTRACT
+                and option.move["marks"] is not None
+                and makes(option) >= _CERTAIN * samples
+            ):
+                return option.move
+    return best.move
 
 
-def _worth_considering(view: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The legal bids less those there is never a reason to make: a special contract for more marks
-    than it takes to win the auction with it, or one our partner has already refused this hand."""
+def _makes(
+    imagined: Sequence[_Imagined],
+    contract: str,
+    own_trumps: Sequence[Suit],
+    points: int | None = None,
+) -> int:
+    """How many deals we make ``contract`` on, naming one trump for all of them if it is ours to
+    name. ``points`` of ``None`` is a bid in marks."""
+    if contract != STANDARD_CONTRACT:
+        return sum(deal.makes_special(contract) for deal in imagined)
+    bid = MAX_HAND_POINTS if points is None else points
+    return max(sum(deal.own_points(trump) >= bid for deal in imagined) for trump in own_trumps)
+
+
+def _worth_considering(view: Mapping[str, Any], config: HouseRules) -> list[_Option]:
+    """The legal bids less those there is never a reason to make: more marks than it takes to win
+    the auction for the same contract, one our partner has already refused this hand, and 42, which
+    a mark outranks for the same stake."""
     refused = {bid["contract"] for bid in view["declined_bids"] if bid["seat"] == view["seat"]}
-    cheapest: dict[str, dict[str, Any]] = {}
-    others = []
+    hand = tuple(parse(tile) for tile in view["hand"])
+    unnamed = [
+        name
+        for name in sorted(config.enabled_contracts)
+        if not get_contract(name).requires_partner_confirmation()
+    ]
+    others: list[_Option] = []
+    cheapest: dict[str, _Option] = {}
     for move in view["legal_moves"]:
-        if _is_pass(move) or move["points"] is not None:
-            others.append(move)
-        elif move["contract"] not in refused:
-            best = cheapest.setdefault(move["contract"], move)
-            if move["marks"] < best["marks"]:
-                cheapest[move["contract"]] = move
+        if _is_pass(move):
+            others.append(_Option(move, None))
+        elif move["points"] is not None:
+            if move["points"] < MAX_HAND_POINTS:
+                others.append(_Option(move, STANDARD_CONTRACT))
+        elif move["contract"] is not None:
+            if move["contract"] not in refused:
+                _keep_cheaper(cheapest, _Option(move, move["contract"]))
+        else:
+            for name in unnamed:
+                if _allows(name, move["marks"], view["seat"], hand, config):
+                    _keep_cheaper(cheapest, _Option(move, name))
     return [*others, *cheapest.values()]
+
+
+def _keep_cheaper(cheapest: dict[str, _Option], option: _Option) -> None:
+    assert option.contract is not None
+    best = cheapest.setdefault(option.contract, option)
+    if option.move["marks"] < best.move["marks"]:
+        cheapest[option.contract] = option
+
+
+def _allows(
+    contract: str, marks: int, seat: int, hand: tuple[Domino, ...], config: HouseRules
+) -> bool:
+    try:
+        get_contract(contract).validate_bid(Bid(Seat(seat), marks=marks), hand, config)
+    except IllegalMove:
+        return False
+    return True
 
 
 def _outcomes(
@@ -257,9 +334,8 @@ def _outcomes(
     if standing is not None and standing.marks is not None:
         # Nobody is imagined bidding over marks, so this is already the final bid.
         marks = standing.marks
-        if standing.seat == seat:
-            assert standing.contract is not None
-            made = sum(deal.makes_special(standing.contract) for deal in imagined)
+        if standing.seat == seat and standing.contract is not None:
+            made = _makes(imagined, standing.contract, own_trumps)
         else:
             made = round(_BELIEVED * len(imagined))
         sign = 1 if standing.seat % 2 == seat % 2 else -1

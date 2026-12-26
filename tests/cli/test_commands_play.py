@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
 import pytest
 
@@ -214,10 +215,16 @@ def test_bid_contract_with_pass_is_a_usage_error(
 
 @pytest.mark.parametrize(
     ("token", "expected"),
-    [("trump=fives", 5), ("trump=doubles", 7), ("trump=5", 5), ("trump=none", None)],
+    [
+        ("trump=fives", {"trump": 5}),
+        ("trump=doubles", {"trump": 7}),
+        ("trump=5", {"trump": 5}),
+        ("nello", {"contract": "nello"}),
+        ("Nello_Low", {"contract": "nello_low"}),
+    ],
 )
-def test_declare_command_sends_resolved_trump(
-    monkeypatch: pytest.MonkeyPatch, token: str, expected: int | None
+def test_declare_command_sends_the_trump_or_the_contract(
+    monkeypatch: pytest.MonkeyPatch, token: str, expected: dict[str, Any]
 ) -> None:
     transport = fake_transport(_GAME)
     monkeypatch.setattr(context, "transport_factory", lambda url: transport)
@@ -228,7 +235,7 @@ def test_declare_command_sends_resolved_trump(
     call = transport.calls[0]
     assert call.method == "POST"
     assert call.url == "/games/ABC123/moves"
-    assert call.json == {"kind": "DECLARE_CONTRACT", "trump": expected}
+    assert call.json == {"kind": "DECLARE_CONTRACT", **expected}
     assert "Idempotency-Key" in call.headers
 
 

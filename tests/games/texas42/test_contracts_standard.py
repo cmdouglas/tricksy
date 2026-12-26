@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tricksy.games.texas42.contracts import get
 from tricksy.games.texas42.dominoes import Domino
-from tricksy.games.texas42.errors import IllegalMove
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import (
     Bid,
@@ -47,11 +48,21 @@ def _state_with_tricks(bid_points: int, tricks: tuple[Trick, ...]) -> GameState:
     )
 
 
-def test_validate_bid_rejects_a_marks_form_bid() -> None:
-    with pytest.raises(IllegalMove):
-        STANDARD.validate_bid(
-            Bid(bidder=Seat.NORTH, contract="standard", marks=1), (), HouseRules()
-        )
+@pytest.mark.parametrize("took_all", [True, False])
+def test_a_bid_in_marks_needs_every_point_and_is_worth_what_was_bid(took_all: bool) -> None:
+    last = Seat.NORTH if took_all else Seat.EAST
+    tricks = (
+        _trick(Seat.NORTH, Domino(5, 5), Domino(6, 4)),
+        _trick(Seat.NORTH, Domino(5, 0), Domino(4, 1), Domino(3, 2)),
+        *(_trick(Seat.NORTH, Domino(6, 6)) for _ in range(4)),
+        _trick(last, Domino(1, 1)),
+    )
+    state = _state_with_tricks(30, tricks)
+    assert state.hand is not None
+    bid = Bid(bidder=Seat.NORTH, marks=3)
+    state = replace(state, hand=replace(state.hand, bids=(bid,)))
+    winner = Team.NORTH_SOUTH if took_all else Team.EAST_WEST
+    assert STANDARD.score_hand(state) == {winner: 3}
 
 
 def test_no_confirmation_and_declarer_declares_and_leads() -> None:

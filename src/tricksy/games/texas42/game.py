@@ -14,7 +14,7 @@ from . import bidding, tricks
 from .contracts import get as get_contract
 from .contracts import validate_house_rules
 from .dominoes import FULL_SET
-from .errors import IllegalMove, OutOfTurn
+from .errors import IllegalMove
 from .house_rules import HouseRules
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
 from .state import (
@@ -26,9 +26,8 @@ from .state import (
     PlayerId,
     Seat,
     Team,
-    seat_of,
 )
-from .suits import NUMBER_SUITS, Suit, Trump, declarable_suits
+from .suits import declarable_suits
 
 
 def new_game(
@@ -113,7 +112,8 @@ def legal_moves(state: GameState, player_id: PlayerId) -> tuple[Move, ...]:
 
     if state.phase is Phase.DECLARING:
         return tuple(
-            DeclareContract(actor=player_id, trump=trump) for trump in _legal_trumps(state.config)
+            DeclareContract(actor=player_id, contract=contract_name, trump=trump)
+            for contract_name, trump in bidding.legal_declarations(state)
         )
 
     if state.phase is Phase.PLAYING:
@@ -151,37 +151,13 @@ def _apply_bidding_move(state: GameState, move: Move) -> GameState:
 def _apply_declare_move(state: GameState, move: Move) -> GameState:
     if not isinstance(move, DeclareContract):
         raise IllegalMove(f"{move.kind} is not legal while declaring")
-    hand = state.hand
-    assert hand is not None and hand.contract is not None
-    contract = get_contract(hand.contract)
-
-    declaring_seat = contract.declaring_seat(state)
-    if seat_of(state, move.actor) != declaring_seat:
-        raise OutOfTurn(f"{move.actor} is not the declaring seat")
-    _validate_trump(move.trump, state.config)
-
-    new_state = replace(state, hand=replace(hand, trump=move.trump))
-    leader = contract.opening_leader(new_state)
-    return replace(new_state, phase=Phase.PLAYING, to_act=leader)
+    return bidding.apply_declaration(state, move)
 
 
 def _apply_play_move(state: GameState, move: Move) -> GameState:
     if not isinstance(move, PlayDomino):
         raise IllegalMove(f"{move.kind} is not legal while playing")
     return tricks.play(state, move)
-
-
-def _validate_trump(trump: Trump, config: HouseRules) -> None:
-    if trump is None:
-        raise IllegalMove("a trump suit must be declared")
-    if trump is Suit.DOUBLES and not config.doubles_are_own_suit:
-        raise IllegalMove("doubles cannot be trump unless doubles_are_own_suit is enabled")
-
-
-def _legal_trumps(config: HouseRules) -> tuple[Suit, ...]:
-    if config.doubles_are_own_suit:
-        return (*NUMBER_SUITS, Suit.DOUBLES)
-    return NUMBER_SUITS
 
 
 def _complete_hand(state: GameState, rng: Random) -> GameState:

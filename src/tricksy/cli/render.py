@@ -47,13 +47,6 @@ def _trump_label(trump: int | None) -> str:
     return "no trump" if trump is None else _suit_name(trump)
 
 
-def _trump_value(trump: int | None) -> str:
-    """The ``trump=<x>`` token spelling a rendered ``declare`` command uses (DESIGN.md §7:
-    ``tricksy declare <code> trump=none``) - distinct from :func:`_trump_label` because prose and a
-    command token spell "no trump" differently."""
-    return "none" if trump is None else _suit_name(trump)
-
-
 def render_game(game: dict[str, Any]) -> str:
     """A ``GameResponse``: the lobby (seats, status, visibility, house rules), plus the full
     table - hand, trump, current trick, whose turn, legal moves as commands - when ``view`` is
@@ -231,7 +224,10 @@ def _render_move_command(move: dict[str, Any], game_id: str) -> str:
     if kind == "CONFIRM_BID":
         return f"tricksy bid {game_id} {'confirm' if move['accept'] else 'decline'}"
     if kind == "DECLARE_CONTRACT":
-        return f"tricksy declare {game_id} trump={_trump_value(move['trump'])}"
+        what = (
+            f"trump={_suit_name(move['trump'])}" if move["trump"] is not None else move["contract"]
+        )
+        return f"tricksy declare {game_id} {what}"
     if kind == "PLAY_DOMINO":
         declare_flag = (
             f" --declare {_suit_name(move['declared_suit'])}"

@@ -88,10 +88,11 @@ def test_a_safe_nello_is_never_lost(seed: int) -> None:
     config = HouseRules()
     state = make_game(custom_deal(east=_tiles("0-0 1-0 2-0 2-1 3-0 3-1 3-2")), config=config)
     rng = Random(seed)
-    nello = PlaceBid(actor=player_of(Seat.EAST), contract="nello", marks=1)
-    state = apply_move(state, nello, rng=rng)
+    state = apply_move(state, PlaceBid(actor=player_of(Seat.EAST), marks=1), rng=rng)
     for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
         state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
+    nello = DeclareContract(actor=player_of(Seat.EAST), contract="nello")
+    state = apply_move(state, nello, rng=rng)
     while not sum(state.marks.values()):
         state = take_turn(state, sampled(10), rng)
     assert state.marks[Team.EAST_WEST] == 1

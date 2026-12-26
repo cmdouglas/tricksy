@@ -23,8 +23,9 @@ class Contract(Protocol):
     name: str
 
     def validate_bid(self, bid: Bid, hand: tuple[Domino, ...], config: HouseRules) -> None:
-        """Reject bids this contract cannot be bid at, given the bidder's hand. Raises
-        ``IllegalMove`` (doubles-in-hand requirements for plunge and splash live here)."""
+        """Reject bids this contract cannot be played on, given the bidder's hand. Raises
+        ``IllegalMove`` (doubles-in-hand requirements for plunge and splash live here). Asked when
+        the contract is named: in the bid if it needs confirmation, else after the auction."""
         ...
 
     def option_defaults(self) -> Mapping[str, OptionValue]:
@@ -40,7 +41,8 @@ class Contract(Protocol):
 
     def requires_partner_confirmation(self) -> bool:
         """Whether the bidder's partner must explicitly accept this bid before it goes live
-        (plunge). The propose/accept-or-decline exchange is always public regardless."""
+        (plunge). The propose/accept-or-decline exchange is always public regardless, so these are
+        the contracts named in the bid. Every other is named only by whoever wins the auction."""
         ...
 
     def requires_declaration(self) -> bool:

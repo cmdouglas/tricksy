@@ -18,6 +18,8 @@ interface Hand {
   declarer: number | null;
   contract: string | null;
   trump: number | null;
+  /** Whether the contract and trump have both been chosen, so that play can start. */
+  named: boolean;
   tricks: Trick[];
   /** Whoever is to act now, if the hand is still going. */
   to_act: number | null;
@@ -45,6 +47,7 @@ function between(before: View, after: View): View[] {
     ...after.last_hand,
     tricks: after.last_hand.completed_tricks,
     to_act: null,
+    named: true,
   };
   if (!last || !continues(seen, last)) return [];
   return [
@@ -56,13 +59,16 @@ function between(before: View, after: View): View[] {
 function handIn(view: View): Hand | null {
   if (!view.hand) return null;
   const { current_trick: current, completed_tricks: completed } = view;
-  return { ...view, tricks: current?.plays.length ? [...completed, current] : completed };
+  return {
+    ...view,
+    named: view.phase === "PLAYING",
+    tricks: current?.plays.length ? [...completed, current] : completed,
+  };
 }
 
 const playsOf = (hand: Hand) => hand.tricks.flatMap((trick) => trick.plays);
 
-const lengthOf = (hand: Hand) =>
-  hand.bids.length + (hand.trump === null ? 0 : 1) + playsOf(hand).length;
+const lengthOf = (hand: Hand) => hand.bids.length + (hand.named ? 1 : 0) + playsOf(hand).length;
 
 function continues(earlier: Hand, later: Hand): boolean {
   const plays = playsOf(earlier);
@@ -87,9 +93,8 @@ function dealt(view: View, hand: Hand): View {
 function viewAt(hand: Hand, count: number, base: View): View {
   const bids = hand.bids.slice(0, count);
   const auctionOver = count >= hand.bids.length && hand.declarer !== null;
-  const naming = auctionOver && hand.trump !== null && count === hand.bids.length;
-  const played =
-    auctionOver && !naming ? count - hand.bids.length - (hand.trump === null ? 0 : 1) : 0;
+  const naming = auctionOver && hand.named && count === hand.bids.length;
+  const played = auctionOver && !naming ? count - hand.bids.length - 1 : 0;
 
   const tricks: Trick[] = [];
   let left = played;
@@ -103,19 +108,22 @@ function viewAt(hand: Hand, count: number, base: View): View {
 
   const plays = playsOf(hand);
   const gone = new Set(plays.slice(0, played).map((play) => play.domino));
-  // Whoever names trump leads, and in a plunge that is not the bidder.
   const next = auctionOver ? plays[played] : hand.bids[count];
+  const high = bids.findLast((bid) => bid.points !== null || bid.marks !== null) ?? null;
+  // A bid in marks does not say what it is for, unless it had to be agreed. Its bidder names that;
+  // otherwise all there is to name is trump, and whoever does that leads.
+  const unsaid = naming && high?.points === null && high.contract === null;
   return {
     ...base,
     phase: naming ? "DECLARING" : auctionOver ? "PLAYING" : "BIDDING",
     dealer: hand.dealer,
-    to_act: next?.seat ?? hand.to_act,
+    to_act: unsaid ? hand.declarer : (next?.seat ?? hand.to_act),
     bids,
     // Every bid beats the one before it.
-    high_bid: bids.findLast((bid) => bid.points !== null || bid.marks !== null) ?? null,
+    high_bid: high,
     pending_bid: null,
     declarer: auctionOver ? hand.declarer : null,
-    contract: auctionOver ? hand.contract : null,
+    contract: auctionOver && !unsaid ? hand.contract : null,
     trump: naming || !auctionOver ? null : hand.trump,
     hand: base.hand?.filter((domino) => !gone.has(domino)) ?? null,
     current_trick: current ?? { plays: [], declared_suit: null, winner: null },
