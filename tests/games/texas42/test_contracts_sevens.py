@@ -62,9 +62,9 @@ def test_closest_to_seven_wins_and_earliest_play_wins_ties() -> None:
 
 
 def test_sweeping_every_trick_makes_the_bid() -> None:
-    tricks = (_trick(Seat.NORTH, Domino(6, 1)), _trick(Seat.SOUTH, Domino(5, 2)))
-    state = _state_with_tricks(tricks)
-    assert SEVENS.score_hand(state) == {Team.NORTH_SOUTH: 1}
+    tricks = tuple(_trick(Seat.SOUTH, Domino(6, pips)) for pips in range(7))
+    assert SEVENS.score_hand(_state_with_tricks(tricks[:6])) is None
+    assert SEVENS.score_hand(_state_with_tricks(tricks)) == {Team.NORTH_SOUTH: 1}
 
 
 def test_losing_a_single_trick_sets_the_bid() -> None:

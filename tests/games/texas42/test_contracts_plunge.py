@@ -97,6 +97,7 @@ def test_taking_every_point_makes_the_bid() -> None:
         _trick(Seat.NORTH, Domino(2, 2)),  # 0 + 1
         # total: 35 count + 7 tricks = 42
     )
+    assert PLUNGE.score_hand(_state_with_tricks(tricks[:6])) is None
     state = _state_with_tricks(tricks)
     assert PLUNGE.score_hand(state) == {Team.NORTH_SOUTH: 4}
 
@@ -104,11 +105,6 @@ def test_taking_every_point_makes_the_bid() -> None:
 def test_conceding_a_single_trick_sets_the_bid() -> None:
     tricks = (
         _trick(Seat.NORTH, Domino(6, 4)),
-        _trick(Seat.SOUTH, Domino(5, 5)),
-        _trick(Seat.NORTH, Domino(5, 0)),
-        _trick(Seat.SOUTH, Domino(4, 1)),
-        _trick(Seat.NORTH, Domino(3, 2)),
-        _trick(Seat.SOUTH, Domino(1, 1)),
         _trick(Seat.EAST, Domino(2, 2)),  # opponents took this one
     )
     state = _state_with_tricks(tricks)

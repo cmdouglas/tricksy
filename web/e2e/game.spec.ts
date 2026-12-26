@@ -99,7 +99,8 @@ test("two people join by link and each sees the other's moves", async ({
     await page.waitForTimeout(100);
   }
   await expect(friend.getByRole("heading", { name: /^You (won|lost)$/ })).toBeVisible();
-  expect(seen).toBeGreaterThanOrEqual(7);
+  // A hand can be decided by its first trick.
+  expect(seen).toBeGreaterThanOrEqual(2);
 });
 
 test("a table can be opened by its code, and a wrong one says so", async ({

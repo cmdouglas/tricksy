@@ -132,8 +132,9 @@ class HandState:
 class FinishedHand:
     """A hand that has been played out and scored, for showing how it ended.
 
-    Everything here was public at the table. There is no ``hands`` field, so the tiles nello's
-    sitting-out partner never played are not here to be shown by mistake.
+    Everything here was public at the table. There is no ``hands`` field, so tiles
+    that were never played (left over when it ended early, or held by nello's sitting-out partner)
+    are not here to be shown by mistake.
     """
 
     dealer: Seat

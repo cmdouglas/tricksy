@@ -121,7 +121,7 @@ def test_the_last_hand_shows_what_was_played_and_nothing_else(contract_name: str
             assert set(_walk_strings(shown)) - {before.hand.contract} == played
             assert shown["contract"] == before.hand.contract
             assert shown["declarer"] == before.hand.declarer
-            assert len(shown["completed_tricks"]) == 7
+            assert len(shown["completed_tricks"]) == len(before.hand.completed_tricks) + 1
             gained = {
                 side: total - project(before, player_of(seat))["marks"][side]
                 for side, total in project(after, player_of(seat))["marks"].items()

@@ -515,6 +515,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   put anything about a bidder's intentions in the view before that** (DESIGN.md §12). `hand.contract` is
   `None` while the winner chooses, so do not assume it is set during `DECLARING`.
 
+- **8.5b (ending a hand once it is decided)** is complete. A hand usually ends before its seventh trick,
+  so **never assume seven tricks or 28 plays**. `Contract.score_hand` returns `None` while undecided, and
+  the counting is shared in `contracts/_outcome.py`.
+
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
 taken while nothing was deployed and therefore while anything written to disk or exposed on the wire

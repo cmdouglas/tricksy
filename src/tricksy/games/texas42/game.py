@@ -166,6 +166,7 @@ def _complete_hand(state: GameState, rng: Random) -> GameState:
     contract = get_contract(hand.contract)
 
     marks_won = contract.score_hand(state)
+    assert marks_won is not None
     new_marks = dict(state.marks)
     for team, amount in marks_won.items():
         new_marks[team] = new_marks.get(team, 0) + amount
