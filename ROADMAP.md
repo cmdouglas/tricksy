@@ -1333,6 +1333,9 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - It polls every two seconds. Moves made between two polls appeared together until 8.5
 - **Added later**: the player can drag their tiles into another order, and turn one round with a
   double-click. `web/src/game/arrangement.ts` keeps this in the browser alone; nothing is sent
+- **Added later**: a tile dropped on the middle of the table is played, if it may be. That is one gesture
+  where a press needs two, but nobody drags a tile up there by accident. If it can lead as either end, the
+  page still asks which. On a phone a playable tile no longer scrolls the page when swiped
 - **Added later**: the points each side has taken and needs, as `2/13`, while a contract won on points is
   played. The CLI shows them too. `project()` says what is needed and what each trick was worth
 

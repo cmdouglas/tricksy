@@ -21,6 +21,10 @@
 .tile[data-unplayable] {
   opacity: 0.45;
 }
+/* It can be dragged up to the middle of the table, so here the page must not scroll instead. */
+.tile[aria-disabled="false"] {
+  touch-action: pinch-zoom;
+}
 .tile[aria-disabled="false"]:hover {
   transform: translateY(-3px);
 }
@@ -43,10 +47,4 @@
   .hand[data-dragging] .tile {
     transition: none;
   }
-}
-.hint {
-  margin: 0;
-  text-wrap: balance;
-  font-size: 0.875rem;
-  opacity: 0.8;
 }

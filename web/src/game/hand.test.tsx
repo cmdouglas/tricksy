@@ -1,5 +1,5 @@
-import { cleanup, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { arrange } from "./arrangement";
 import { play, show } from "./test-table";
 
@@ -52,4 +52,39 @@ test("the hand can be laid out while waiting, by keyboard too, and stays that wa
   await screen.findByRole("button", { name: "6-4" });
   expect(tiles()).toEqual(["5-5", "3-1", "6-4"]);
   expect(pipsOn("6-4")).toBe(4);
+});
+
+/** jsdom lays nothing out, so here everything is everywhere, the middle of the table included. */
+async function dragToTheTable(name: string) {
+  const everywhere = { left: 0, top: 0, right: 999, bottom: 999 } as DOMRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(everywhere);
+  const tile = await screen.findByRole("button", { name });
+  tile.setPointerCapture = () => {};
+  const pointer = { isPrimary: true, button: 0, pointerId: 1 };
+  fireEvent.pointerDown(tile, { ...pointer, clientX: 300, clientY: 600 });
+  fireEvent.pointerMove(tile, { ...pointer, clientX: 300, clientY: 200 });
+  fireEvent.pointerUp(tile, { ...pointer, clientX: 300, clientY: 200 });
+  vi.restoreAllMocks();
+}
+
+test("a tile dropped on the table is played, with nothing more to press", async () => {
+  const { moves } = show({ legal_moves: [play("6-4"), play("3-1")] });
+  await dragToTheTable("3-1");
+  expect(await screen.findByText("Waiting for bot-one to lead.")).toBeTruthy();
+  expect(moves().map((sent) => sent.body)).toEqual([play("3-1")]);
+});
+
+test("a tile that can lead as either end still asks which when it is dropped", async () => {
+  const { user, moves } = show({ legal_moves: [play("6-4"), play("6-4", 4), play("5-5")] });
+  await dragToTheTable("6-4");
+  expect(moves()).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Play 6-4 as fours" }));
+  expect(moves()[0]?.body).toEqual(play("6-4", 4));
+});
+
+test("a tile that cannot be played does nothing when it is dropped on the table", async () => {
+  const { moves } = show({ legal_moves: [play("6-4")] });
+  await dragToTheTable("5-5");
+  expect(moves()).toEqual([]);
+  expect(tiles()).toEqual(["6-4", "5-5", "3-1"]);
 });
