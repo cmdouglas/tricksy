@@ -46,9 +46,10 @@ export function Table({ game, view }: { game: Game; view: View }) {
         </p>
       )}
       {view.phase !== "GAME_OVER" && (
-        // A new version is a new question, so what was picked for the last one is forgotten.
         <Turn
-          key={version}
+          key={id}
+          game={id}
+          version={version}
           view={view}
           name={name}
           busy={move.isPending}

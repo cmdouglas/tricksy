@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Move, View } from "../api";
-import { Tile } from "../components/Domino";
+import { Hand } from "./Hand";
 import styles from "./Turn.module.css";
 import { atStart, bidName, capital, contractName, suitName } from "./words";
 
 interface Props {
+  game: string;
+  version: number;
   view: View;
   name: (seat: number) => string;
   busy: boolean;
@@ -21,12 +23,14 @@ const ofKind = <Kind extends Move["kind"]>(moves: Move[], kind: Kind) =>
  * else, and it takes two presses to play, since nothing can be taken back.
  */
 export function Turn(props: Props) {
-  const { view, name, busy, onMove } = props;
+  const { game, version, view, name, busy, onMove } = props;
   const plays = ofKind(view.legal_moves, "PLAY_DOMINO");
   const playable = new Set(plays.map((move) => move.domino));
-  const [picked, setPicked] = useState<string | null>(null);
+  // A new version is a new question, so what was picked for the last one is forgotten.
+  const [picked, setPicked] = useState({ version, tile: "" });
   // With only one tile to play, there is nothing to pick.
-  const domino = picked ?? (playable.size === 1 ? plays[0]?.domino : undefined);
+  const only = playable.size === 1 ? plays[0]?.domino : undefined;
+  const domino = (picked.version === version && picked.tile) || only;
   const waysToPlay = plays.filter((move) => move.domino === domino);
 
   return (
@@ -38,22 +42,14 @@ export function Turn(props: Props) {
       >
         {statusOf(view, name)}
       </p>
-      <div className={styles.hand}>
-        {view.hand?.map((tile) => (
-          <button
-            key={tile}
-            type="button"
-            className={styles.tile}
-            aria-label={tile}
-            aria-pressed={tile === domino}
-            data-unplayable={(playable.size > 0 && !playable.has(tile)) || undefined}
-            disabled={busy || !playable.has(tile)}
-            onClick={() => setPicked(tile)}
-          >
-            <Tile domino={tile} />
-          </button>
-        ))}
-      </div>
+      <Hand
+        game={`${game}.${view.seat}`}
+        hand={view.hand ?? []}
+        playable={playable}
+        picked={domino}
+        busy={busy}
+        onPick={(tile) => setPicked({ version, tile })}
+      />
       {plays.length > 0 && (
         <div className={styles.actions}>
           {waysToPlay.length === 0 && <span>Pick a tile.</span>}
@@ -70,9 +66,11 @@ export function Turn(props: Props) {
           ))}
         </div>
       )}
-      <Bidding {...props} />
-      <Answer {...props} />
-      <Declare {...props} />
+      <Fragment key={version}>
+        <Bidding {...props} />
+        <Answer {...props} />
+        <Declare {...props} />
+      </Fragment>
     </section>
   );
 }

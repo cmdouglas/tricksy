@@ -10,3 +10,6 @@ afterEach(() => {
 
 // jsdom has no workers.
 globalThis.Worker = FakeWorker as unknown as typeof Worker;
+
+// Nor media queries. Nothing moves in a test.
+globalThis.matchMedia ??= () => ({ matches: true }) as MediaQueryList;

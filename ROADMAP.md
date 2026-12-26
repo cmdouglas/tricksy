@@ -1331,6 +1331,8 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - A finished trick stays on the table until the next lead, and earlier tricks can be opened, as they can be
   looked at on a real table. The last hand's result shows while the next is bid
 - It polls every two seconds. Moves made between two polls appeared together until 8.5
+- **Added later**: the player can drag their tiles into another order, and turn one round with a
+  double-click. `web/src/game/arrangement.ts` keeps this in the browser alone; nothing is sent
 
 ### 8.5 Live updates and the ding — done
 

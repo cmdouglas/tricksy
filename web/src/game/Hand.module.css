@@ -1,0 +1,52 @@
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(0.25rem, 1.5vw, 0.6rem);
+  min-height: 6.5rem;
+  padding-top: 0.6rem;
+}
+.tile {
+  width: clamp(2.6rem, 11.5vw, 3.6rem);
+  min-height: 0;
+  padding: 0;
+  background: none;
+  cursor: grab;
+  /* Sideways is a drag. Up and down still scrolls the page. */
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 120ms;
+}
+.tile[data-unplayable] {
+  opacity: 0.45;
+}
+.tile[aria-disabled="false"]:hover {
+  transform: translateY(-3px);
+}
+.tile[aria-pressed="true"] {
+  border-radius: 0.5rem;
+  outline: 3px solid var(--brass);
+  outline-offset: 1px;
+  transform: translateY(-0.5rem);
+}
+.hand[data-dragging] .tile {
+  transition: translate 120ms;
+}
+.hand[data-dragging] .tile[data-dragged] {
+  z-index: 1;
+  cursor: grabbing;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .hand[data-dragging] .tile {
+    transition: none;
+  }
+}
+.hint {
+  margin: 0;
+  text-wrap: balance;
+  font-size: 0.875rem;
+  opacity: 0.8;
+}

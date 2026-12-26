@@ -1,0 +1,206 @@
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Tile } from "../components/Domino";
+import { turned, useArrangement } from "./arrangement";
+import styles from "./Hand.module.css";
+
+/** How far a pointer moves, in pixels, before a press becomes a drag. */
+const SLIP = 5;
+/** The longest gap, in milliseconds, between the two presses of a double-click. */
+const DOUBLE = 400;
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Drag {
+  /** The hand as it was laid out when the drag began. If that changes, the drag is off. */
+  hand: string;
+  from: number;
+  to: number;
+  /** How far the tile has been carried. */
+  by: Point;
+  /** Where each place in the hand is. */
+  places: Point[];
+}
+
+interface Props {
+  /** Tells this hand from those in the player's other games. */
+  game: string;
+  hand: readonly string[];
+  playable: ReadonlySet<string>;
+  picked: string | undefined;
+  busy: boolean;
+  onPick: (domino: string) => void;
+}
+
+/**
+ * The player's tiles. Pressing one picks it, if it can be played. At any time they can be dragged into
+ * another order, and turned round with a double-click.
+ */
+export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
+  const [shown, save] = useArrangement(game, hand);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const pressed = useRef<Point | null>(null);
+  const wasDragged = useRef(false);
+  const lastPress = useRef({ domino: "", at: 0 });
+
+  const layout = shown.join(" ");
+  const live = drag?.hand === layout ? drag : null;
+  /** The server's name for a tile, whichever way round the player has it. */
+  const nameOf = (tile: string) => (hand.includes(tile) ? tile : turned(tile));
+  const tileAt = (index: number) => row.current?.children[index] as HTMLElement | undefined;
+
+  function move(from: number, to: number) {
+    const rest = shown.filter((_, index) => index !== from);
+    // Now, not in a moment: the caller goes on to use the tile where it has landed.
+    flushSync(() => {
+      setDrag(null);
+      save([...rest.slice(0, to), shown[from] as string, ...rest.slice(to)]);
+    });
+  }
+
+  function turn(index: number) {
+    save(shown.map((tile, i) => (i === index ? turned(tile) : tile)));
+    // Half a turn is just what swapping the ends looks like, so it can start from there.
+    animate(tileAt(index)?.firstElementChild, { rotate: ["180deg", "360deg"] });
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    wasDragged.current = false;
+    pressed.current = event.isPrimary && event.button === 0 ? at(event) : null;
+  }
+
+  function onPointerMove(event: PointerEvent, index: number) {
+    if (!pressed.current) return;
+    const now = at(event);
+    const by = { x: now.x - pressed.current.x, y: now.y - pressed.current.y };
+    if (!live) {
+      if (wasDragged.current || Math.hypot(by.x, by.y) < SLIP) return;
+      wasDragged.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const places = live?.places ?? shown.map((_, i) => placeOf(tileAt(i)));
+    const from = live?.from ?? index;
+    setDrag({ hand: layout, from, to: nearest(places, from, by), by, places });
+  }
+
+  function onPointerUp() {
+    pressed.current = null;
+    if (!live) return;
+    const { from, to, by } = live;
+    const gap = between(live.places, to, from);
+    move(from, to);
+    // It was let go near its new place. Slide it the rest of the way.
+    animate(tileAt(to), { translate: [`${gap.x + by.x}px ${gap.y + by.y}px`, "0px 0px"] });
+  }
+
+  function onPointerCancel() {
+    pressed.current = null;
+    setDrag(null);
+  }
+
+  function onClick(event: MouseEvent, index: number, domino: string) {
+    if (wasDragged.current) return;
+    if (!busy && playable.has(domino)) onPick(domino);
+    // Counted here because not every phone reports a double-click. A key press has no `detail`.
+    const last = lastPress.current;
+    const isDouble =
+      event.detail > 0 && last.domino === domino && event.timeStamp - last.at < DOUBLE;
+    lastPress.current = { domino: isDouble ? "" : domino, at: event.timeStamp };
+    if (isDouble) turn(index);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>, index: number) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() === "f") return turn(index);
+    const to = index + (event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0);
+    if (!event.shiftKey || to === index || to < 0 || to >= shown.length) return;
+    event.preventDefault();
+    const tile = event.currentTarget;
+    move(index, to);
+    // Moving a tile in the page can lose it the focus.
+    tile.focus();
+  }
+
+  return (
+    <>
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form */}
+      <div
+        ref={row}
+        role="group"
+        aria-label="Tiles"
+        aria-describedby="arranging"
+        className={styles.hand}
+        data-dragging={live !== null || undefined}
+      >
+        {shown.map((tile, index) => {
+          const domino = nameOf(tile);
+          const { x, y } = live ? shift(live, index) : { x: 0, y: 0 };
+          return (
+            <button
+              key={domino}
+              type="button"
+              className={styles.tile}
+              style={live ? { translate: `${x}px ${y}px` } : undefined}
+              aria-label={domino}
+              aria-pressed={domino === picked}
+              aria-disabled={busy || !playable.has(domino)}
+              data-unplayable={(playable.size > 0 && !playable.has(domino)) || undefined}
+              data-dragged={live?.from === index || undefined}
+              onPointerDown={onPointerDown}
+              onPointerMove={(event) => onPointerMove(event, index)}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
+              onClick={(event) => onClick(event, index, domino)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+            >
+              <Tile domino={tile} />
+            </button>
+          );
+        })}
+      </div>
+      <p id="arranging" className="visually-hidden">
+        Shift and an arrow key moves a tile. F turns it round.
+      </p>
+    </>
+  );
+}
+
+const at = (event: PointerEvent): Point => ({ x: event.pageX, y: event.pageY });
+
+/** These ignore any shift, so they say where a tile belongs even while it is somewhere else. */
+const placeOf = (tile: HTMLElement | undefined): Point => ({
+  x: tile?.offsetLeft ?? 0,
+  y: tile?.offsetTop ?? 0,
+});
+
+/** The way from one place to another. */
+function between(places: Point[], from: number, to: number): Point {
+  const [a, b] = [places[from], places[to]];
+  return a && b ? { x: b.x - a.x, y: b.y - a.y } : { x: 0, y: 0 };
+}
+
+/** The place nearest to a tile carried `by` this much from its own. */
+function nearest(places: Point[], from: number, by: Point): number {
+  const far = places.map((_, to) => {
+    const way = between(places, from, to);
+    return Math.hypot(way.x - by.x, way.y - by.y);
+  });
+  return far.indexOf(Math.min(...far));
+}
+
+/** How far a tile is from its own place during a drag: carried, or making room. */
+function shift({ from, to, by, places }: Drag, index: number): Point {
+  if (index === from) return by;
+  if (index > from && index <= to) return between(places, index, index - 1);
+  if (index < from && index >= to) return between(places, index, index + 1);
+  return { x: 0, y: 0 };
+}
+
+function animate(element: Element | null | undefined, frames: PropertyIndexedKeyframes) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element?.animate(frames, { duration: 160, easing: "ease-out" });
+}
