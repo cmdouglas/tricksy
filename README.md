@@ -199,10 +199,10 @@ with `--no-bots` will not take them.
 
 ## Deployment
 
-The stack (`infra/`, AWS CDK in Python) provisions the table, the four Lambda functions, the HTTP
+The stack (`infra/`, AWS CDK in Python) provisions the website, the table, the four Lambda functions, the HTTP
 API, the stream triggers and dead-letter queues, SES identities, and the
-operational alarms and budget - see DESIGN.md section 14. There is one stack, one region,
-deployed by hand: no pipeline, no staging environment.
+operational alarms and budget - see DESIGN.md section 14. There is one stack, always in
+`us-east-1` because that is where CloudFront takes certificates from, deployed by hand: no pipeline, no staging environment.
 
 ### Prerequisites
 
@@ -212,34 +212,35 @@ deployed by hand: no pipeline, no staging environment.
   Python dependencies, including `aws-cdk-lib`, come from the `infra` extra -
   `uv sync --extra infra`).
 - Docker running locally. The Lambda deployment package is built inside a container so it
-  targets Lambda's Linux/arm64 runtime rather than the host's.
-- `cdk bootstrap`, once per AWS account and region:
+  targets Lambda's Linux/arm64 runtime rather than the host's, and the website in another.
+- `cdk bootstrap`, once per AWS account:
   ```bash
-  cd infra && uv run --extra infra cdk bootstrap
+  cd infra && uv run --extra infra cdk bootstrap aws://ACCOUNT_ID/us-east-1
   ```
 
 ### Before the first deploy
 
 You need a domain with a Route 53 public hosted zone, in the same AWS account. SES verifies the
 whole domain through Easy DKIM records the stack writes into that zone, so the from-address needs
-no inbox of its own.
+no inbox of its own. The website goes on a name in the same zone, and the stack writes its DNS records
+and gets its certificate too.
 
-`cdk synth`/`cdk deploy` read four environment variables to build SES identities and the
-alarm/budget subscription. None of these are committed to source - this repo is public:
+`cdk synth`/`cdk deploy` read these environment variables. None of these are committed to source - this repo is public:
 
 ```bash
 export TRICKSY_SES_FROM_ADDRESS=noreply@yourdomain.example       # any address at your domain
 export TRICKSY_HOSTED_ZONE_ID=Z0123456789ABCDEFGHIJ              # that domain's hosted zone
+export TRICKSY_WEB_DOMAIN=play.yourdomain.example                # the website's address, unused so far
 export TRICKSY_SES_DOGFOOD_RECIPIENTS=you@example.com,a-friend@example.com  # optional
 export TRICKSY_OPERATOR_EMAIL=you@example.com                    # alarms and budget go here
+export AWS_DEFAULT_REGION=us-east-1                              # for the aws and tricksy commands below
 ```
 
 Find the zone ID with
 `aws route53 list-hosted-zones-by-name --dns-name yourdomain.example --query 'HostedZones[0].Id'`
 (drop the `/hostedzone/` prefix). The zone must be for exactly the from-address's domain.
 
-`TRICKSY_SES_FROM_ADDRESS`, `TRICKSY_HOSTED_ZONE_ID` and `TRICKSY_OPERATOR_EMAIL` are required -
-`cdk synth` fails loudly if any is unset. `TRICKSY_SES_DOGFOOD_RECIPIENTS` is optional: it only pre-registers addresses
+All but `TRICKSY_SES_DOGFOOD_RECIPIENTS` are required: `cdk synth` fails loudly without them. That one is optional: it only pre-registers addresses
 as SES identities so the SES sandbox will accept sending to them, and can be added in a later
 deploy once you've recruited players.
 
@@ -256,7 +257,11 @@ you gave them - each dogfood recipient, and the operator's own address for the a
 each is unusable until a human clicks its link. That's the one step a deploy can't do for you:
 check every inbox above after the first deploy.
 
-`cdk deploy`'s output includes `ApiUrl`, the stack's HTTP API endpoint - point the CLI at it and
+The first deploy also waits for the website's certificate and for CloudFront, which can take a quarter of
+an hour. Then open `SiteUrl` from its output. **Sign-in has no rate limit yet**, so share the address with
+friends rather than the world. To publish a change to the site, deploy again.
+
+The output also includes `ApiUrl`, the stack's HTTP API endpoint - point the CLI at it and
 nothing else about using it changes:
 
 ```bash
@@ -381,6 +386,15 @@ aws sqs list-queues --queue-name-prefix TricksyStack
   budget exists with its limit and subscriber via
   `aws budgets describe-budgets --account-id <account-id>`.
 
+**9. The website.** Open `SiteUrl` on a computer and on a phone.
+
+- [ ] Register, add an address, and press the button that the emailed link leads to
+- [ ] Start a table, fill it with bots, and play a whole game
+- [ ] Two people in different browsers see each other's moves without reloading
+- [ ] Reloading `/games/<code>` shows the game, and a made-up code says that there is no such game
+- [ ] "Forgot your password?" sends a link that works, and pressing it signs the other device out
+- [ ] The link in a "your turn" email opens the game
+
 ### Least-privilege IAM (optional)
 
 `cdk bootstrap` creates a separate `CloudFormationExecutionRole` that does the actual
@@ -404,6 +418,7 @@ aws iam create-policy --policy-name TricksyExecutionPolicy \
   --policy-document file://infra/iam/execution-policy.json
 
 cd infra && uv run --extra infra cdk bootstrap \
+  aws://ACCOUNT_ID/us-east-1 \
   --cloudformation-execution-policies arn:aws:iam::ACCOUNT_ID:policy/TricksyExecutionPolicy
 ```
 

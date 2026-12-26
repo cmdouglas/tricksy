@@ -50,6 +50,8 @@ from aws_cdk.aws_sns_subscriptions import EmailSubscription
 from aws_cdk.aws_sqs import DeadLetterQueue, Queue
 from constructs import Construct
 
+from website import Site
+
 #: Env var name shared with ``tricksy.notifications.sender.SES_FROM_ADDRESS_ENV`` - read here at
 #: synth time (to build the SES identity) and passed through verbatim as the notifier function's
 #: own runtime environment variable, so there is one source of truth rather than two.
@@ -74,6 +76,11 @@ _SES_DOGFOOD_RECIPIENTS_ENV = "TRICKSY_SES_DOGFOOD_RECIPIENTS"
 #: anyone reads.
 _OPERATOR_EMAIL_ENV = "TRICKSY_OPERATOR_EMAIL"
 
+#: Synth-time only - where the website goes, such as ``play.example.com``. It must be in the zone
+#: above, which gets its DNS records and proves the certificate. The functions that send email are
+#: told its address as ``TRICKSY_WEB_URL``, for their links.
+_WEB_DOMAIN_ENV = "TRICKSY_WEB_DOMAIN"
+
 #: The cheapest possible guard against a runaway (ROADMAP.md 5.5) - sized for a PAY_PER_REQUEST
 #: table and a handful of Lambda invocations during dogfooding. Easy to raise in source if real
 #: usage says otherwise.
@@ -92,6 +99,13 @@ def _domain_of(address: str) -> str:
     if not (local and at and domain):
         raise RuntimeError(f"{_SES_FROM_ADDRESS_ENV} is not an email address: {address!r}")
     return domain.lower()
+
+
+def _web_domain(zone_name: str) -> str:
+    domain = _require_env(_WEB_DOMAIN_ENV).lower()
+    if domain != zone_name and not domain.endswith(f".{zone_name}"):
+        raise RuntimeError(f"{_WEB_DOMAIN_ENV} must be within {zone_name}, not {domain!r}")
+    return domain
 
 
 def _dogfood_recipients() -> list[str]:
@@ -177,6 +191,8 @@ class TricksyStack(Stack):
         )
 
         from_address = _require_env(_SES_FROM_ADDRESS_ENV)
+        web_domain = _web_domain(_domain_of(from_address))
+        web_url = f"https://{web_domain}"
 
         self.api_function = Function(
             self,
@@ -192,7 +208,11 @@ class TricksyStack(Stack):
                 # It sends the verification and password reset emails itself.
                 "TRICKSY_EMAIL_SENDER": "ses",
                 _SES_FROM_ADDRESS_ENV: from_address,
+                "TRICKSY_WEB_URL": web_url,
             },
+            # Lambda gives CPU in proportion to memory, and an open page asks every two seconds. The
+            # default of 128 MB would also make checking a password take seconds.
+            memory_size=1024,
             # Under API Gateway HTTP API's 30s hard integration ceiling.
             timeout=Duration.seconds(29),
             log_group=api_log_group,
@@ -242,6 +262,7 @@ class TricksyStack(Stack):
                 "TRICKSY_TABLE_NAME": self.table.table_name,
                 "TRICKSY_EMAIL_SENDER": "ses",
                 _SES_FROM_ADDRESS_ENV: from_address,
+                "TRICKSY_WEB_URL": web_url,
                 "TRICKSY_TURN_EMAIL_QUEUE_URL": self.turn_email_queue.queue_url,
             },
             # No API Gateway ceiling here; a batch means several SES sends per invocation.
@@ -282,6 +303,7 @@ class TricksyStack(Stack):
                 "TRICKSY_TABLE_NAME": self.table.table_name,
                 "TRICKSY_EMAIL_SENDER": "ses",
                 _SES_FROM_ADDRESS_ENV: from_address,
+                "TRICKSY_WEB_URL": web_url,
             },
             timeout=Duration.seconds(30),
             log_group=turn_email_log_group,
@@ -382,6 +404,8 @@ class TricksyStack(Stack):
         domain_identity = EmailIdentity(
             self, "SendingDomainIdentity", identity=Identity.public_hosted_zone(sending_zone)
         )
+        Site(self, "Site", domain=web_domain, zone=sending_zone, http_api=self.http_api)
+
         # Recipient identities exist only because the sandbox delivers to verified addresses
         # alone; each still needs a human to click SES's confirmation mail (ROADMAP.md 5.6).
         recipient_identities = [

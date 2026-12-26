@@ -16,7 +16,7 @@ def _only_resource(template: Template, resource_type: str, props: Any = None) ->
 
 def test_log_retention(template: Template) -> None:
     log_groups = template.find_resources("AWS::Logs::LogGroup")
-    assert len(log_groups) == 4
+    assert len(log_groups) == 5
     for resource in log_groups.values():
         assert resource["Properties"]["RetentionInDays"] == 30
         assert resource["DeletionPolicy"] == "Delete"
