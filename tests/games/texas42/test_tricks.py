@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tricksy.games.texas42.contracts import get as get_contract
@@ -106,19 +108,29 @@ def test_turn_advances_to_the_trick_winner() -> None:
     assert state.to_act == winner
 
 
-def test_a_full_standard_hand_plays_seven_four_seat_tricks() -> None:
-    state, trick_sizes = _play_out_hand(_standard_playing_state(7))
-    assert trick_sizes == [4] * 7
-    assert state.phase is Phase.HAND_COMPLETE
-    assert state.to_act is None
-    assert state.hand is not None and len(state.hand.completed_tricks) == 7
+def test_a_hand_ends_with_the_first_trick_that_settles_it() -> None:
+    """However it is played, the last trick played is the first after which there is a result."""
+    lengths = set()
+    for seed in range(20):
+        state, trick_sizes = _play_out_hand(_standard_playing_state(seed))
+        assert state.phase is Phase.HAND_COMPLETE
+        assert state.to_act is None
+        assert state.hand is not None and state.hand.contract is not None
+        contract, tricks = get_contract(state.hand.contract), state.hand.completed_tricks
+        assert trick_sizes == [4] * len(tricks)
+        for played in range(len(tricks)):
+            earlier = replace(state.hand, completed_tricks=tricks[:played])
+            assert contract.score_hand(replace(state, hand=earlier)) is None
+        assert contract.score_hand(state) is not None
+        lengths.add(len(tricks))
+    assert min(lengths) < 7
 
 
 def test_a_nello_hand_plays_three_seat_tricks_skipping_the_sitting_out_partner() -> None:
     declarer = Seat.NORTH
     sitting_out = partner_of(declarer)
     state, trick_sizes = _play_out_hand(_nello_playing_state(3, declarer=declarer))
-    assert trick_sizes == [3] * 7
+    assert trick_sizes and set(trick_sizes) == {3}
     assert state.phase is Phase.HAND_COMPLETE
     assert state.hand is not None
     for trick in state.hand.completed_tricks:

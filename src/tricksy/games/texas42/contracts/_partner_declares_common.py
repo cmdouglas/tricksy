@@ -13,10 +13,11 @@ from collections.abc import Mapping
 from ..dominoes import Domino
 from ..errors import IllegalMove, RulesError
 from ..house_rules import HouseRules, OptionValue
-from ..scoring import MAX_HAND_POINTS, POINT_PER_TRICK, count_of
-from ..state import Bid, GameState, Seat, Team, Trick, other_team, partner_of, team_of
+from ..scoring import MAX_HAND_POINTS
+from ..state import Bid, GameState, Seat, Team, Trick, partner_of
 from ..suits import Trump
 from ..trick_rules import follow_suit_plays, highest_trump_or_led_suit_wins
+from ._outcome import marks_for, took_points, winning_bid
 from .registry import get
 
 
@@ -97,19 +98,9 @@ class PartnerDeclaresBase:
     def trick_winner(self, trick: Trick, trump: Trump, config: HouseRules) -> Seat:
         return highest_trump_or_led_suit_wins(trick, trump, config)
 
-    def score_hand(self, state: GameState) -> dict[Team, int]:
+    def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
-        assert hand is not None and hand.declarer is not None
-        declarer = hand.declarer
-        declaring_team = team_of(declarer)
-        winning_bid = next(b for b in hand.bids if b.bidder == declarer and not b.is_pass)
-        assert winning_bid.marks is not None
-
-        declarer_points = sum(
-            count_of(tuple(play.domino for play in trick.plays)) + POINT_PER_TRICK
-            for trick in hand.completed_tricks
-            if trick.winner is not None and team_of(trick.winner) == declaring_team
-        )
-        if declarer_points == MAX_HAND_POINTS:
-            return {declaring_team: winning_bid.marks}
-        return {other_team(declaring_team): winning_bid.marks}
+        assert hand is not None
+        bid = winning_bid(hand)
+        assert bid.marks is not None
+        return marks_for(hand, took_points(hand, MAX_HAND_POINTS), bid.marks)
