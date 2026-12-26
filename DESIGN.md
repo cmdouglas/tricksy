@@ -341,12 +341,15 @@ unverified; `POST /players/me/contacts/{address}/verification` mails a single-us
 *is* the credential, and it arrives in an email the player may open on a device that has never
 signed in. A channel also carries a `notify` flag, so notifications can be muted without deleting
 the address. Verification is not bookkeeping: it is the gate deciding who the server is willing to
-send to, both for turn notifications (section 8) and for password reset below.
+send to, both for turn notifications (section 8) and for password reset below. If the mail service will
+not send to the address, which in SES's sandbox is any address not verified in AWS, the answer is
+`409 EMAIL_REFUSED`: the channel stays, unverified, and can be tried again.
 
 **Password reset** is `POST /password-resets` (a username) followed by
 `POST /password-resets/confirm` (the token and a new password). Three properties, each ruling out
 an easier and wronger version: the request returns `202` whether or not the username exists, for
-the same reason sign-in will not say which half of a credential was wrong; the mail goes only to a
+the same reason sign-in will not say which half of a credential was wrong, and even if the mail then
+cannot be sent, which is only logged; the mail goes only to a
 **verified** channel, since an unverified address may be one an attacker supplied; and a completed
 reset revokes every issued token, because "somebody took my account" and "reset my password" are
 in practice the same event, and leaving the intruder's device signed in defeats the point.

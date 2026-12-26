@@ -20,7 +20,9 @@ export function Layout() {
           <div className={styles.player}>
             {signOut.isError && <span role="alert">Could not sign out.</span>}
             <TurnWatcher />
-            <span className={styles.username}>{me.data.username}</span>
+            <Link to="/account" className={styles.username} title="Your email">
+              {me.data.username}
+            </Link>
             <DingSwitch className={styles.ding} />
             <button
               type="button"

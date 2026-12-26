@@ -1,7 +1,8 @@
-import { type FormEvent, useId } from "react";
+import type { FormEvent } from "react";
 import { Link, useLocation } from "react-router";
-import { ApiError } from "../api";
 import { Domino } from "../components/Domino";
+import { Field, NewPasswordField, UsernameField } from "../components/Field";
+import { explain } from "../errors";
 import { PageTitle } from "../live/turns";
 import { useSignIn } from "../session";
 import styles from "./AuthPage.module.css";
@@ -23,12 +24,17 @@ const WORDS = {
   },
 } as const;
 
+const REASONS = {
+  INVALID_CREDENTIALS: "That username and password do not match.",
+  USERNAME_TAKEN: "Somebody already has that username.",
+  TOO_MANY_DEVICES: "You are signed in on too many devices. Sign out on one of them first.",
+};
+
 export function AuthPage({ kind }: { kind: "register" | "signIn" }) {
   const signIn = useSignIn(kind);
   const words = WORDS[kind];
   const registering = kind === "register";
   const { state } = useLocation();
-  const id = useId();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,44 +58,27 @@ export function AuthPage({ kind }: { kind: "register" | "signIn" }) {
       </div>
       <form className={`panel ${styles.form}`} onSubmit={submit}>
         <h1>{words.title}</h1>
-        <div className="field">
-          <label htmlFor={`${id}-username`}>Username</label>
-          <input
-            id={`${id}-username`}
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            maxLength={32}
-            {...(registering && {
-              pattern: "[A-Za-z0-9_.\\-]+",
-              title: "Letters, numbers, dots, dashes and underscores",
-              "aria-describedby": `${id}-username-hint`,
-            })}
-          />
-          {registering && (
-            <small id={`${id}-username-hint`}>
-              Other players see this. Letters, numbers, dots, dashes and underscores.
-            </small>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-password`}>Password</label>
-          <input
-            id={`${id}-password`}
+        <UsernameField
+          {...(registering && {
+            pattern: "[A-Za-z0-9_.\\-]+",
+            title: "Letters, numbers, dots, dashes and underscores",
+            hint: "Other players see this. Letters, numbers, dots, dashes and underscores.",
+          })}
+        />
+        {registering ? (
+          <NewPasswordField label="Password" />
+        ) : (
+          <Field
+            label="Password"
             name="password"
             type="password"
-            autoComplete={registering ? "new-password" : "current-password"}
-            required
+            autoComplete="current-password"
             maxLength={256}
-            {...(registering && { minLength: 8, "aria-describedby": `${id}-password-hint` })}
           />
-          {registering && <small id={`${id}-password-hint`}>At least 8 characters.</small>}
-        </div>
+        )}
         {signIn.isError && (
           <p role="alert" className="error">
-            {explain(signIn.error)}
+            {explain(signIn.error, REASONS)}
           </p>
         )}
         <button type="submit" disabled={signIn.isPending}>
@@ -101,22 +90,12 @@ export function AuthPage({ kind }: { kind: "register" | "signIn" }) {
             {words.otherLink}
           </Link>
         </p>
+        {!registering && (
+          <p>
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
+        )}
       </form>
     </div>
   );
-}
-
-function explain(error: Error): string {
-  if (!(error instanceof ApiError) || error.status >= 500)
-    return "Cannot reach the server. Try again in a moment.";
-  switch (error.code) {
-    case "INVALID_CREDENTIALS":
-      return "That username and password do not match.";
-    case "USERNAME_TAKEN":
-      return "Somebody already has that username.";
-    case "TOO_MANY_DEVICES":
-      return "You are signed in on too many devices. Sign out on one of them first.";
-    default:
-      return error.message;
-  }
 }

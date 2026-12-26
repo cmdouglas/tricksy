@@ -2,10 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Problem } from "./components/Problem";
+import { AccountPage } from "./pages/AccountPage";
 import { AuthPage } from "./pages/AuthPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GamePage } from "./pages/GamePage";
 import { GamesPage } from "./pages/GamesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { ResetPasswordPage, VerifyEmailPage } from "./pages/TokenPages";
 import { meQuery } from "./session";
 
 export function App() {
@@ -19,7 +22,12 @@ export function App() {
         <Route element={<SignedInOnly />}>
           <Route index element={<GamesPage />} />
           <Route path="games/:id" element={<GamePage />} />
+          <Route path="account" element={<AccountPage />} />
         </Route>
+        {/* An email can be opened anywhere, signed in or not. */}
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -521,6 +521,12 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   so **never assume seven tricks or 28 plays**. `Contract.score_hand` returns `None` while undecided, and
   the counting is shared in `contracts/_outcome.py`.
 
+- **8.6 (email and password reset)** is complete: `AccountPage`, `ForgotPasswordPage` and `TokenPages` in
+  `web/src/pages/`. **A page that an email links to must not use its token until something is pressed.**
+  Senders raise `EmailRefused` for an address they will never reach; `POST /password-resets` must answer
+  202 whatever happens. Forms take their fields from `components/Field.tsx` and their errors from
+  `errors.ts`.
+
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
 taken while nothing was deployed and therefore while anything written to disk or exposed on the wire

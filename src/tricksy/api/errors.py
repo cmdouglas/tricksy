@@ -27,6 +27,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from tricksy.games.texas42.errors import IllegalMove, OutOfTurn, RulesError, UnknownContract
+from tricksy.notifications import EmailRefused
 from tricksy.storage.errors import (
     AlreadySeated,
     BotsNotAllowed,
@@ -122,6 +123,7 @@ _MAPPING: Final[tuple[tuple[type[Exception], int, str], ...]] = (
     (ContactAlreadyExists, status.HTTP_409_CONFLICT, "CONTACT_ALREADY_EXISTS"),
     (TooManyContacts, status.HTTP_409_CONFLICT, "TOO_MANY_CONTACTS"),
     (TooManyDevices, status.HTTP_409_CONFLICT, "TOO_MANY_DEVICES"),
+    (EmailRefused, status.HTTP_409_CONFLICT, "EMAIL_REFUSED"),
     # 400 - well-formed, but the rules say no
     (UnknownContract, status.HTTP_400_BAD_REQUEST, "UNKNOWN_CONTRACT"),
     (IllegalMove, status.HTTP_400_BAD_REQUEST, "ILLEGAL_MOVE"),
