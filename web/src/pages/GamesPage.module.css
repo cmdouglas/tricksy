@@ -26,6 +26,7 @@
 .start {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.75rem 2rem;
   margin-bottom: 2rem;
 }
@@ -38,6 +39,16 @@
   padding: 0.5rem 0.75rem;
   border: 0;
   text-transform: uppercase;
+}
+.start select {
+  width: 11rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  text-overflow: ellipsis;
+}
+.start p {
+  width: 100%;
+  margin: 0;
 }
 .start input::placeholder {
   text-transform: none;

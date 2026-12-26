@@ -12,7 +12,7 @@ from collections.abc import Mapping
 
 from ..dominoes import Domino
 from ..errors import IllegalMove, RulesError
-from ..house_rules import HouseRules, OptionValue
+from ..house_rules import MARKS_LIMITS, HouseRules, OptionLimits, OptionValue
 from ..scoring import MAX_HAND_POINTS
 from ..state import Bid, GameState, Seat, Team, Trick, partner_of
 from ..suits import Trump
@@ -32,15 +32,15 @@ class PartnerDeclaresBase:
     def option_defaults(self) -> Mapping[str, OptionValue]:
         return self._option_defaults
 
+    def option_limits(self) -> Mapping[str, OptionLimits]:
+        # There are only seven doubles.
+        return {"minimum_doubles": (0, 7), "minimum_marks": MARKS_LIMITS}
+
     def validate_options(self, options: Mapping[str, OptionValue], rules: HouseRules) -> None:
-        doubles = options["minimum_doubles"]
-        marks = options["minimum_marks"]
-        if not isinstance(doubles, int) or not 0 <= doubles <= 7:
-            raise RulesError(f"{self.name}.minimum_doubles must be 0-7, got {doubles!r}")
-        if not isinstance(marks, int) or not 1 <= marks <= 7:
-            raise RulesError(f"{self.name}.minimum_marks must be 1-7, got {marks!r}")
         if not self._requires_confirmation:
             return
+        doubles, marks = options["minimum_doubles"], options["minimum_marks"]
+        assert isinstance(doubles, int) and isinstance(marks, int)
         # Coherence (DESIGN.md §5.1 tier 3): a contract requiring partner confirmation is by
         # definition the heavier of the two, so it must be at least as hard as any sibling
         # partner-declares contract that does not require confirmation. Generic over
@@ -55,8 +55,8 @@ class PartnerDeclaresBase:
             assert isinstance(other_doubles, int) and isinstance(other_marks, int)
             if doubles < other_doubles or marks < other_marks:
                 raise RulesError(
-                    f"{self.name} (doubles>={doubles}, marks>={marks}) must be at least as hard "
-                    f"as {other_name} (doubles>={other_doubles}, marks>={other_marks})"
+                    f"{self.name} ({doubles} doubles, {marks} marks) must be at least as hard "
+                    f"to bid as {other_name} ({other_doubles} doubles, {other_marks} marks)"
                 )
 
     def validate_bid(self, bid: Bid, hand: tuple[Domino, ...], config: HouseRules) -> None:

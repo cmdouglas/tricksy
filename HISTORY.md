@@ -531,6 +531,11 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   old ones are kept, so a page already open does not lose its scripts. `tests/infra/test_site.py` holds the
   headers to the ones in `web/nginx.conf`.
 
+- **8.8 (house rules)** is complete: `web/src/rules/`, and `RulesPage` and `RuleSetPage` in
+  `web/src/pages/`. The prebuilt sets are `PREBUILT` in `storage/rule_sets.py`. Each option's limits moved
+  out of the contracts' `validate_options` into `option_limits()`, so that `GET /house-rules` can show
+  them and every contract's are checked before one is compared with another.
+
 ## Multi-game hedges
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from mypy_boto3_dynamodb.service_resource import Table
 
@@ -38,13 +39,14 @@ def test_an_incoherent_set_is_a_400_not_a_422(alice: Client) -> None:
     assert response.status_code == 400
 
 
-def test_list_shows_only_my_sets(alice: Client, bob: Client) -> None:
+def test_list_shows_the_prebuilt_sets_and_only_my_own(alice: Client, bob: Client) -> None:
     alice.post("/players/me/rule-sets", {"name": "alice's", "house_rules": {}})
     bob.post("/players/me/rule-sets", {"name": "bob's", "house_rules": {}})
 
     body = alice.get("/players/me/rule-sets").json()
 
-    assert [rs["name"] for rs in body["rule_sets"]] == ["alice's"]
+    listed = [(rs["name"], rs["prebuilt"]) for rs in body["rule_sets"]]
+    assert listed == [("Default", True), ("Tournament", True), ("alice's", False)]
 
 
 def test_get_round_trips_a_saved_set(alice: Client) -> None:
@@ -113,7 +115,8 @@ def test_deleting_removes_it_from_the_list(alice: Client) -> None:
     )
 
     assert response.status_code == 204
-    assert alice.get("/players/me/rule-sets").json()["rule_sets"] == []
+    left = alice.get("/players/me/rule-sets").json()["rule_sets"]
+    assert all(rule_set["prebuilt"] for rule_set in left)
 
 
 def test_a_game_can_be_created_from_a_saved_set(alice: Client) -> None:
@@ -194,7 +197,87 @@ def test_supplying_both_house_rules_and_rule_set_id_is_400(alice: Client) -> Non
 
 def test_rule_set_endpoints_require_authentication(client: TestClient) -> None:
     assert client.get("/players/me/rule-sets").status_code == 401
+    assert client.get("/house-rules").status_code == 401
     assert (
         client.post("/players/me/rule-sets", json={"name": "x", "house_rules": {}}).status_code
         == 401
     )
+
+
+def test_a_bad_option_is_a_400_even_where_another_contract_compares_with_it(alice: Client) -> None:
+    """Plunge is checked against splash, and used to assume that splash's own terms were sound."""
+    response = alice.post(
+        "/players/me/rule-sets",
+        {
+            "name": "bad",
+            "house_rules": {
+                "enabled_contracts": ["standard", "plunge", "splash"],
+                "contract_options": {"splash": {"minimum_doubles": "three"}},
+            },
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_a_table_can_play_a_prebuilt_set(alice: Client) -> None:
+    plain = alice.post("/games", {"seat": 0}).json()
+    default = alice.post("/games", {"seat": 0, "rule_set_id": "default"}).json()
+    tournament = alice.post("/games", {"seat": 0, "rule_set_id": "tournament"}).json()
+
+    assert default["house_rules"] == plain["house_rules"]
+    assert tournament["house_rules"] == {
+        "enabled_contracts": ["standard"],
+        "contract_options": {},
+        "doubles_are_own_suit": False,
+        "allow_declared_lead": "never",
+        "marks_to_win": 7,
+    }
+
+
+@pytest.mark.parametrize("rule_set_id", ["default", "tournament"])
+def test_nobody_can_change_or_delete_a_prebuilt_set(alice: Client, rule_set_id: str) -> None:
+    path = f"/players/me/rule-sets/{rule_set_id}"
+    before = alice.get(path).json()
+
+    responses = [
+        alice.http.put(path, json={"name": "mine", "house_rules": {}}, headers=alice.auth),
+        alice.http.delete(path, headers=alice.auth),
+    ]
+
+    for response in responses:
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "RULE_SET_READ_ONLY"
+    assert alice.get(path).json() == before
+
+
+def test_house_rules_says_what_a_set_may_contain(alice: Client) -> None:
+    choices = alice.get("/house-rules").json()
+    contracts = {contract["name"]: contract for contract in choices["contracts"]}
+
+    assert [name for name, contract in contracts.items() if contract["required"]] == ["standard"]
+    assert contracts["plunge"]["options"] == {
+        "minimum_doubles": {"default": 4, "minimum": 0, "maximum": 7},
+        "minimum_marks": {"default": 4, "minimum": 1, "maximum": 7},
+    }
+
+    def save(**house_rules: object) -> int:
+        body = {"name": "x", "house_rules": house_rules}
+        return alice.post("/players/me/rule-sets", body).status_code
+
+    # What it says is what saving allows.
+    most = choices["most_marks_to_win"]
+    assert save(marks_to_win=most) == 201
+    assert save(marks_to_win=most + 1) == 422
+    for name, contract in contracts.items():
+        for key, limits in contract["options"].items():
+            for value, status in (
+                (limits["minimum"], 201),
+                (limits["maximum"], 201),
+                (limits["minimum"] - 1, 400),
+                (limits["maximum"] + 1, 400),
+            ):
+                options = {name: {key: value}}
+                assert (
+                    save(enabled_contracts=["standard", name], contract_options=options) == status
+                )

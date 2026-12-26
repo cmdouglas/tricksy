@@ -8,7 +8,12 @@ from tricksy.games.texas42 import contracts
 from tricksy.games.texas42.bidding import legal_bids
 from tricksy.games.texas42.dominoes import Domino
 from tricksy.games.texas42.errors import IllegalMove, RulesError, UnknownContract
-from tricksy.games.texas42.house_rules import DEFAULT_CONTRACTS, DEFAULT_MARKS_TO_WIN, HouseRules
+from tricksy.games.texas42.house_rules import (
+    DEFAULT_CONTRACTS,
+    DEFAULT_MARKS_TO_WIN,
+    TOURNAMENT_RULES,
+    HouseRules,
+)
 from tricksy.games.texas42.state import Bid, Seat
 
 from ._helpers import custom_deal, make_game
@@ -159,3 +164,28 @@ def test_two_games_under_different_plunge_minimums_score_independently() -> None
         plunge.validate_bid(bid_four, hand, strict)
     plunge.validate_bid(bid_six, hand, strict)
     plunge.validate_bid(bid_four, hand, lenient)
+
+
+def test_the_tournament_rules_are_trumps_only() -> None:
+    contracts.validate_house_rules(TOURNAMENT_RULES)
+    assert TOURNAMENT_RULES.enabled_contracts == {"standard"}
+
+
+@pytest.mark.parametrize("name", contracts.available())
+def test_every_option_has_limits_that_allow_its_default(name: str) -> None:
+    contract = contracts.get(name)
+    defaults, limits = contract.option_defaults(), contract.option_limits()
+    assert defaults.keys() == limits.keys()
+    for key, (least, most) in limits.items():
+        value = defaults[key]
+        assert isinstance(value, int) and least <= value <= most
+
+
+@pytest.mark.parametrize("value", [True, "three"])
+def test_an_option_has_to_be_a_number(value: bool | str) -> None:
+    rules = HouseRules(
+        enabled_contracts=DEFAULT_CONTRACTS | {"splash"},
+        contract_options={"splash": {"minimum_doubles": value}},
+    )
+    with pytest.raises(RulesError, match="must be 0-7"):
+        contracts.validate_house_rules(rules)

@@ -26,6 +26,9 @@ the table is a trap saved weeks earlier and since forgotten.
 §12): keying on the name would make renaming a delete-and-recreate. A player keeps a handful of
 these, so duplicate names are a cosmetic matter for the client to warn about, not a correctness one
 worth a uniqueness-reservation item.
+
+**Every player also has the prebuilt sets**, which are in the code rather than the table. They read
+like any other, but nobody can change or delete them.
 """
 
 from __future__ import annotations
@@ -39,13 +42,13 @@ from botocore.exceptions import ClientError
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.contracts import validate_house_rules
-from tricksy.games.texas42.house_rules import HouseRules
+from tricksy.games.texas42.house_rules import TOURNAMENT_RULES, HouseRules
 from tricksy.games.texas42.state import PlayerId
 
 from ._dynamo import as_text, from_dynamo
 from ._ids import typeable_token
 from .codec import decode_house_rules, encode_house_rules
-from .errors import RuleSetNotFound
+from .errors import RuleSetNotFound, RuleSetReadOnly
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
@@ -78,7 +81,21 @@ class RuleSet:
     name: str
     kind: str
     rules: HouseRules
-    created_at: str
+    #: ``None`` for a prebuilt set, which nobody created.
+    created_at: str | None
+
+
+#: In the order to list them. A saved set's id is random and far longer, so never one of these.
+PREBUILT: Final = (
+    RuleSet("default", "Default", GAME_KIND, HouseRules(), None),
+    RuleSet("tournament", "Tournament", GAME_KIND, TOURNAMENT_RULES, None),
+)
+_PREBUILT_BY_ID: Final = {rule_set.rule_set_id: rule_set for rule_set in PREBUILT}
+
+
+def _refuse_prebuilt(rule_set_id: str) -> None:
+    if rule_set_id in _PREBUILT_BY_ID:
+        raise RuleSetReadOnly(rule_set_id)
 
 
 def _rule_set_from_item(item: Mapping[str, Any]) -> RuleSet:
@@ -126,7 +143,10 @@ def create_rule_set(
 
 
 def get_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> RuleSet:
-    """Raises :class:`.errors.RuleSetNotFound` if ``player_id`` holds no such set."""
+    """Raises :class:`.errors.RuleSetNotFound` if ``player_id`` holds no such set and it is not a
+    prebuilt one."""
+    if rule_set_id in _PREBUILT_BY_ID:
+        return _PREBUILT_BY_ID[rule_set_id]
     item = table.get_item(Key={"PK": _player_pk(player_id), "SK": _rule_set_sk(rule_set_id)}).get(
         "Item"
     )
@@ -136,13 +156,13 @@ def get_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> RuleSet
 
 
 def list_rule_sets(table: Table, player_id: PlayerId) -> tuple[RuleSet, ...]:
-    """Every set ``player_id`` has saved, newest first."""
+    """The prebuilt sets, then every set ``player_id`` has saved, newest first."""
     response = table.query(
         KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
         ExpressionAttributeValues={":pk": _player_pk(player_id), ":prefix": "RULESET#"},
     )
     sets = [_rule_set_from_item(item) for item in response.get("Items", ())]
-    return tuple(sorted(sets, key=lambda s: s.created_at, reverse=True))
+    return (*PREBUILT, *sorted(sets, key=lambda s: s.created_at or "", reverse=True))
 
 
 def update_rule_set(
@@ -154,6 +174,7 @@ def update_rule_set(
     rather than a resurrection. Does not touch any game already created from this set - see the
     module docstring's copy-not-reference guarantee.
     """
+    _refuse_prebuilt(rule_set_id)
     validate_house_rules(rules)
     try:
         table.update_item(
@@ -173,4 +194,5 @@ def update_rule_set(
 def delete_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> None:
     """Deletes a saved set. Idempotent, like ``accounts.revoke_token``: deleting one already gone
     is a no-op rather than an error."""
+    _refuse_prebuilt(rule_set_id)
     table.delete_item(Key={"PK": _player_pk(player_id), "SK": _rule_set_sk(rule_set_id)})

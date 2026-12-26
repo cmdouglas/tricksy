@@ -1286,8 +1286,8 @@ Not planned, recorded as the next upgrade: weighting sampled deals by the auctio
 ## Phase 8: Web client
 
 DESIGN.md §11.2. A React site where somebody can register, sign in, start a table and play a whole game
-against bots or people. Browsing public tables, invitations, choosing house rules and saved rule sets
-stay in the CLI for now: people join by link or code, and web tables use the default rules.
+against bots or people. Browsing public tables and invitations stay in the CLI for now: people join by
+link or code.
 
 ### 8.1 Emails that wait — done
 
@@ -1398,6 +1398,15 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - The API function has 1,024 MB, for its CPU
 - **Not deployed yet.** The README's checklist has a part for the website, and the exit criteria below are
   met on the local stack only until somebody works through it
+
+### 8.8 House rules — done
+
+- Two rule sets that everybody has, *Default* and *Tournament* (DESIGN.md §5.1), in the CLI too
+- `/rules` lists them with the player's own, which can be written, changed, copied and deleted there. A
+  table is started with any of them
+- `GET /house-rules` tells the form which contracts and options there are, and their limits
+- **Fixed on the way**: an option that was not a number, on a contract that another is compared with, was
+  a 500. The table's rules said that only the bidder may choose which end leads, when any leader may
 
 ### Exit criteria
 

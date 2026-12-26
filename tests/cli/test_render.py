@@ -448,6 +448,7 @@ def test_render_rule_set_round_trips_set_flag_spelling() -> None:
     rule_set = {
         "rule_set_id": "rs-1",
         "name": "high-stakes",
+        "prebuilt": False,
         "created_at": "2026-08-01T00:00:00Z",
         "house_rules": _house_rules(
             enabled_contracts=["plunge", "standard"],
@@ -456,11 +457,9 @@ def test_render_rule_set_round_trips_set_flag_spelling() -> None:
     }
     result = render.render_rule_set(rule_set)
     assert "high-stakes (rs-1)" in result
+    assert "created: 2026-08-01" in result
+    assert "None" not in render.render_rule_set({**rule_set, "prebuilt": True, "created_at": None})
     assert "plunge.minimum_doubles=5" in result
-
-
-def test_rule_set_list_empty() -> None:
-    assert render.render_rule_set_list({"rule_sets": []}) == "(no saved rule sets)"
 
 
 def test_rule_set_list_shows_each_set() -> None:

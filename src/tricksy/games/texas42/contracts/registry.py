@@ -6,7 +6,7 @@ New contracts plug in by registering themselves; nothing in the engine switches 
 
 from __future__ import annotations
 
-from ..errors import UnknownContract
+from ..errors import RulesError, UnknownContract
 from ..house_rules import HouseRules
 from .base import Contract
 
@@ -49,8 +49,8 @@ def validate_house_rules(rules: HouseRules) -> None:
     Structural checks that need no registry (``marks_to_win``, ``standard`` enabled, option
     value types) already ran in ``HouseRules.__post_init__``. This covers everything that needs
     the registry: every enabled contract is registered, every contract given options is actually
-    enabled, and each contract's own ``validate_options`` passes (the "satisfiable" and
-    "coherent" tiers, e.g. the plunge/splash entry-bar ordering).
+    enabled, every option is within its limits (the "satisfiable" tier), and each contract's own
+    ``validate_options`` passes (the "coherent" tier: the plunge/splash entry-bar ordering).
     """
     for name in sorted(rules.enabled_contracts):
         get(name)
@@ -62,7 +62,16 @@ def validate_house_rules(rules: HouseRules) -> None:
             )
         get(name)
 
+    # All of them first, since one contract's terms may be compared with another's.
     for name in sorted(rules.enabled_contracts):
         contract = get(name)
         options = rules.options_for(name, contract.option_defaults())
-        contract.validate_options(options, rules)
+        for key, (least, most) in contract.option_limits().items():
+            value = options[key]
+            # True is an int to Python, but not a number of marks.
+            if not isinstance(value, int) or isinstance(value, bool) or not least <= value <= most:
+                raise RulesError(f"{name}.{key} must be {least}-{most}, got {value!r}")
+
+    for name in sorted(rules.enabled_contracts):
+        contract = get(name)
+        contract.validate_options(rules.options_for(name, contract.option_defaults()), rules)

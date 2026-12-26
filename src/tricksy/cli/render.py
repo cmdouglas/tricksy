@@ -294,18 +294,15 @@ def render_game_invites(response: dict[str, Any]) -> str:
 def render_rule_set(rule_set: dict[str, Any]) -> str:
     lines = [
         f"{rule_set['name']} ({rule_set['rule_set_id']})",
-        f"created: {rule_set['created_at']}",
+        "comes with the server" if rule_set["prebuilt"] else f"created: {rule_set['created_at']}",
         _render_house_rules(rule_set["house_rules"]),
     ]
     return "\n".join(lines)
 
 
 def render_rule_set_list(response: dict[str, Any]) -> str:
-    rule_sets = response["rule_sets"]
-    if not rule_sets:
-        return "(no saved rule sets)"
     lines = []
-    for rule_set in rule_sets:
+    for rule_set in response["rule_sets"]:
         contracts = ",".join(rule_set["house_rules"]["enabled_contracts"])
         lines.append(f"{rule_set['rule_set_id']}  {rule_set['name']}  ({contracts})")
     return "\n".join(lines)

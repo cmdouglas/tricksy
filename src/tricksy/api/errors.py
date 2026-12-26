@@ -44,6 +44,7 @@ from tricksy.storage.errors import (
     NotInvited,
     PlayerNotFound,
     RuleSetNotFound,
+    RuleSetReadOnly,
     SeatTaken,
     TooManyContacts,
     TooManyDevices,
@@ -111,6 +112,7 @@ _MAPPING: Final[tuple[tuple[type[Exception], int, str], ...]] = (
     # 403 - well-formed, correctly authenticated, but not allowed
     (NotInvited, status.HTTP_403_FORBIDDEN, "NOT_INVITED"),
     (BotsNotAllowed, status.HTTP_403_FORBIDDEN, "BOTS_NOT_ALLOWED"),
+    (RuleSetReadOnly, status.HTTP_403_FORBIDDEN, "RULE_SET_READ_ONLY"),
     # 409 - the world is not in the state this request assumed
     (OutOfTurn, status.HTTP_409_CONFLICT, "OUT_OF_TURN"),
     (VersionConflict, status.HTTP_409_CONFLICT, "VERSION_CONFLICT"),

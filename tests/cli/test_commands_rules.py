@@ -21,6 +21,7 @@ _RULE_SET = {
         "allow_declared_lead": "never",
         "marks_to_win": 7,
     },
+    "prebuilt": False,
     "created_at": "2026-01-01T00:00:00Z",
 }
 

@@ -21,12 +21,19 @@ may see, and it is executable.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from tricksy.games.texas42 import contracts
 from tricksy.games.texas42.dominoes import parse as parse_domino
-from tricksy.games.texas42.house_rules import DEFAULT_CONTRACTS, DEFAULT_MARKS_TO_WIN, HouseRules
+from tricksy.games.texas42.house_rules import (
+    DEFAULT_CONTRACTS,
+    DEFAULT_MARKS_TO_WIN,
+    STANDARD_CONTRACT,
+    HouseRules,
+    OptionValue,
+)
 from tricksy.games.texas42.moves import (
     ConfirmBid,
     DeclareContract,
@@ -39,11 +46,12 @@ from tricksy.games.texas42.state import PlayerId, Seat
 from tricksy.games.texas42.suits import Suit
 from tricksy.storage.accounts import MAX_CONTACTS, ContactChannel, Player
 from tricksy.storage.lobby import GameSummary, Lobby
-from tricksy.storage.rule_sets import RuleSet
+from tricksy.storage.rule_sets import PREBUILT, RuleSet
 
 from .errors import invalid_request
 
 _Username = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")]
+_MOST_MARKS_TO_WIN: Final = 99
 _Password = Annotated[str, Field(min_length=8, max_length=256)]
 
 
@@ -183,7 +191,7 @@ class HouseRulesRequest(_Strict):
     contract_options: dict[str, dict[str, int | bool | str]] = Field(default_factory=dict)
     doubles_are_own_suit: bool = False
     allow_declared_lead: Literal["never", "first_trick", "always"] = "never"
-    marks_to_win: int = Field(default=DEFAULT_MARKS_TO_WIN, ge=1, le=99)
+    marks_to_win: int = Field(default=DEFAULT_MARKS_TO_WIN, ge=1, le=_MOST_MARKS_TO_WIN)
 
     def to_domain(self) -> HouseRules:
         """``HouseRules.__post_init__`` raises ``ValueError`` on a structurally bad rule set;
@@ -212,7 +220,9 @@ class RuleSetResponse(BaseModel):
     name: str
     kind: str
     house_rules: dict[str, Any]
-    created_at: str
+    #: Whether it comes with the server, so that nobody can change or delete it.
+    prebuilt: bool
+    created_at: str | None
 
     @classmethod
     def of(cls, rule_set: RuleSet) -> RuleSetResponse:
@@ -221,12 +231,54 @@ class RuleSetResponse(BaseModel):
             name=rule_set.name,
             kind=rule_set.kind,
             house_rules=_house_rules_json(rule_set.rules),
+            prebuilt=rule_set in PREBUILT,
             created_at=rule_set.created_at,
         )
 
 
 class RuleSetListResponse(BaseModel):
     rule_sets: list[RuleSetResponse]
+
+
+class OptionResponse(BaseModel):
+    default: OptionValue
+    minimum: int
+    maximum: int
+
+
+class ContractResponse(BaseModel):
+    name: str
+    #: Whether every table plays it.
+    required: bool
+    options: dict[str, OptionResponse]
+
+
+class HouseRulesChoicesResponse(BaseModel):
+    """What a house-rule set may say, for a form that lets somebody write one. Read from the
+    contracts themselves, so that no client keeps a list of them."""
+
+    contracts: list[ContractResponse]
+    most_marks_to_win: int
+
+    @classmethod
+    def current(cls) -> HouseRulesChoicesResponse:
+        return cls(
+            contracts=[_contract_response(name) for name in contracts.available()],
+            most_marks_to_win=_MOST_MARKS_TO_WIN,
+        )
+
+
+def _contract_response(name: str) -> ContractResponse:
+    contract = contracts.get(name)
+    defaults = contract.option_defaults()
+    return ContractResponse(
+        name=name,
+        required=name == STANDARD_CONTRACT,
+        options={
+            key: OptionResponse(default=defaults[key], minimum=least, maximum=most)
+            for key, (least, most) in contract.option_limits().items()
+        },
+    )
 
 
 class CreateGameRequest(_Strict):

@@ -80,6 +80,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - `_deal_hand` must call `rng.shuffle` exactly once per hand and slice in `Seat` order. Replay depends on
   it, and would otherwise rebuild a different game without raising.
 - `GameState.last_hand` reuses the current hand's 28 tiles, so a leakage test must check it separately.
+- An option's range goes in the contract's `option_limits()`, which clients are shown, not in
+  `validate_options`.
 - A new contract also needs entries in `_MADE` (`bots/rules.py`) and `PLAYOUTS` (`bots/heuristics.py`).
 
 **What is stored or sent**
@@ -112,6 +114,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
   must not be remounted by a new version, which would drop a tile being dragged.
 - `infra/website.py` serves the site on AWS and `web/nginx.conf` everywhere else. Change one and the other
   probably needs it too; a test compares only their headers.
+- The rule set form offers what `GET /house-rules` lists. `web/src/rules/words.ts` only names things, and
+  the page still works for a contract it does not name.
 - A page that an email links to must not use its token until something is pressed: mail scanners open links.
 
 **Notifications, bots and the runner**

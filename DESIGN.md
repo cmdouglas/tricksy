@@ -178,7 +178,8 @@ A *house-rule set* is the complete set of rule choices a table plays under: whic
 **Contracts declare their own options.** The core config type never names a specific contract - that would undo the registry. Instead the `Contract` protocol gains:
 
 - `option_defaults() -> Mapping[str, OptionValue]` - the option keys this contract accepts, with the values used when the house does not override them.
-- `validate_options(options, rules) -> None` - the contract's own checks on the merged result.
+- `option_limits() -> Mapping[str, OptionLimits]` - the least and most each option may be. Every option is a whole number.
+- `validate_options(options, rules) -> None` - the contract's own checks on the merged result, for what limits cannot say.
 
 A contract reads its effective terms through `HouseRules.options_for(name)`, which merges the game's overrides over that contract's defaults. Because `option_defaults()` enumerates the accepted keys, an unrecognised key is an error, which gives typo detection with no schema language.
 
@@ -197,7 +198,7 @@ HouseRules(
 **Validation is two layers**, so `house_rules.py` stays dependency-free and importable without the registry:
 
 1. `HouseRules.__post_init__` - structural checks that need no registry: `marks_to_win >= 1`, `standard` present in `enabled_contracts`, option values of the right type.
-2. `contracts.validate_house_rules(rules)` - registry-aware checks, called from `new_game` so an invalid rule set can never produce a game: every named contract is registered, every contract given options is actually enabled, every option key is one that contract declares, and each contract's own `validate_options` passes.
+2. `contracts.validate_house_rules(rules)` - registry-aware checks, called from `new_game` so an invalid rule set can never produce a game: every named contract is registered, every contract given options is actually enabled, every option key is one that contract declares, every option is within its limits, and then each contract's own `validate_options` passes.
 
 **What "makes sense" means.** A house-rule set is rejected unless it clears three tiers:
 
@@ -239,8 +240,15 @@ Three properties are load-bearing:
 
 Sets are private to the player who owns them; they live under that player's partition, so a rule-set
 id belonging to somebody else is simply not found, and access control needs no check of its own.
-Server-provided presets ("tournament", "all contracts") would be purely additive - another source
-`POST /games` can resolve an id against - and are not part of the MVP.
+
+**Prebuilt sets.** Every player also has two that come with the server, under the ids `default` and
+`tournament`. They are listed, read and named in `POST /games` like a saved set, so every client gets
+them without doing anything, but changing or deleting one is a `403`. They live in the code
+(`storage/rule_sets.py`), not the table. *Tournament* is "straight 42", as tournaments usually play it: trumps
+only, to seven marks, a double the highest of its suit, no declared leads.
+
+**What a form may offer** comes from `GET /house-rules`, which reads the contracts, their options and
+the limits out of the registry. A client that wrote those down itself would miss a new contract.
 
 ### 5.2 Declared leads
 
@@ -290,10 +298,11 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `POST /password-resets` - request a reset link; always `202`, whether or not the username exists
 - `POST /password-resets/confirm` - redeem a reset token, set a new password, revoke every device
 - `POST /players/me/rule-sets` - save a named house-rule set
-- `GET /players/me/rule-sets` - list my saved sets
+- `GET /players/me/rule-sets` - list the prebuilt sets, then my saved ones
 - `GET /players/me/rule-sets/{ruleSetId}` - read one
 - `PUT /players/me/rule-sets/{ruleSetId}` - replace its name and rules
 - `DELETE /players/me/rule-sets/{ruleSetId}` - delete it
+- `GET /house-rules` - which contracts and options a rule set may name, and each option's limits
 - `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, and `allow_bots` (default true)
 - `POST /games/{id}/join` - join with a seat
 - `POST /games/{id}/bots` - put a bot in a seat; any seated player may (section 13.4)
@@ -752,7 +761,7 @@ or people, on a phone or a desktop. Its decisions:
 - Resolved: **saved rule sets are per-player, opaque-id, and copied on use** (section 5.1). Keying
   them by display name would make a rename a delete-and-recreate; referencing rather than copying
   would let a table's rules change under the players mid-game and would make an old game's log
-  unreplayable against its own rules. Server-provided presets are additive and deferred.
+  unreplayable against its own rules. The two prebuilt sets are read the same way.
 - Resolved: **bot players are a client of the public API, not a server-side special case**
   (section 13), and are sequenced last.
 - Resolved: **bots choose moves by Monte Carlo sampling** (section 13.2), not machine learning, an
