@@ -3,8 +3,9 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type GameSummary } from "../api";
 import { Problem } from "../components/Problem";
-import { gameKey } from "../game/queries";
+import { gameKey, gamesQuery } from "../game/queries";
 import { SEATS } from "../game/words";
+import { PageTitle } from "../live/turns";
 import styles from "./GamesPage.module.css";
 
 /** The groups to show, the ones that want something from the player first. */
@@ -16,10 +17,10 @@ const GROUPS: readonly { title: string; holds: (game: GameSummary) => boolean }[
 ];
 
 export function GamesPage() {
-  const games = useQuery({ queryKey: ["games"], queryFn: api.myGames, refetchInterval: 10_000 });
+  const games = useQuery(gamesQuery);
   return (
     <div className={styles.page}>
-      <title>Your games - Tricksy</title>
+      <PageTitle text="Your games" />
       {games.data ? (
         <>
           <h1>Your games</h1>

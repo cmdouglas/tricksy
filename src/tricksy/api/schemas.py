@@ -405,6 +405,8 @@ class GameSummaryResponse(BaseModel):
     status: str
     seat: int
     is_my_turn: bool
+    #: As on ``GameResponse``. With ``is_my_turn``, it tells one turn from the next.
+    version: int | None
 
     @classmethod
     def of(cls, summary: GameSummary) -> GameSummaryResponse:
@@ -414,6 +416,7 @@ class GameSummaryResponse(BaseModel):
             status=summary.status.value,
             seat=summary.seat,
             is_my_turn=summary.is_my_turn,
+            version=summary.version,
         )
 
 

@@ -171,6 +171,7 @@ def test_my_games_flags_whose_turn_it_is(
         (summary,) = player.get("/players/me/games").json()["games"]
         assert summary["game_id"] == game_id
         assert summary["status"] == "ACTIVE"
+        assert summary["version"] == player.get(f"/games/{game_id}").json()["version"]
         flags[player.username] = summary["is_my_turn"]
 
     assert sum(flags.values()) == 1, "exactly one player is on the clock"
@@ -187,6 +188,7 @@ def test_my_games_includes_waiting_games(alice: Client) -> None:
         "status": "WAITING",
         "seat": 0,
         "is_my_turn": False,
+        "version": None,
     }
 
 

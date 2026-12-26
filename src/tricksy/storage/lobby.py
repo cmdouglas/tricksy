@@ -164,6 +164,8 @@ class GameSummary:
     status: GameStatus
     seat: int
     is_my_turn: bool
+    #: Of the game, as of its last move. ``None`` until it is dealt.
+    version: int | None
 
 
 def _encode_seats(seats: Mapping[int, SeatAssignment]) -> dict[str, Any]:
@@ -482,6 +484,7 @@ def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummar
             status=GameStatus(as_text(item["status"])),
             seat=int(from_dynamo(item["seat"])),
             is_my_turn=bool(item["is_my_turn"]),
+            version=int(from_dynamo(item["version"])) if "version" in item else None,
         )
         for item in response.get("Items", ())
         if "game_id" in item

@@ -505,6 +505,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   back unchanged. What it works out for itself is only what the CLI does: which seats are partners, and
   names. Anything a game change touches goes through `useChange` in `queries.ts`, which drops an older poll
   that is still on its way. **Unit tests cannot see layout**: check it in `e2e/` and by eye.
+- **8.5 (live updates)** is complete: `web/src/live/`, and `steps.ts` and `playback.ts` in `web/src/game/`.
+  The page shows `usePlayback`'s game, which can be behind the latest; **only the latest view has
+  `legal_moves`**, so ask those whether the player can move, not `to_act`. After changing what `project()`
+  returns, run `uv run python -m tests.web.recorded_games`.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -644,6 +648,7 @@ web/                the website (Phase 8). A client of the API, in TypeScript
     src/api.ts      every request, and ApiError with the API's own `code`
     src/session.ts  the `me` query, signing in and out, what a 401 does
     src/game/       the lobby, the table, the player's turn, and the words for them (8.4)
+    src/live/       polling from a worker, the tab's title, the ding (8.5)
     src/pages/, src/components/   one CSS module beside each component; colours in global.css
     src/*.test.tsx  the whole app against a stubbed fetch
     e2e/            Playwright against the Compose stack
@@ -677,6 +682,7 @@ tests/cli/          mirrors src/tricksy/cli/; conftest.py's `cli_app_client` (`T
                     and the Docker-backed test_cli_integration.py drive `main(argv)` against the
                     real app. test_render.py's leakage proof, test_layering.py and test_main.py
                     round out the suite (3.7)
+tests/web/          records real games for the website's own tests (8.5)
 tests/notifications/  mirrors src/tricksy/notifications/; _helpers.py's `FakeSender` records sends
                     with no network, following the `FakeTransport` precedent (4.1).
                     test_records.py (4.4) decodes hand-built DynamoDB-JSON records, including the

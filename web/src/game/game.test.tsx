@@ -252,7 +252,10 @@ test("somebody with the link picks a seat", async () => {
 
 test("one press fills the empty seats with bots", async () => {
   const { user, server } = show({}, { ...LOBBY, seats: SEATS.slice(0, 2) });
-  server.answers["POST /api/games/7F3AKM/bots"] = [201, GAME];
+  server.answers["POST /api/games/7F3AKM/bots"] = [
+    201,
+    { ...GAME, view: { ...VIEW, legal_moves: [play("6-4")] } },
+  ];
   await user.click(await screen.findByRole("button", { name: "Fill the empty seats with bots" }));
   expect(await screen.findByText("Your turn to lead.")).toBeTruthy();
   expect(server.sent.filter((s) => s.call.endsWith("/bots")).map((s) => s.body)).toEqual([
