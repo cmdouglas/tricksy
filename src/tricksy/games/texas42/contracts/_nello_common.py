@@ -73,6 +73,9 @@ class NelloBase:
             trick, None, self._suit_config(config), doubles_rank=self._doubles_rank
         )
 
+    def points_needed(self, bid: Bid) -> int | None:
+        return None
+
     def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
         assert hand is not None

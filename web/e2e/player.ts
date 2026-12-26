@@ -77,14 +77,36 @@ export function complaints(page: Page, expected: RegExp = /$^/): string[] {
 }
 
 export async function expectTrickToBeSpreadOut(page: Page) {
-  // All at once: the trick can be taken away between one look at the page and the next.
-  const corners = await page.getByRole("img", { name: / played \d-\d$/ }).evaluateAll((tiles) =>
-    tiles.map((tile) => {
+  // Found and measured in one go. Between two steps the next trick can replace this one, and tiles that
+  // have left the page all say that they are at 0,0.
+  const corners = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[role="img"][aria-label*=" played "]'), (tile) => {
       const { x, y } = tile.getBoundingClientRect();
       return `${x},${y}`;
     }),
   );
   expect(new Set(corners).size, "each tile has a place of its own").toBe(corners.length);
+}
+
+/** Only the player who took the last trick leads, so it ends up with them. */
+export async function expectTrickToBeMine(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const mine = document.querySelector('[data-to-act][data-place="bottom"]');
+        const tile = document.querySelector('[role="img"][aria-label*=" played "]');
+        if (!mine || !tile) return "missing";
+        const [seat, { x, y, width, height }] = [
+          mine.getBoundingClientRect(),
+          tile.getBoundingClientRect(),
+        ];
+        const isNear =
+          Math.abs(x + width / 2 - seat.x - seat.width / 2) < 40 &&
+          Math.abs(y + height / 2 - seat.y - seat.height / 2) < 40;
+        return isNear ? "taken" : "on the table";
+      }),
+    )
+    .toBe("taken");
 }
 
 export async function expectToFit(page: Page) {

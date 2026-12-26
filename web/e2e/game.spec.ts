@@ -3,6 +3,7 @@ import {
   anotherPlayer,
   complaints,
   expectToFit,
+  expectTrickToBeMine,
   expectTrickToBeSpreadOut,
   isOver,
   register,
@@ -49,6 +50,7 @@ test("one person starts a table and plays a whole game against bots", async ({
     if (status.includes("Your turn"))
       await shoot(`turn-${status.match(/(bid|answer|trump|lead|play)/)?.[0]}`);
     if (status.includes("lead")) await expectTrickToBeSpreadOut(page);
+    if (status.includes("You took the trick. Your turn")) await expectTrickToBeMine(page);
     if (await takeTurn(page)) turns += 1;
     else await page.waitForTimeout(100);
   }

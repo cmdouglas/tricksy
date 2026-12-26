@@ -54,6 +54,8 @@ export interface Trick {
   plays: { seat: number; domino: string }[];
   declared_suit: number | null;
   winner: number | null;
+  /** What it was worth, once somebody has taken it. */
+  points: number | null;
 }
 
 /** What one player may see of a game: the output of `project()` in the engine. */
@@ -69,6 +71,8 @@ export interface View {
   declined_bids: Bid[];
   declarer: number | null;
   contract: string | null;
+  /** To win the hand. Null until there is a contract, and for one that is not won on points. */
+  points_needed: Marks | null;
   trump: number | null;
   hand: string[] | null;
   current_trick: Trick | null;
@@ -83,6 +87,7 @@ export interface FinishedHand {
   high_bid: Bid;
   declarer: number;
   contract: string;
+  points_needed: Marks | null;
   trump: number | null;
   completed_tricks: Trick[];
   marks_won: Marks;

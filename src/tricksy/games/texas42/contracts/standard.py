@@ -54,13 +54,15 @@ class StandardContract:
     def trick_winner(self, trick: Trick, trump: Trump, config: HouseRules) -> Seat:
         return highest_trump_or_led_suit_wins(trick, trump, config)
 
+    def points_needed(self, bid: Bid) -> int:
+        return bid.points if bid.points is not None else MAX_HAND_POINTS
+
     def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
         assert hand is not None
         bid = winning_bid(hand)
-        needed = bid.points if bid.points is not None else MAX_HAND_POINTS
         stake = bid.marks if bid.marks is not None else 1
-        return marks_for(hand, took_points(hand, needed), stake)
+        return marks_for(hand, took_points(hand, self.points_needed(bid)), stake)
 
 
 register(StandardContract())

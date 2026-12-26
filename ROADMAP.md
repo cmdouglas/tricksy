@@ -1328,11 +1328,13 @@ stay in the CLI for now: people join by link or code, and web tables use the def
   Panels for bidding, answering a plunge and choosing trump. It asks which end leads when either may
 - **Every move takes two presses** except passing and answering a plunge: pick, then confirm. A slip on a
   phone could not be taken back
-- A finished trick stays on the table until the next lead, and earlier tricks can be opened, as they can be
+- A finished trick is gathered in by whoever took it, a moment after its last tile, and earlier tricks can be opened, as they can be
   looked at on a real table. The last hand's result shows while the next is bid
 - It polls every two seconds. Moves made between two polls appeared together until 8.5
 - **Added later**: the player can drag their tiles into another order, and turn one round with a
   double-click. `web/src/game/arrangement.ts` keeps this in the browser alone; nothing is sent
+- **Added later**: the points each side has taken and needs, as `2/13`, while a contract won on points is
+  played. The CLI shows them too. `project()` says what is needed and what each trick was worth
 
 ### 8.5 Live updates and the ding — done
 

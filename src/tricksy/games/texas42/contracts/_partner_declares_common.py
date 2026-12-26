@@ -98,9 +98,12 @@ class PartnerDeclaresBase:
     def trick_winner(self, trick: Trick, trump: Trump, config: HouseRules) -> Seat:
         return highest_trump_or_led_suit_wins(trick, trump, config)
 
+    def points_needed(self, bid: Bid) -> int:
+        return MAX_HAND_POINTS
+
     def score_hand(self, state: GameState) -> dict[Team, int] | None:
         hand = state.hand
         assert hand is not None
         bid = winning_bid(hand)
         assert bid.marks is not None
-        return marks_for(hand, took_points(hand, MAX_HAND_POINTS), bid.marks)
+        return marks_for(hand, took_points(hand, self.points_needed(bid)), bid.marks)

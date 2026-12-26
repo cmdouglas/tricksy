@@ -6,7 +6,7 @@ Each function says whether the declaring side has made its contract: ``True``, `
 
 from __future__ import annotations
 
-from ..scoring import MAX_HAND_POINTS, POINT_PER_TRICK, TRICKS_PER_HAND, count_of
+from ..scoring import TRICKS_PER_HAND, needed_to_set
 from ..state import Bid, HandState, Team, other_team, team_of
 
 
@@ -19,13 +19,11 @@ def took_points(hand: HandState, needed: int) -> bool | None:
     taken = {team: 0 for team in Team}
     for trick in hand.completed_tricks:
         assert trick.winner is not None
-        taken[team_of(trick.winner)] += (
-            count_of(tuple(play.domino for play in trick.plays)) + POINT_PER_TRICK
-        )
+        taken[team_of(trick.winner)] += trick.points
     declaring = _declaring_team(hand)
     if taken[declaring] >= needed:
         return True
-    if taken[other_team(declaring)] > MAX_HAND_POINTS - needed:
+    if taken[other_team(declaring)] >= needed_to_set(needed):
         return False
     return None
 

@@ -269,6 +269,19 @@ def test_playing_phase_partial_trick_with_declared_suit() -> None:
     assert "tricksy play ABCD 4-1" in result
 
 
+def test_the_points_each_side_has_and_needs_are_shown() -> None:
+    tricks: list[dict[str, Any]] = [
+        {"plays": [], "declared_suit": None, "winner": w, "points": p} for w, p in _TAKEN
+    ]
+    needed = {"north_south": 30, "east_west": 13}
+    text = render._render_view(_view(completed_tricks=tricks, points_needed=needed))
+    assert "points: NS 12/30 - EW 6/13" in text
+    assert "points:" not in render._render_view(_view(completed_tricks=tricks))
+
+
+_TAKEN = ((0, 11), (3, 6), (2, 1))
+
+
 def test_no_trump_contract_renders_prose_no_trump() -> None:
     view = _view(phase="PLAYING", declarer=2, contract="nello", trump=None)
     result = render.render_game(_seated_game(view))

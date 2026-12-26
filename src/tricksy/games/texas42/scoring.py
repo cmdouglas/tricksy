@@ -42,5 +42,10 @@ def count_of(dominoes: tuple[Domino, ...]) -> int:
     return sum(count_value(domino) for domino in dominoes)
 
 
+def needed_to_set(needed: int) -> int:
+    """How many points the other side must take to stop the declaring side taking ``needed``."""
+    return MAX_HAND_POINTS - needed + 1
+
+
 def is_count(domino: Domino) -> bool:
     return domino in COUNT_VALUES

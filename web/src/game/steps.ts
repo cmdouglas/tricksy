@@ -17,6 +17,7 @@ interface Hand {
   bids: Bid[];
   declarer: number | null;
   contract: string | null;
+  points_needed: View["points_needed"];
   trump: number | null;
   /** Whether the contract and trump have both been chosen, so that play can start. */
   named: boolean;
@@ -101,7 +102,9 @@ function viewAt(hand: Hand, count: number, base: View): View {
   for (const trick of hand.tricks) {
     if (left <= 0) break;
     const whole = trick.winner !== null && left >= trick.plays.length;
-    tricks.push(whole ? trick : { ...trick, plays: trick.plays.slice(0, left), winner: null });
+    tricks.push(
+      whole ? trick : { ...trick, plays: trick.plays.slice(0, left), winner: null, points: null },
+    );
     left -= trick.plays.length;
   }
   const current = tricks.at(-1)?.winner === null ? tricks.pop() : undefined;
@@ -124,9 +127,10 @@ function viewAt(hand: Hand, count: number, base: View): View {
     pending_bid: null,
     declarer: auctionOver ? hand.declarer : null,
     contract: auctionOver && !unsaid ? hand.contract : null,
+    points_needed: auctionOver && !unsaid ? hand.points_needed : null,
     trump: naming || !auctionOver ? null : hand.trump,
     hand: base.hand?.filter((domino) => !gone.has(domino)) ?? null,
-    current_trick: current ?? { plays: [], declared_suit: null, winner: null },
+    current_trick: current ?? { plays: [], declared_suit: null, winner: null, points: null },
     completed_tricks: tricks,
     legal_moves: [],
   };

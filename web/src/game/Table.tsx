@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { api, type FinishedHand, type Game, type Move, type Trick, type View } from "../api";
 import { Tile } from "../components/Domino";
+import { animate } from "./animate";
 import { useChange } from "./queries";
 import styles from "./Table.module.css";
 import { Turn } from "./Turn";
@@ -73,7 +75,12 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
   const them = otherSide(us);
   const tricks = (side: string) =>
     view.completed_tricks.filter((t) => t.winner !== null && sideOf(t.winner) === side).length;
+  const points = (side: string) =>
+    view.completed_tricks
+      .filter((t) => t.winner !== null && sideOf(t.winner) === side)
+      .reduce((sum, t) => sum + (t.points ?? 0), 0);
   const playing = view.phase === "PLAYING";
+  const needed = playing ? view.points_needed : null;
   const special = view.high_bid && unnamedContract(view.high_bid, view.contract);
   return (
     <div className={styles.score}>
@@ -83,6 +90,7 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
             <td />
             <th scope="col">Marks</th>
             {playing && <th scope="col">Tricks</th>}
+            {needed && <th scope="col">Points</th>}
           </tr>
         </thead>
         <tbody>
@@ -91,6 +99,12 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
               <th scope="row">{side === us ? "Us" : "Them"}</th>
               <td>{view.marks[side]}</td>
               {playing && <td>{tricks(side)}</td>}
+              {needed && (
+                <td>
+                  {points(side)}
+                  <span className={styles.needed}>/{needed[side]}</span>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -150,7 +164,13 @@ function Felt({ game, view, name }: { game: Game; view: View } & Named) {
       ))}
       <div className={styles.middle}>
         {trick && view.phase === "PLAYING" && (
-          <TrickOnTable trick={trick} over={!current} view={view} name={name} />
+          <TrickOnTable
+            key={trick.plays[0]?.domino}
+            trick={trick}
+            over={!current}
+            view={view}
+            name={name}
+          />
         )}
         {view.phase !== "PLAYING" && view.high_bid && (
           <p className={styles.highBid}>
@@ -175,14 +195,46 @@ function SeatBid({ view, seat }: { view: View; seat: number }) {
   return null;
 }
 
+/** How long, in milliseconds, a tile takes to land, as in the CSS, and then a finished trick is left. */
+const LANDING = 180;
+const LOOK = 300;
+
+function middleOf(element: Element) {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
 function TrickOnTable({
   trick,
   over,
   view,
   name,
 }: { trick: Trick; over: boolean; view: View } & Named) {
+  const tiles = useRef<HTMLDivElement>(null);
+  const winner = over && trick.winner !== null ? placeOf(trick.winner, view) : null;
+
+  // Once everybody has seen the last tile, whoever took the trick gathers it in.
+  useEffect(() => {
+    if (!winner) return;
+    const seat = tiles.current
+      ?.closest(`.${styles.felt}`)
+      ?.querySelector(`.${styles.seat}[data-place="${winner}"]`);
+    if (!tiles.current || !seat) return;
+    const [from, to] = [middleOf(tiles.current), middleOf(seat)];
+    const gathering = animate(
+      tiles.current,
+      {
+        translate: ["0px 0px", `${to.x - from.x}px ${to.y - from.y}px`],
+        scale: [1, 0.3],
+        opacity: [1, 1, 0],
+      },
+      { delay: LANDING + LOOK, duration: 400, easing: "ease-in", fill: "forwards" },
+    );
+    return () => gathering?.cancel();
+  }, [winner]);
+
   return (
-    <div className={styles.trick} data-over={over || undefined}>
+    <div ref={tiles} className={styles.trick} data-over={over || undefined}>
       {trick.plays.map(({ seat, domino }) => (
         <div
           key={seat}
