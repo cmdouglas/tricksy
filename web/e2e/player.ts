@@ -77,9 +77,10 @@ export function complaints(page: Page, expected: RegExp = /$^/): string[] {
 }
 
 export async function expectTrickToBeSpreadOut(page: Page) {
-  // All at once: the trick can be taken away between one look at the page and the next.
-  const corners = await page.getByRole("img", { name: / played \d-\d$/ }).evaluateAll((tiles) =>
-    tiles.map((tile) => {
+  // Found and measured in one go. Between two steps the next trick can replace this one, and tiles that
+  // have left the page all say that they are at 0,0.
+  const corners = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[role="img"][aria-label*=" played "]'), (tile) => {
       const { x, y } = tile.getBoundingClientRect();
       return `${x},${y}`;
     }),
