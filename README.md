@@ -37,8 +37,8 @@ yet; everything runs locally, in Docker.
 
 **Phase 6**, bot players, is already done: anybody at a table can fill a seat with a bot.
 
-**Phase 8**, a website, is being built now, ahead of Phase 7. So far you can make an account, sign in and
-see your games.
+**Phase 8**, a website, is being built now, ahead of Phase 7. You can already make an account, start a table and
+play a whole game against bots or people.
 
 ## Layout
 
@@ -98,8 +98,8 @@ You need [Docker](https://docs.docker.com/get-docker/), running, and
    ```
 
 2. Check that it is up. `api`, `bots`, `dynamodb`, `notifier` and `web` should be running, and
-   `http://127.0.0.1:8080` should show the website. You can make an account and see your games there;
-   playing one still needs the client below. The API's own docs are at `http://127.0.0.1:8000/docs`.
+   `http://127.0.0.1:8080` should show the website. Make an account, start a table, fill it with
+   bots and play. To play from the command line instead, carry on with the client below. The API's own docs are at `http://127.0.0.1:8000/docs`.
 
    ```bash
    docker compose ps

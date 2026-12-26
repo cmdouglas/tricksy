@@ -1,0 +1,63 @@
+.page {
+  max-width: 34rem;
+  margin: 0 auto;
+}
+.table {
+  display: grid;
+  grid-template:
+    ". north ." auto
+    "west . east" auto
+    ". south ." auto / 1fr 1.2fr 1fr;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+}
+.seat {
+  display: grid;
+  gap: 0.35rem;
+  place-content: center;
+  justify-items: center;
+  min-width: 0;
+  min-height: 6rem;
+  padding: 0.75rem 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.15);
+  text-align: center;
+}
+.seat strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.seat button {
+  padding-inline: 0.75rem;
+}
+.seat[data-seat="0"] {
+  grid-area: north;
+}
+.seat[data-seat="1"] {
+  grid-area: east;
+}
+.seat[data-seat="2"] {
+  grid-area: south;
+}
+.seat[data-seat="3"] {
+  grid-area: west;
+}
+.where {
+  font-size: 0.875rem;
+  opacity: 0.8;
+}
+.share > div {
+  display: flex;
+  gap: 0.5rem;
+}
+.share input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+}
+.rules {
+  margin: 0;
+  padding-left: 1.2rem;
+}

@@ -1,0 +1,89 @@
+import {
+  type Browser,
+  type BrowserContextOptions,
+  expect,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
+
+export const PASSWORD = "correct-horse-battery";
+
+export const newUsername = () => `e2e-${crypto.randomUUID().slice(0, 12)}`;
+
+export async function submitCredentials(
+  page: Page,
+  username: string,
+  password: string,
+  button: string,
+) {
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: button }).click();
+}
+
+export async function register(page: Page, username = newUsername()) {
+  await page.goto("/register");
+  await submitCredentials(page, username, PASSWORD, "Create account");
+  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  return username;
+}
+
+/** Somebody else, in a browser of their own. */
+export async function anotherPlayer(browser: Browser, testInfo: TestInfo) {
+  const context = await browser.newContext(testInfo.project.use as BrowserContextOptions);
+  return context.newPage();
+}
+
+/** What the page says is happening, or nothing once the game is over. */
+export async function statusOf(page: Page): Promise<string> {
+  const text = page.getByRole("status").textContent({ timeout: 500 });
+  return (await text.catch(() => null)) ?? "";
+}
+
+/** Makes the simplest move on offer, if it is this player's turn. */
+export async function takeTurn(page: Page): Promise<boolean> {
+  const status = page.getByRole("status");
+  const text = await statusOf(page);
+  if (!text.includes("Your turn")) return false;
+  const press = (name: string | RegExp) =>
+    page.getByRole("button", { name }).first().click({ timeout: 5_000 });
+  if (text.includes("cannot pass")) {
+    await press("30");
+    await press("Bid 30");
+  } else if (text.includes("to bid")) await press("Pass");
+  else if (text.includes("to answer")) await press("Refuse");
+  else if (text.includes("trump")) {
+    await press("Sixes");
+    await press(/^Play with/);
+  } else {
+    await page.locator('[aria-label="Your hand"] button[aria-pressed]:enabled').first().click();
+    await press(/^Play \d-\d/);
+  }
+  await expect(status.or(page.getByText(/^You (won|lost)$/)).first()).not.toHaveText(text);
+  return true;
+}
+
+export const isOver = (page: Page) =>
+  page.getByRole("heading", { name: /^You (won|lost)$/ }).isVisible();
+
+/** Whatever the page complained of, but for the 4xx answers that a test expects. */
+export function complaints(page: Page, expected: RegExp = /$^/): string[] {
+  const found: string[] = [];
+  page.on("pageerror", (error) => found.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !expected.test(message.text())) found.push(message.text());
+  });
+  return found;
+}
+
+export async function expectTrickToBeSpreadOut(page: Page) {
+  const tiles = await page.getByRole("img", { name: / played \d-\d$/ }).all();
+  const places = await Promise.all(tiles.map((tile) => tile.boundingBox()));
+  const corners = new Set(places.map((place) => place && `${place.x},${place.y}`));
+  expect(corners.size, "each tile has a place of its own").toBe(tiles.length);
+}
+
+export async function expectToFit(page: Page) {
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(over, "nothing runs off the side").toBeLessThanOrEqual(0);
+}

@@ -9,7 +9,7 @@
   padding: 0;
   list-style: none;
 }
-.game {
+.games a {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -18,10 +18,27 @@
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
+  text-decoration: none;
 }
-.code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+.games a:hover {
+  background: #fff;
+}
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin-bottom: 2rem;
+}
+.start form {
+  display: flex;
+  gap: 0.5rem;
+}
+.start input {
+  width: 9rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  text-transform: uppercase;
+}
+.start input::placeholder {
+  text-transform: none;
 }

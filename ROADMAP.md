@@ -1319,10 +1319,18 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - CI has two more jobs: the site's own checks, and Playwright against the whole local stack, at phone and
   desktop sizes
 
-### 8.4 The table
+### 8.4 The table — done
 
-- Lobby: create, choose a seat, copy the link, join, add bots
-- Game: drawn dominoes, phone and desktop, with panels for bidding, a plunge and trump
+- Lobby: start a table, open one by link or code, take a seat, copy the link, add bots one at a time or to
+  every empty seat, and read the rules. Whoever starts a table gets a seat without choosing, since all
+  four are alike until somebody else sits down
+- Game: drawn dominoes, phone and desktop, with the player at the bottom and their partner opposite.
+  Panels for bidding, answering a plunge and choosing trump. It asks which end leads when either may
+- **Every move takes two presses** except passing and answering a plunge: pick, then confirm. A slip on a
+  phone could not be taken back
+- A finished trick stays on the table until the next lead, and earlier tricks can be opened, as they can be
+  looked at on a real table. The last hand's result shows while the next is bid
+- It polls every two seconds. Moves made between two polls appear together until 8.5
 
 ### 8.5 Live updates and the ding
 
