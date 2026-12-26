@@ -972,8 +972,8 @@ with every contract enabled took 0.19 s at the median and 0.31 s at worst; at 51
 
 ## 14. Deployment
 
-Section 3's diagram is the target, and this section is what provisioning it means. Nothing here is
-built; Phase 5 (section 10, broken down in ROADMAP.md) is the work.
+Section 3's diagram is the target, and this section is what provisioning it means. ROADMAP.md 5.1-5.6 and
+8.7 built it.
 
 **AWS CDK in Python, in an `infra/` directory**, resolving the "pick one" section 10 carried. One
 stack, one region, one environment, deployed by hand with `cdk deploy`. There is one operator, and
@@ -1003,9 +1003,23 @@ sending identity is therefore the from-address's whole domain, verified by Easy 
 stack writes into its Route 53 zone, rather than a single address: it needs no inbox at a
 `noreply@` address, signs every message, and is already the verified domain that support request
 wants. Recipient addresses stay per-address identities, which exist only for the sandbox. The
-API needs none: an `execute-api` URL is a working endpoint, and section 7.3 already committed to a
+API needs none of its own: an `execute-api` URL is a working endpoint, and section 7.3 already committed to a
 real one being a `--api-url` change and nothing else. A custom domain for the API is therefore
 cosmetic and deliberately out of scope.
+
+**The website is one CloudFront distribution over two origins**: a private S3 bucket with the built files,
+and the HTTP API under `/api/*`. That is what gives the page and the API one origin (section 11.2).
+
+- **The stack is always in `us-east-1`**, the only region CloudFront takes certificates from. The
+  alternative was a second stack there just for the certificate, for no benefit to a game played over
+  hours.
+- **Two small CloudFront Functions rewrite paths**: one removes `/api`, and one gives the page to any address
+  that is not a file. CloudFront's own way of doing the second, replacing error responses, applies to the
+  whole distribution and would turn the API's 404s into the page.
+- **Assets are uploaded before the page that names them, and old ones are kept**, so neither a new visitor
+  nor somebody with the old page open is ever missing one.
+- It must behave as `web/nginx.conf` does, since that is what the browser tests run against. A test compares
+  their headers.
 
 **A note on TTL**, since deployment is when a table starts accumulating rows nobody deletes. The
 `VERIFY#` and `RESET#` items carry `expires_at` as an ISO-8601 string, which DynamoDB TTL cannot

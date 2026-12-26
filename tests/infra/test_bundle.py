@@ -1,9 +1,10 @@
-"""The Lambda deployment package itself (ROADMAP.md 5.3). The only test here that bundles, and so
-the only one that needs Docker: the rest of ``tests/infra/`` reads the template, which does not
-depend on what is in the package."""
+"""The Lambda deployment package itself (ROADMAP.md 5.3), and the built website (8.7). The only
+tests here that bundle, and so the only ones that need Docker: the rest of ``tests/infra/`` reads
+the template, which does not depend on what is in either."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -16,16 +17,28 @@ from ._helpers import build_stack
 pytestmark = pytest.mark.integration
 
 
-def test_every_handler_imports_from_the_bundle_alone(tmp_path: Path) -> None:
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("cdk")
+    app = cdk.App(outdir=str(out))
+    build_stack(app)
+    app.synth()
+    return out
+
+
+def test_the_built_site_has_everything_its_page_names(built: Path) -> None:
+    (page,) = built.glob("asset.*/index.html")
+    named = re.findall(r'(?:src|href)="/([^"]+)"', page.read_text())
+    assert any(name.startswith("assets/") and name.endswith(".js") for name in named)
+    assert all((page.parent / name).is_file() for name in named)
+
+
+def test_every_handler_imports_from_the_bundle_alone(built: Path) -> None:
     """Run inside Lambda's own runtime image, with no network and nothing on the path but the
     bundle: a missing dependency, or a compiled wheel for the wrong platform, fails here rather than
     on the first request after a deploy."""
-    app = cdk.App(outdir=str(tmp_path))
-    build_stack(app)
-    app.synth()
-
     # The functions share one package, so there is exactly one with our source in it.
-    (bundle,) = (path.parent for path in tmp_path.glob("asset.*/tricksy"))
+    (bundle,) = (path.parent for path in built.glob("asset.*/tricksy"))
     assert not (bundle / "httpx2").exists(), "the cli extra leaked into the bundle"
     assert not (bundle / "aws_cdk").exists(), "the infra extra leaked into the bundle"
 

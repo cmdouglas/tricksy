@@ -1388,10 +1388,16 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - The browser test follows the real links, read from the API's log. It runs `docker compose logs`, so set
   `COMPOSE_PROJECT_NAME` when testing a stack under another name
 
-### 8.7 On AWS
+### 8.7 On AWS — done
 
-- S3 and CloudFront on a subdomain of the email domain, `/api/*` to the HTTP API, more memory for the API
-  function, and the README's deploy steps
+- `infra/website.py`: a private bucket and the HTTP API behind one CloudFront distribution, at
+  `TRICKSY_WEB_DOMAIN`, with its certificate and DNS records. DESIGN.md §14 has the reasons
+- The stack is pinned to `us-east-1`, so no second stack is needed for the certificate
+- `TRICKSY_WEB_URL` is set on the three functions that send email, so their links work and the sign-in
+  cookie is `Secure`
+- The API function has 1,024 MB, for its CPU
+- **Not deployed yet.** The README's checklist has a part for the website, and the exit criteria below are
+  met on the local stack only until somebody works through it
 
 ### Exit criteria
 

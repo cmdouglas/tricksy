@@ -24,6 +24,8 @@ def test_function_runtime_and_architecture(template: Template) -> None:
     assert props["Runtime"] == "python3.13"
     assert props["Architectures"] == ["arm64"]
     assert props["Handler"] == "tricksy.api.lambda_handler.handler"
+    # The default of 128 comes with too little CPU to check a password quickly.
+    assert props["MemorySize"] == 1024
 
 
 def test_function_environment(template: Template) -> None:

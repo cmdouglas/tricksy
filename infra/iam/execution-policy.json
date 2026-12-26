@@ -35,6 +35,55 @@
       ]
     },
     {
+      "Sid": "SiteUploadLayer",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:PublishLayerVersion", "lambda:GetLayerVersion", "lambda:DeleteLayerVersion",
+        "lambda:InvokeFunction"
+      ],
+      "Resource": [
+        "arn:aws:lambda:*:ACCOUNT_ID:layer:*",
+        "arn:aws:lambda:*:ACCOUNT_ID:function:TricksyStack-*"
+      ]
+    },
+    {
+      "Sid": "SiteBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket", "s3:DeleteBucket", "s3:GetBucketPolicy", "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy", "s3:GetBucketPublicAccessBlock", "s3:PutBucketPublicAccessBlock",
+        "s3:GetBucketTagging", "s3:PutBucketTagging"
+      ],
+      "Resource": "arn:aws:s3:::tricksystack-*"
+    },
+    {
+      "Sid": "SiteCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution", "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig", "cloudfront:UpdateDistribution",
+        "cloudfront:DeleteDistribution", "cloudfront:TagResource", "cloudfront:UntagResource",
+        "cloudfront:ListTagsForResource", "cloudfront:CreateOriginAccessControl",
+        "cloudfront:GetOriginAccessControl", "cloudfront:GetOriginAccessControlConfig",
+        "cloudfront:UpdateOriginAccessControl", "cloudfront:DeleteOriginAccessControl",
+        "cloudfront:CreateResponseHeadersPolicy", "cloudfront:GetResponseHeadersPolicy",
+        "cloudfront:GetResponseHeadersPolicyConfig", "cloudfront:UpdateResponseHeadersPolicy",
+        "cloudfront:DeleteResponseHeadersPolicy", "cloudfront:CreateFunction",
+        "cloudfront:DescribeFunction", "cloudfront:GetFunction", "cloudfront:UpdateFunction",
+        "cloudfront:PublishFunction", "cloudfront:DeleteFunction"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SiteCertificate",
+      "Effect": "Allow",
+      "Action": [
+        "acm:RequestCertificate", "acm:DescribeCertificate", "acm:DeleteCertificate",
+        "acm:AddTagsToCertificate", "acm:ListTagsForCertificate"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "LambdaAssets",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:GetBucketLocation"],
