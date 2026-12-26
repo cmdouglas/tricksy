@@ -18,9 +18,8 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [HISTORY.md](HISTORY.md): how each phase was built, and the bugs found. Not needed for most work.
 - [README.md](README.md): running it locally, and deploying it.
 
-**Status**: everything is built except putting the website on AWS (ROADMAP.md 8.7) and hardening
-(Phase 7, which includes login rate limiting). The AWS stack in `infra/` is written but has never been
-deployed.
+**Status**: everything is built except hardening (Phase 7, which includes login rate limiting). The AWS
+stack in `infra/`, website included, is written but has never been deployed.
 
 ## Layout
 
@@ -111,6 +110,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
   those whether the player can move, not `to_act`.
 - In a hand, an unplayable tile is `aria-disabled`, not `disabled`, because it can still be rearranged. `Turn`
   must not be remounted by a new version, which would drop a tile being dragged.
+- `infra/website.py` serves the site on AWS and `web/nginx.conf` everywhere else. Change one and the other
+  probably needs it too; a test compares only their headers.
 - A page that an email links to must not use its token until something is pressed: mail scanners open links.
 
 **Notifications, bots and the runner**

@@ -525,6 +525,12 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   202 whatever happens. Forms take their fields from `components/Field.tsx` and their errors from
   `errors.ts`.
 
+- **8.7 (the website on AWS)** is complete, though not deployed: `infra/website.py`, a private bucket and
+  the API behind one CloudFront distribution at `TRICKSY_WEB_DOMAIN`. The stack is pinned to `us-east-1`,
+  where CloudFront needs its certificate to be. New files are uploaded before the page that names them, and
+  old ones are kept, so a page already open does not lose its scripts. `tests/infra/test_site.py` holds the
+  headers to the ones in `web/nginx.conf`.
+
 ## Multi-game hedges
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
