@@ -87,6 +87,27 @@ export async function expectTrickToBeSpreadOut(page: Page) {
   expect(new Set(corners).size, "each tile has a place of its own").toBe(corners.length);
 }
 
+/** Only the player who took the last trick leads, so it ends up with them. */
+export async function expectTrickToBeMine(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const mine = document.querySelector('[data-to-act][data-place="bottom"]');
+        const tile = document.querySelector('[role="img"][aria-label*=" played "]');
+        if (!mine || !tile) return "missing";
+        const [seat, { x, y, width, height }] = [
+          mine.getBoundingClientRect(),
+          tile.getBoundingClientRect(),
+        ];
+        const isNear =
+          Math.abs(x + width / 2 - seat.x - seat.width / 2) < 40 &&
+          Math.abs(y + height / 2 - seat.y - seat.height / 2) < 40;
+        return isNear ? "taken" : "on the table";
+      }),
+    )
+    .toBe("taken");
+}
+
 export async function expectToFit(page: Page) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(over, "nothing runs off the side").toBeLessThanOrEqual(0);

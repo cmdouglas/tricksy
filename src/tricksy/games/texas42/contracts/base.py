@@ -72,6 +72,11 @@ class Contract(Protocol):
         """Winner of a completed trick under this contract (sevens ranks by pip distance from 7)."""
         ...
 
+    def points_needed(self, bid: Bid) -> int | None:
+        """How many of the hand's 42 points the declaring side must take to make ``bid``, or
+        ``None`` if this contract is not won on points."""
+        ...
+
     def score_hand(self, state: GameState) -> dict[Team, int] | None:
         """Marks won by each team, or ``None`` while the tricks still to come could change that.
 

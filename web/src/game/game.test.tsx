@@ -141,6 +141,7 @@ test("a finished trick stays until the next lead, and says who took it", async (
         ],
         declared_suit: null,
         winner: 1,
+        points: 1,
       },
     ],
     legal_moves: [play("6-4")],
@@ -149,12 +150,34 @@ test("a finished trick stays until the next lead, and says who took it", async (
   expect(screen.getByRole("img", { name: "bot-one played 6-1" })).toBeTruthy();
 });
 
+const taken = (winner: number, points: number) => ({
+  plays: [{ seat: winner, domino: `${points}` }],
+  declared_suit: null,
+  winner,
+  points,
+});
+
+test("the score says how many points each side has and needs", async () => {
+  show({ completed_tricks: [taken(1, 11), taken(0, 6), taken(3, 1)] });
+  const row = (side: string) => screen.getByRole("row", { name: new RegExp(`^${side}`) });
+  expect(await screen.findByRole("columnheader", { name: "Points" })).toBeTruthy();
+  expect(within(row("Us")).getByText("12").textContent).toBe("12/32");
+  expect(within(row("Them")).getByText("6").textContent).toBe("6/11");
+});
+
+test("a contract that is not won on points shows none", async () => {
+  show({ contract: "nello", trump: null, points_needed: null, completed_tricks: [taken(0, 11)] });
+  expect(await screen.findByRole("columnheader", { name: "Tricks" })).toBeTruthy();
+  expect(screen.queryByRole("columnheader", { name: "Points" })).toBeNull();
+});
+
 const LAST_HAND = {
   dealer: 3,
   bids: [],
   high_bid: { seat: 0, contract: null, points: 30, marks: null },
   declarer: 0,
   contract: "standard",
+  points_needed: { north_south: 30, east_west: 13 },
   trump: 2,
   completed_tricks: [],
   marks_won: { north_south: 0, east_west: 1 },

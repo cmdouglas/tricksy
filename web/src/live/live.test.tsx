@@ -114,6 +114,22 @@ test("moves made since the last look are shown one at a time, then the turn", as
   expect(dings()).toBe(1);
 });
 
+test("a trick just taken has its time, even if the next lead arrives at once", async () => {
+  const over = VIEWS.findIndex(
+    (view) => view.completed_tricks.length > 0 && !view.current_trick?.plays.length,
+  );
+  const { answers } = show(at(over - 3));
+  await screen.findByRole("status");
+  answers["GET /api/games/7F3AKM"] = [200, at(over)];
+  const isTaken = () => screen.getByRole("status").textContent?.includes("took the trick");
+  for (let i = 0; i < 60 && !isTaken(); i += 1) await wait(100);
+  answers["GET /api/games/7F3AKM"] = [200, at(over + 1)];
+  let time = 0;
+  for (; time < 5_000 && isTaken(); time += 100) await wait(100);
+  expect(time).toBeGreaterThanOrEqual(1_200);
+  expect(time).toBeLessThan(5_000);
+});
+
 test("a turn that was already there when the page opened makes no sound", async () => {
   localStorage.setItem("tricksy.ding", "on");
   show(at(mineAt));

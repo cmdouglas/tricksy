@@ -7,6 +7,7 @@ import pytest
 from tricksy.games.texas42.contracts import get
 from tricksy.games.texas42.dominoes import Domino
 from tricksy.games.texas42.house_rules import HouseRules
+from tricksy.games.texas42.scoring import needed_to_set
 from tricksy.games.texas42.state import (
     Bid,
     GameState,
@@ -103,6 +104,13 @@ def test_bid_set_by_one_scores_the_defending_team_one_mark() -> None:
     )
     state = _state_with_tricks(30, tricks)
     assert STANDARD.score_hand(state) == {Team.EAST_WEST: 1}
+
+
+def test_the_two_sides_cannot_both_have_what_they_need() -> None:
+    assert STANDARD.points_needed(Bid(bidder=Seat.NORTH, points=30)) == 30
+    assert needed_to_set(30) == 13
+    assert STANDARD.points_needed(Bid(bidder=Seat.NORTH, marks=2)) == 42
+    assert needed_to_set(42) == 1
 
 
 def test_a_hand_is_scored_as_soon_as_the_bid_is_out_of_reach_and_no_sooner() -> None:

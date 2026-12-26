@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Tile } from "../components/Domino";
+import { animate } from "./animate";
 import { turned, useArrangement } from "./arrangement";
 import styles from "./Hand.module.css";
 
@@ -198,9 +199,4 @@ function shift({ from, to, by, places }: Drag, index: number): Point {
   if (index > from && index <= to) return between(places, index, index - 1);
   if (index < from && index >= to) return between(places, index, index + 1);
   return { x: 0, y: 0 };
-}
-
-function animate(element: Element | null | undefined, frames: PropertyIndexedKeyframes) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  element?.animate(frames, { duration: 160, easing: "ease-out" });
 }

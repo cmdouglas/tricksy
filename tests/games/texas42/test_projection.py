@@ -326,3 +326,44 @@ def test_unseated_player_raises_key_error() -> None:
     state = new_game("g-unseated", PLAYERS, CONFIG, rng=rng)
     with pytest.raises(KeyError):
         project(state, "not-a-player")
+
+
+@pytest.mark.parametrize("contract_name", ["standard", "plunge", "nello", "sevens"])
+def test_points_taken_and_needed_say_who_has_won_the_hand(contract_name: str) -> None:
+    """The last trick, and no earlier one, takes one side to what it needs."""
+    rng = Random(3)
+    rules = HouseRules(contract_options={"plunge": {"minimum_doubles": 0}}, marks_to_win=9)
+    finished = 0
+
+    def check(before: GameState, move: Move, after: GameState) -> None:
+        nonlocal finished
+        view = project(after, PLAYERS[Seat.NORTH])
+        if view["contract"] is None:
+            assert view["points_needed"] is None
+        elif view["phase"] == "PLAYING":
+            assert (view["points_needed"] is None) == (contract_name in ("nello", "sevens"))
+            assert not _sides_there(view)
+        if after.last_hand is before.last_hand or view["last_hand"]["points_needed"] is None:
+            return
+        finished += 1
+        assert _sides_there(view["last_hand"]) == [
+            side for side, marks in view["last_hand"]["marks_won"].items() if marks
+        ]
+
+    drive_to_game_over(
+        new_game("g-points", PLAYERS, rules, rng=rng),
+        prefer_contract(contract_name),
+        rng,
+        on_transition=check,
+        max_moves=2000,
+    )
+    assert finished or contract_name in ("nello", "sevens")
+
+
+def _sides_there(hand: dict[str, Any]) -> list[str]:
+    if hand["points_needed"] is None:
+        return []
+    taken = {"north_south": 0, "east_west": 0}
+    for trick in hand["completed_tricks"]:
+        taken["east_west" if trick["winner"] % 2 else "north_south"] += trick["points"]
+    return [side for side, needed in hand["points_needed"].items() if taken[side] >= needed]

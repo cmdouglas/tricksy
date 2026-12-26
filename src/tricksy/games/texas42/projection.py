@@ -20,10 +20,24 @@ from collections.abc import Mapping
 from typing import Any
 
 from .bidding import highest_bid
+from .contracts import get as get_contract
 from .dominoes import Domino
 from .game import legal_moves as _legal_moves
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
-from .state import Bid, FinishedHand, GameState, PendingBid, PlayerId, Team, Trick, seat_of
+from .scoring import needed_to_set
+from .state import (
+    Bid,
+    FinishedHand,
+    GameState,
+    PendingBid,
+    PlayerId,
+    Seat,
+    Team,
+    Trick,
+    other_team,
+    seat_of,
+    team_of,
+)
 
 
 def _encode_domino(domino: Domino) -> str:
@@ -37,6 +51,7 @@ def _encode_trick(trick: Trick) -> dict[str, Any]:
         ],
         "declared_suit": trick.declared_suit.value if trick.declared_suit is not None else None,
         "winner": trick.winner.value if trick.winner is not None else None,
+        "points": trick.points if trick.winner is not None else None,
     }
 
 
@@ -54,11 +69,24 @@ def _encode_pending_bid(pending: PendingBid) -> dict[str, Any]:
     return {"seat": pending.bidder.value, "contract": pending.contract, "marks": pending.marks}
 
 
-def _encode_marks(marks: Mapping[Team, int]) -> dict[str, int]:
+def _encode_by_side(amounts: Mapping[Team, int]) -> dict[str, int]:
     return {
-        "north_south": marks.get(Team.NORTH_SOUTH, 0),
-        "east_west": marks.get(Team.EAST_WEST, 0),
+        "north_south": amounts.get(Team.NORTH_SOUTH, 0),
+        "east_west": amounts.get(Team.EAST_WEST, 0),
     }
+
+
+def _encode_points_needed(
+    bid: Bid | None, declarer: Seat | None, contract: str | None
+) -> dict[str, int] | None:
+    """What each side must take to win the hand, once there is a contract that is won on points."""
+    if bid is None or declarer is None or contract is None:
+        return None
+    needed = get_contract(contract).points_needed(bid)
+    if needed is None:
+        return None
+    declaring = team_of(declarer)
+    return _encode_by_side({declaring: needed, other_team(declaring): needed_to_set(needed)})
 
 
 def _encode_finished_hand(hand: FinishedHand) -> dict[str, Any]:
@@ -70,9 +98,10 @@ def _encode_finished_hand(hand: FinishedHand) -> dict[str, Any]:
         "high_bid": _encode_bid(high_bid) if high_bid is not None else None,
         "declarer": hand.declarer.value,
         "contract": hand.contract,
+        "points_needed": _encode_points_needed(high_bid, hand.declarer, hand.contract),
         "trump": hand.trump.value if hand.trump is not None else None,
         "completed_tricks": [_encode_trick(trick) for trick in hand.tricks],
-        "marks_won": _encode_marks(hand.marks_won),
+        "marks_won": _encode_by_side(hand.marks_won),
     }
 
 
@@ -111,6 +140,8 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
     once play starts, the one the declarer has to make; it is stated rather than left to clients
     because ranking bids is a rule. ``pending_bid`` is a proposal awaiting its bidder's partner,
     which is not in ``bids`` until accepted; ``declined_bids`` are the ones that were refused.
+    ``points_needed`` is what each side must take to win the hand, and each finished trick says what
+    it was worth; it is ``None`` until there is a contract, and for one not won on points.
     ``last_hand`` is the hand before this one, all of it played face up.
 
     Raises ``KeyError`` if ``player_id`` is not seated in this game, the same convention
@@ -126,7 +157,7 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
         "seat": seat.value,
         "dealer": hand.dealer.value if hand is not None else None,
         "to_act": state.to_act.value if state.to_act is not None else None,
-        "marks": _encode_marks(state.marks),
+        "marks": _encode_by_side(state.marks),
         "bids": [_encode_bid(bid) for bid in hand.bids] if hand is not None else [],
         "high_bid": _encode_bid(high_bid) if high_bid is not None else None,
         "pending_bid": (
@@ -143,6 +174,11 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
             hand.declarer.value if hand is not None and hand.declarer is not None else None
         ),
         "contract": hand.contract if hand is not None else None,
+        "points_needed": (
+            _encode_points_needed(high_bid, hand.declarer, hand.contract)
+            if hand is not None
+            else None
+        ),
         "trump": hand.trump.value if hand is not None and hand.trump is not None else None,
         "hand": (
             [_encode_domino(domino) for domino in hand.hands[seat]] if hand is not None else None

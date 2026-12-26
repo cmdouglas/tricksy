@@ -14,6 +14,7 @@ from enum import IntEnum, StrEnum
 
 from .dominoes import Domino
 from .house_rules import HouseRules
+from .scoring import POINT_PER_TRICK, count_of
 from .suits import Suit, Trump
 
 type PlayerId = str
@@ -95,6 +96,11 @@ class Trick:
     #: this rides on the trick rather than being derived.
     declared_suit: Suit | None = None
     winner: Seat | None = None
+
+    @property
+    def points(self) -> int:
+        """What a finished trick is worth to the side that took it."""
+        return count_of(tuple(play.domino for play in self.plays)) + POINT_PER_TRICK
 
 
 @dataclass(frozen=True, slots=True)

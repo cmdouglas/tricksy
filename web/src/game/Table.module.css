@@ -26,6 +26,10 @@
 .score td {
   font-weight: 600;
 }
+.needed {
+  font-weight: 400;
+  opacity: 0.8;
+}
 .contract {
   display: grid;
   text-align: right;

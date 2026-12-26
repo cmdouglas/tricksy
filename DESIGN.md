@@ -141,6 +141,8 @@ Current state is derived by replaying events from the last snapshot (or from scr
 
 The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place. It includes the auction: every bid and pass, the bid currently winning (and later the one to make), and a plunge awaiting confirmation (section 13.1).
 
+Once there is a contract that is won on points, `points_needed` says what each side must take to win the hand (30 and 13 for a bid of 30), and every finished trick carries its `points`. Clients add those up; how a trick or a bid is counted stays a rule of the engine. It is `None` for nello and sevens, which are won on tricks alone.
+
 It also includes `last_hand`: the auction, contract, tricks and marks won of the hand before this one. The move that ends a hand deals the next in the same step, so otherwise nobody would see the last tile or the result. All of it was played face up. Tiles that were never played, because the hand ended early or nello's partner sat out, are not in it, and are not kept in the state either.
 
 ## 5. Domain / Rules Engine

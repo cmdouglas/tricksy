@@ -155,11 +155,24 @@ def _render_view(view: dict[str, Any]) -> str:
         "current trick:",
         _render_trick(view["current_trick"]),
         f"completed tricks: {len(view['completed_tricks'])}",
+        *_render_points(view),
         "",
         "legal moves:",
         render_legal_moves(view["legal_moves"], view["game_id"]),
     ]
     return "\n".join(lines)
+
+
+def _render_points(view: dict[str, Any]) -> list[str]:
+    """``points: NS 13/30 - EW 2/13``: taken, and needed to win the hand. None if it is not won on
+    points."""
+    needed = view.get("points_needed")
+    if needed is None:
+        return []
+    taken = [0, 0]
+    for trick in view["completed_tricks"]:
+        taken[trick["winner"] % 2] += trick["points"]
+    return [f"points: NS {taken[0]}/{needed['north_south']} - EW {taken[1]}/{needed['east_west']}"]
 
 
 def _render_last_hand(hand: dict[str, Any] | None) -> list[str]:
