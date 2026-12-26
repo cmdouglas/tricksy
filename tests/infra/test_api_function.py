@@ -31,6 +31,9 @@ def test_function_environment(template: Template) -> None:
     env = props["Environment"]["Variables"]
     assert "TRICKSY_TABLE_NAME" in env
     assert "TRICKSY_DYNAMODB_ENDPOINT" not in env
+    # Without this, verification and password reset emails would go to the log.
+    assert env["TRICKSY_EMAIL_SENDER"] == "ses"
+    assert env["TRICKSY_SES_FROM_ADDRESS"]
 
 
 def test_function_has_dynamodb_read_write_policy(template: Template) -> None:

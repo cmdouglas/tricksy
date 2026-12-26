@@ -27,6 +27,7 @@ from .messages import render_invite
 from .records import transition_from_record
 from .sender import EmailSender, get_sender
 from .turn_queue import Turn, TurnQueue, default_queue
+from .web import web_url
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
@@ -141,6 +142,7 @@ def _send_invite(table: Table, sender: EmailSender, invite: Notification) -> Non
                 "game_id": invite.game_id,
                 "recipient_username": player.username,
                 "invited_by": invite.invited_by,
+                "web_url": web_url(),
             }
         )
         sender.send(to, subject, body)

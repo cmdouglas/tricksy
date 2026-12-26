@@ -16,13 +16,14 @@ clients.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from .bidding import highest_bid
 from .dominoes import Domino
 from .game import legal_moves as _legal_moves
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
-from .state import Bid, GameState, PendingBid, PlayerId, Team, Trick, seat_of
+from .state import Bid, FinishedHand, GameState, PendingBid, PlayerId, Team, Trick, seat_of
 
 
 def _encode_domino(domino: Domino) -> str:
@@ -51,6 +52,28 @@ def _encode_bid(bid: Bid) -> dict[str, Any]:
 
 def _encode_pending_bid(pending: PendingBid) -> dict[str, Any]:
     return {"seat": pending.bidder.value, "contract": pending.contract, "marks": pending.marks}
+
+
+def _encode_marks(marks: Mapping[Team, int]) -> dict[str, int]:
+    return {
+        "north_south": marks.get(Team.NORTH_SOUTH, 0),
+        "east_west": marks.get(Team.EAST_WEST, 0),
+    }
+
+
+def _encode_finished_hand(hand: FinishedHand) -> dict[str, Any]:
+    """Under the names the same things have for the hand in progress."""
+    high_bid = highest_bid(hand.bids)
+    return {
+        "dealer": hand.dealer.value,
+        "bids": [_encode_bid(bid) for bid in hand.bids],
+        "high_bid": _encode_bid(high_bid) if high_bid is not None else None,
+        "declarer": hand.declarer.value,
+        "contract": hand.contract,
+        "trump": hand.trump.value if hand.trump is not None else None,
+        "completed_tricks": [_encode_trick(trick) for trick in hand.tricks],
+        "marks_won": _encode_marks(hand.marks_won),
+    }
 
 
 def _encode_move(move: Move) -> dict[str, Any]:
@@ -84,6 +107,7 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
     once play starts, the one the declarer has to make; it is stated rather than left to clients
     because ranking bids is a rule. ``pending_bid`` is a proposal awaiting its bidder's partner,
     which is not in ``bids`` until accepted; ``declined_bids`` are the ones that were refused.
+    ``last_hand`` is the hand before this one, all of it played face up.
 
     Raises ``KeyError`` if ``player_id`` is not seated in this game, the same convention
     :func:`tricksy.games.texas42.state.seat_of` uses elsewhere in the engine.
@@ -98,10 +122,7 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
         "seat": seat.value,
         "dealer": hand.dealer.value if hand is not None else None,
         "to_act": state.to_act.value if state.to_act is not None else None,
-        "marks": {
-            "north_south": state.marks.get(Team.NORTH_SOUTH, 0),
-            "east_west": state.marks.get(Team.EAST_WEST, 0),
-        },
+        "marks": _encode_marks(state.marks),
         "bids": [_encode_bid(bid) for bid in hand.bids] if hand is not None else [],
         "high_bid": _encode_bid(high_bid) if high_bid is not None else None,
         "pending_bid": (
@@ -125,6 +146,9 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
         "current_trick": _encode_trick(hand.current_trick) if hand is not None else None,
         "completed_tricks": (
             [_encode_trick(trick) for trick in hand.completed_tricks] if hand is not None else []
+        ),
+        "last_hand": (
+            _encode_finished_hand(state.last_hand) if state.last_hand is not None else None
         ),
         "legal_moves": [_encode_move(move) for move in _legal_moves(state, player_id)],
     }

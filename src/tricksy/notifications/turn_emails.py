@@ -13,6 +13,7 @@ from .handler import default_table, recipient_email
 from .messages import render_your_turn
 from .sender import EmailSender, get_sender
 from .turn_queue import Turn
+from .web import web_url
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
@@ -40,7 +41,7 @@ def send_if_waiting(table: Table, sender: EmailSender, turn: Turn) -> None:
     if to is None:
         return
     subject, body = render_your_turn(
-        {"game_id": turn.game_id, "recipient_username": player.username}
+        {"game_id": turn.game_id, "recipient_username": player.username, "web_url": web_url()}
     )
     sender.send(to, subject, body)
     # After the send, so that one that failed is tried again when the queue redelivers it.

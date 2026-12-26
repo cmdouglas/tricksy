@@ -6,6 +6,7 @@ games and asserting no tile held by another seat ever appears in it.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from random import Random
 from typing import Any
 
@@ -14,7 +15,7 @@ import pytest
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.game import apply_move, legal_moves, new_game
 from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid
+from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid, PlayDomino
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import GameState, Phase, Seat
 
@@ -78,8 +79,52 @@ def test_no_foreign_tile_ever_appears_in_a_projection(contract_name: str) -> Non
         for seat in Seat:
             hidden = _hidden_tiles(state, seat)
             projected = project(state, player_of(seat))
+            # The last hand used the same 28 tiles, so it is checked on its own below.
+            del projected["last_hand"]
             leaked = hidden & set(_walk_strings(projected))
             assert not leaked, f"{contract_name}, seat {seat}: leaked {leaked}"
+
+
+@pytest.mark.parametrize("contract_name", ["standard", "nello", "sevens"])
+def test_the_last_hand_shows_what_was_played_and_nothing_else(contract_name: str) -> None:
+    rng = Random(1)
+    config = replace(CONFIG, marks_to_win=7)
+    finished = 0
+
+    def check(before: GameState, move: Move, after: GameState) -> None:
+        nonlocal finished
+        assert after.hand is not before.hand or after.last_hand is before.last_hand
+        if after.last_hand is before.last_hand:
+            return
+        finished += 1
+        assert before.hand is not None and isinstance(move, PlayDomino)
+        tricks = (*before.hand.completed_tricks, before.hand.current_trick)
+        played = {str(play.domino) for trick in tricks for play in trick.plays} | {str(move.domino)}
+        for seat in Seat:
+            shown = project(after, player_of(seat))["last_hand"]
+            assert set(_walk_strings(shown)) - {before.hand.contract} == played
+            assert shown["contract"] == before.hand.contract
+            assert shown["declarer"] == before.hand.declarer
+            assert len(shown["completed_tricks"]) == 7
+            gained = {
+                side: total - project(before, player_of(seat))["marks"][side]
+                for side, total in project(after, player_of(seat))["marks"].items()
+            }
+            assert shown["marks_won"] == gained
+
+    drive_to_game_over(
+        new_game("g-last", PLAYERS, config, rng=rng),
+        prefer_contract(contract_name),
+        rng,
+        on_transition=check,
+        max_moves=1000,
+    )
+    assert finished >= 2, "both a hand that dealt another and the one that ended the game"
+
+
+def test_there_is_no_last_hand_during_the_first() -> None:
+    state = new_game("g-first", PLAYERS, CONFIG, rng=Random(1))
+    assert project(state, player_of(Seat.NORTH))["last_hand"] is None
 
 
 def test_own_hand_matches_state() -> None:

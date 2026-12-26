@@ -1297,14 +1297,17 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - The game-over email is gone
 - **Fixed on the way**: marking a withdrawn invitation as dealt with brought part of it back
 
-### 8.2 What the server has to add
+### 8.2 What the server has to add — done
 
 - `last_hand` on `GameState` and in the view: the finished hand's bids, contract, tricks and result,
-  since a new hand is dealt in the same step. Older games decode as having none
-- `POST /web/sessions` and `POST /web/players`, which sign in with a cookie
-- Links to the site in emails, from `TRICKSY_WEB_URL` and never from the request
-- **To fix**: on AWS the API function has no email settings, so verification and password reset mails
-  are printed to its log rather than sent
+  since a new hand is dealt in the same step. Older games decode as having none. The CLI shows it as one
+  line
+- `POST /web/players` and `POST /web/sessions`, which sign in with a cookie (DESIGN.md §6.1)
+- Links to the site in emails, from `TRICKSY_WEB_URL` and never from the request. Nothing sets it yet:
+  Compose does in 8.3 and AWS in 8.7. The links go to `/games/<code>`, `/verify-email#<token>` and
+  `/reset-password#<token>`
+- **Fixed on the way**: on AWS the API function had no email settings, so verification and password reset
+  emails would have been printed to its log rather than sent
 
 ### 8.3 The web app, and accounts
 
@@ -1324,6 +1327,8 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 
 - Add, verify, mute and remove an address; reset a password. A mailed link needs a button press to use
   its token, so a mail scanner cannot spend it
+- Say so when an address cannot be mailed. In SES's sandbox that is any address not verified in AWS, and
+  today the request fails with a 500
 
 ### 8.7 On AWS
 

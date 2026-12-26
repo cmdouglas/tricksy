@@ -79,8 +79,15 @@ class SignInRequest(_Strict):
     device_label: str = Field(default="", max_length=64)
 
 
+class SignedInResponse(BaseModel):
+    """A browser signed in. Its token is in the cookie and nowhere a page's scripts can read."""
+
+    player_id: PlayerId
+    username: str
+
+
 class TokenResponse(BaseModel):
-    """The one time a token's plaintext exists outside the client (DESIGN.md §6.1)."""
+    """The one time a token's plaintext is in a response body (DESIGN.md §6.1)."""
 
     player_id: PlayerId
     username: str

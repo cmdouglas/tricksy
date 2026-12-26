@@ -149,6 +149,7 @@ def _render_view(view: dict[str, Any]) -> str:
         f"phase: {view['phase']}",
         f"dealer: {_seat_name(view['dealer'])}",
         f"marks: NS {marks['north_south']} - EW {marks['east_west']}",
+        *_render_last_hand(view.get("last_hand")),
         f"declarer: {_seat_name(view['declarer'])}  contract: {contract}  trump: {trump}",
         f"high bid: {high_bid_label}",
         f"to_act: {_seat_name(to_act)}{suffix}",
@@ -166,6 +167,23 @@ def _render_view(view: dict[str, Any]) -> str:
         render_legal_moves(view["legal_moves"], view["game_id"]),
     ]
     return "\n".join(lines)
+
+
+def _render_last_hand(hand: dict[str, Any] | None) -> list[str]:
+    """One line on how the hand before this one came out, or none during the first."""
+    if hand is None:
+        return []
+    side, marks = max(hand["marks_won"].items(), key=lambda won: won[1])
+    declaring_side = "north_south" if hand["declarer"] % 2 == 0 else "east_west"
+    bid = hand["high_bid"]
+    # A bid that names its contract says so itself.
+    contract = f"{hand['contract']}, " if bid["contract"] is None else ""
+    return [
+        f"last hand: {_seat_name(hand['declarer'])} bid {_bid_label(bid)} "
+        f"({contract}{_trump_label(hand['trump'])}) and "
+        f"{'made it' if side == declaring_side else 'was set'}: "
+        f"{'NS' if side == 'north_south' else 'EW'} +{marks}"
+    ]
 
 
 def _render_hand(hand: list[str] | None) -> str:

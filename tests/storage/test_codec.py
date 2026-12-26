@@ -153,6 +153,13 @@ def test_game_state_round_trips_across_a_full_game(contract_name: str) -> None:
         assert decode_game_state(encode_game_state(snapshot)) == snapshot
 
 
+def test_a_game_stored_before_last_hand_decodes_without_one() -> None:
+    state = new_game("g-older", PLAYERS, HouseRules(), rng=Random(0))
+    stored = encode_game_state(state)
+    del stored["last_hand"]
+    assert decode_game_state(stored) == state
+
+
 def test_a_declined_plunge_round_trips_and_older_hands_decode_without_one() -> None:
     config = HouseRules(contract_options={"plunge": {"minimum_doubles": 0}})
     state = new_game("g-declined", PLAYERS, config, rng=Random(0))

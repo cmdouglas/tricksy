@@ -141,6 +141,8 @@ Current state is derived by replaying events from the last snapshot (or from scr
 
 The full `STATE` item is never returned to a client directly. A `project(state, playerId)` function in the domain layer strips other players' hands and the undealt boneyard, and adds derived fields useful to a client (whose turn it is, legal moves for the requesting player if it's their turn, current trick, score history). All clients — CLI now, web/app/bot later — consume this projected view, so hidden-information rules live in exactly one place. It includes the auction: every bid and pass, the bid currently winning (and later the one to make), and a plunge awaiting confirmation (section 13.1).
 
+It also includes `last_hand`: the auction, contract, tricks and marks won of the hand before this one. The move that ends a hand deals the next in the same step, so otherwise nobody would see the last tile or the result. All of it was played face up. The tiles nello's sitting-out partner never played are not in it, and are not kept in the state either.
+
 ## 5. Domain / Rules Engine
 
 Structured as a pure library, independent of AWS, with these components:
@@ -274,6 +276,7 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `POST /players` - register: username + password, returns the player id and a first token
 - `POST /sessions` - sign in on a device, returns a bearer token
 - `DELETE /sessions/current` - sign out, revoking this device's token
+- `POST /web/players`, `POST /web/sessions` - the first two for a browser: the token goes in a cookie
 - `GET /players/me` - own profile, contact channels, and active devices
 - `POST /players/me/contacts` - add a contact channel, unverified
 - `GET /players/me/contacts` - list my channels with their verified and notify flags
@@ -322,6 +325,12 @@ Minting for MVP is **username + password**, hashed with `hashlib.scrypt` from th
 library. Passwords get a deliberately slow hash; tokens, being high-entropy random values, get
 sha256, which is the appropriate choice for each. Nothing here needs a dependency or an external
 service, so the whole auth path is testable offline.
+
+**A browser keeps its token in a cookie.** `POST /web/players` and `POST /web/sessions` do what their
+namesakes do but put the token in an `HttpOnly`, `SameSite=Strict` cookie and leave it out of the
+response, so no script on the page can read it and no other site can use it. It is the same kind of
+token, revoked in the same way, and an `Authorization` header is used before it. The cookie is `Secure`
+unless `TRICKSY_WEB_URL` says that the site is on plain `http`, as it is on a developer's machine.
 
 **Contact channels are managed after signup, and verified before use.** A channel starts
 unverified; `POST /players/me/contacts/{address}/verification` mails a single-use token, and
@@ -581,6 +590,10 @@ redelivery finds the mark. It is written after the send, so a failed send is ret
 goes only to a contact channel that is `verified` and not muted (section 6.1), which is what makes
 email verification part of this phase rather than a later nicety: it is the gate on who the server is
 willing to write to.
+
+Emails link to the site when `TRICKSY_WEB_URL` says where it is, beside the CLI command. It is never
+worked out from the request, whose sender could then have a reset token mailed inside a link to their own
+site. A token follows a `#` in its link, which keeps it out of access logs.
 
 There was a game-over email until ROADMAP.md 8.1. The end of a game asks nothing of anybody, and
 whoever wants to know will look.

@@ -120,7 +120,7 @@ def test_send_permission_covers_sender_and_sandbox_recipients(template: Template
         for statement in policy["Properties"]["PolicyDocument"]["Statement"]
         if statement["Action"] == "ses:SendEmail"
     ]
-    assert len(statements) == 2  # the notifier's and the turn emails'
+    assert len(statements) == 3  # the API's, the notifier's and the turn emails'
     for statement in statements:
         # The domain identity plus one per dogfood recipient.
         assert len(statement["Resource"]) == 3

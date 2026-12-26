@@ -18,6 +18,7 @@ from .errors import IllegalMove, OutOfTurn
 from .house_rules import HouseRules
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
 from .state import (
+    FinishedHand,
     GameId,
     GameState,
     HandState,
@@ -185,7 +186,7 @@ def _legal_trumps(config: HouseRules) -> tuple[Suit, ...]:
 
 def _complete_hand(state: GameState, rng: Random) -> GameState:
     hand = state.hand
-    assert hand is not None and hand.contract is not None
+    assert hand is not None and hand.contract is not None and hand.declarer is not None
     contract = get_contract(hand.contract)
 
     marks_won = contract.score_hand(state)
@@ -193,14 +194,26 @@ def _complete_hand(state: GameState, rng: Random) -> GameState:
     for team, amount in marks_won.items():
         new_marks[team] = new_marks.get(team, 0) + amount
 
+    state = replace(
+        state,
+        marks=new_marks,
+        last_hand=FinishedHand(
+            dealer=hand.dealer,
+            bids=hand.bids,
+            declarer=hand.declarer,
+            contract=hand.contract,
+            trump=hand.trump,
+            tricks=hand.completed_tricks,
+            marks_won=marks_won,
+        ),
+    )
     if any(total >= state.config.marks_to_win for total in new_marks.values()):
-        return replace(state, marks=new_marks, phase=Phase.GAME_OVER, hand=None, to_act=None)
+        return replace(state, phase=Phase.GAME_OVER, hand=None, to_act=None)
 
     next_dealer = Seat((hand.dealer + 1) % 4)
     next_hand = _deal_hand(state.config, next_dealer, rng)
     return replace(
         state,
-        marks=new_marks,
         phase=Phase.BIDDING,
         hand=next_hand,
         to_act=Seat((next_dealer + 1) % 4),
