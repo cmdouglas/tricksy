@@ -15,6 +15,7 @@ from tricksy.games.texas42.events import (
     HandDealt,
     Passed,
 )
+from tricksy.games.texas42.house_rules import STANDARD_CONTRACT
 from tricksy.games.texas42.moves import (
     ConfirmBid,
     DeclareContract,
@@ -28,8 +29,7 @@ from tricksy.games.texas42.state import GameState, HandState, Seat
 
 def event_for_move(state: GameState, move: Move) -> Event:
     """The event ``move`` produces, given the state it was applied to. ``state`` is only needed
-    for ``DeclareContract``: ``ContractDeclared.contract`` isn't on the move, since the engine
-    already knows it from the bidding that just resolved (``state.hand.contract``)."""
+    for ``DeclareContract``, which may leave its contract unsaid when the bidding settled it."""
     if isinstance(move, PlaceBid):
         return BidPlaced(
             actor=move.actor, contract=move.contract, points=move.points, marks=move.marks
@@ -40,8 +40,9 @@ def event_for_move(state: GameState, move: Move) -> Event:
         return BidConfirmed(actor=move.actor, accept=move.accept)
     if isinstance(move, DeclareContract):
         hand = state.hand
-        assert hand is not None and hand.contract is not None
-        return ContractDeclared(actor=move.actor, contract=hand.contract, trump=move.trump)
+        assert hand is not None
+        contract = move.contract or hand.contract or STANDARD_CONTRACT
+        return ContractDeclared(actor=move.actor, contract=contract, trump=move.trump)
     if isinstance(move, PlayDomino):
         return DominoPlayed(actor=move.actor, domino=move.domino, declared_suit=move.declared_suit)
     raise TypeError(f"unknown move type: {move!r}")

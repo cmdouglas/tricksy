@@ -19,9 +19,9 @@ from tricksy.games.texas42.dominoes import FULL_SET, Domino
 from tricksy.games.texas42.errors import IllegalMove
 from tricksy.games.texas42.game import apply_move, new_game
 from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import ConfirmBid, PlaceBid
+from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Pass, PlaceBid
 from tricksy.games.texas42.projection import project
-from tricksy.games.texas42.state import GameState, PendingBid, Seat, Trick
+from tricksy.games.texas42.state import Bid, GameState, PendingBid, Seat, Trick
 
 from ..games.texas42._helpers import PLAYERS, player_of
 from ._helpers import CONTRACTS, config_for, random_hand
@@ -54,7 +54,11 @@ def _could_have_happened(state: GameState, hands: list[int]) -> bool:
     if any(len(tiles) != 7 for tiles in held.values()):
         return False
 
-    for bid in hand.bids:
+    named = [bid for bid in hand.bids if bid.contract is not None]
+    if hand.contract is not None and hand.declarer is not None:
+        # Naming it after the auction shows as much as naming it in the bid.
+        named.append(Bid(hand.declarer, contract=hand.contract, marks=7))
+    for bid in named:
         if bid.contract is not None:
             try:
                 get_contract(bid.contract).validate_bid(bid, tuple(held[bid.bidder]), state.config)
@@ -146,29 +150,31 @@ def test_a_declined_plunge_still_shows_the_doubles() -> None:
     assert _knowledge(state, Seat.NORTH).min_doubles == (0, 1, 0, 0)
 
 
-@pytest.mark.parametrize("contract", ["plunge", "splash"])
-def test_a_doubles_bid_is_remembered_even_when_it_is_outbid(contract: str) -> None:
-    rng = Random(12)
+def _doubles_game(seed: int) -> GameState:
+    """East to bid, holding the four doubles that plunge and splash ask for here."""
+    rng = Random(seed)
     config = HouseRules(
         enabled_contracts=frozenset(CONTRACTS),
         contract_options={
-            "plunge": {"minimum_doubles": 4, "minimum_marks": 1},
-            "splash": {"minimum_doubles": 4, "minimum_marks": 1},
+            name: {"minimum_doubles": 4, "minimum_marks": 1} for name in ("plunge", "splash")
         },
     )
-    bid = PlaceBid(actor=player_of(Seat.EAST), contract=contract, points=None, marks=1)
     while True:
         state = new_game("g-doubles", PLAYERS, config, rng=rng)
         assert state.hand is not None
         if sum(d.is_double for d in state.hand.hands[Seat.EAST]) >= 4:
-            break
+            return state
+
+
+def test_a_plunge_shows_its_doubles_even_when_it_is_outbid() -> None:
+    rng = Random(12)
+    state = _doubles_game(12)
+    bid = PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=1)
     state = apply_move(state, bid, rng=rng)
-    if contract == "plunge":
-        assert state.hand is not None and isinstance(state.hand.pending_bid, PendingBid)
-        assert _knowledge(state, Seat.WEST).min_doubles[Seat.EAST] == 4
-        state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=True), rng=rng)
-    outbid = PlaceBid(actor=player_of(Seat.SOUTH), contract="nello", points=None, marks=2)
-    state = apply_move(state, outbid, rng=rng)
+    assert state.hand is not None and isinstance(state.hand.pending_bid, PendingBid)
+    assert _knowledge(state, Seat.WEST).min_doubles[Seat.EAST] == 4
+    state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=True), rng=rng)
+    state = apply_move(state, PlaceBid(actor=player_of(Seat.SOUTH), marks=2), rng=rng)
 
     knowledge = _knowledge(state, Seat.WEST)
     assert knowledge.min_doubles == (0, 4, 0, 0)
@@ -176,6 +182,18 @@ def test_a_doubles_bid_is_remembered_even_when_it_is_outbid(contract: str) -> No
     for _ in range(50):
         east = sampler.sample(rng)[Seat.EAST]
         assert sum(FULL_SET[tile].is_double for tile in tiles_in(east)) >= 4
+
+
+def test_a_splash_shows_its_doubles_only_once_it_is_named() -> None:
+    rng = Random(12)
+    state = _doubles_game(12)
+    state = apply_move(state, PlaceBid(actor=player_of(Seat.EAST), marks=1), rng=rng)
+    for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
+        assert _knowledge(state, Seat.WEST).min_doubles == (0, 0, 0, 0)
+        state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
+    splash = DeclareContract(actor=player_of(Seat.EAST), contract="splash")
+    state = apply_move(state, splash, rng=rng)
+    assert _knowledge(state, Seat.WEST).min_doubles == (0, 4, 0, 0)
 
 
 def test_contradictory_knowledge_raises_rather_than_guessing() -> None:

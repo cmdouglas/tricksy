@@ -73,7 +73,7 @@ def _move_for_event(event: Event) -> Move:
     if isinstance(event, BidConfirmed):
         return ConfirmBid(actor=event.actor, accept=event.accept)
     if isinstance(event, ContractDeclared):
-        return DeclareContract(actor=event.actor, trump=event.trump)
+        return DeclareContract(actor=event.actor, contract=event.contract, trump=event.trump)
     if isinstance(event, DominoPlayed):
         return PlayDomino(actor=event.actor, domino=event.domino, declared_suit=event.declared_suit)
     raise TypeError(f"{event!r} is not a move-driven event")

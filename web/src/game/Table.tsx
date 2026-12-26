@@ -16,6 +16,7 @@ import {
   sideOf,
   suitName,
   trumpName,
+  unnamedContract,
 } from "./words";
 
 /** A game in play, or just over, as the player in `view.seat` sees it. */
@@ -72,6 +73,7 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
   const tricks = (side: string) =>
     view.completed_tricks.filter((t) => t.winner !== null && sideOf(t.winner) === side).length;
   const playing = view.phase === "PLAYING";
+  const special = view.high_bid && unnamedContract(view.high_bid, view.contract);
   return (
     <div className={styles.score}>
       <table>
@@ -98,7 +100,12 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
             <span>
               {atStart(name(view.declarer))} bid <strong>{bidName(view.high_bid)}</strong>
             </span>
-            {playing && (
+            {special && (
+              <span>
+                Playing <strong>{special}</strong>
+              </span>
+            )}
+            {playing && (view.trump !== null || !special) && (
               <span>
                 {view.trump === null ? "No trump" : "Trump: "}
                 {view.trump !== null && <strong>{trumpName(view.trump)}</strong>}

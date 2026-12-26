@@ -277,8 +277,9 @@ class GameInvitesResponse(BaseModel):
 
 
 class BidBody(_Strict):
-    """A numeric bid (30-42) or a mark bid naming its contract. Which combinations are legal is
-    the auction's business, not this model's."""
+    """A numeric bid (30-42) or a mark bid, which names a contract only for plunge.
+
+    Which combinations are legal is the auction's business, not this model's."""
 
     kind: Literal["BID"] = "BID"
     contract: str | None = None
@@ -308,11 +309,15 @@ class ConfirmBidBody(_Strict):
 
 
 class DeclareContractBody(_Strict):
+    """What the winner of the auction will play. ``contract`` may be left out when the bid settled
+    it, and otherwise means standard."""
+
     kind: Literal["DECLARE_CONTRACT"] = "DECLARE_CONTRACT"
+    contract: str | None = None
     trump: Suit | None = None
 
     def to_move(self, actor: PlayerId) -> Move:
-        return DeclareContract(actor=actor, trump=self.trump)
+        return DeclareContract(actor=actor, contract=self.contract, trump=self.trump)
 
 
 class PlayDominoBody(_Strict):

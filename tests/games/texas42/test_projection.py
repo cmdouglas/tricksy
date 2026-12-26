@@ -12,14 +12,30 @@ from typing import Any
 
 import pytest
 
+from tricksy.games.texas42.contracts import available
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.game import apply_move, legal_moves, new_game
 from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid, PlayDomino
+from tricksy.games.texas42.moves import (
+    ConfirmBid,
+    DeclareContract,
+    Move,
+    Pass,
+    PlaceBid,
+    PlayDomino,
+)
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import GameState, Phase, Seat
 
-from ._helpers import PLAYERS, drive_to_game_over, first_option, player_of, prefer_contract
+from ._helpers import (
+    PLAYERS,
+    custom_deal,
+    drive_to_game_over,
+    first_option,
+    make_game,
+    player_of,
+    prefer_contract,
+)
 
 CONFIG = HouseRules(
     enabled_contracts=frozenset({"standard", "nello", "plunge", "sevens"}), marks_to_win=1
@@ -243,13 +259,43 @@ def test_every_seat_sees_the_auction_as_it_unfolds_and_through_play() -> None:
     _assert_auction(state, bids=bids, high_bid=east)
 
     # Any mark bid outranks any points bid, which is why ``high_bid`` is the engine's answer.
-    act(PlaceBid(actor=player_of(Seat.WEST), contract="nello", points=None, marks=1))
-    west = _bid_view(Seat.WEST, contract="nello", marks=1)
+    act(PlaceBid(actor=player_of(Seat.WEST), marks=1))
+    west = _bid_view(Seat.WEST, marks=1)
     _assert_auction(state, bids=[*bids, west], high_bid=west)
 
     act(Pass(actor=player_of(Seat.NORTH)))
-    assert state.phase is Phase.PLAYING
-    _assert_auction(state, bids=[*bids, west, _bid_view(Seat.NORTH)], high_bid=west)
+    assert state.phase is Phase.DECLARING
+    bids = [*bids, west, _bid_view(Seat.NORTH)]
+    _assert_auction(state, bids=bids, high_bid=west)
+    assert project(state, player_of(Seat.NORTH))["contract"] is None
+
+    act(DeclareContract(actor=player_of(Seat.WEST), contract="nello"))
+    _assert_auction(state, bids=bids, high_bid=west)
+    assert project(state, player_of(Seat.NORTH))["contract"] == "nello"
+
+
+def test_nobody_else_can_tell_what_a_mark_bid_is_for() -> None:
+    """West holds a hand made for nello, then one made for trumps. After the same bid the others see
+    the same thing, right up to West's own choice."""
+    config = HouseRules(enabled_contracts=frozenset(available()))
+    low = tuple(parse(t) for t in ["0-0", "1-0", "2-0", "2-1", "3-0", "3-1", "3-2"])
+    fours = tuple(parse(t) for t in ["4-4", "6-4", "5-4", "4-3", "4-2", "4-1", "6-6"])
+    seen = []
+    for hand in (low, fours):
+        state = make_game(custom_deal(west=hand), config=config, dealer=Seat.SOUTH)
+        state = apply_move(state, PlaceBid(actor=player_of(Seat.WEST), marks=2), rng=Random(0))
+        views = []
+        for seat in (Seat.NORTH, Seat.EAST, Seat.SOUTH, None):
+            if seat is not None:
+                view = project(state, player_of(seat))
+                views.append({k: v for k, v in view.items() if k not in ("hand", "legal_moves")})
+                state = apply_move(state, Pass(actor=player_of(seat)), rng=Random(0))
+        assert state.phase is Phase.DECLARING
+        view = project(state, player_of(Seat.NORTH))
+        assert view["legal_moves"] == []
+        views.append({k: v for k, v in view.items() if k != "hand"})
+        seen.append(views)
+    assert seen[0] == seen[1]
 
 
 @pytest.mark.parametrize("accept", [True, False])

@@ -16,7 +16,8 @@ from .suits import Suit, Trump
 
 @dataclass(frozen=True, slots=True)
 class PlaceBid:
-    """A numeric bid (30-42) or a mark bid for ``contract``."""
+    """A numeric bid (30-42) or a mark bid. ``contract`` is only for one the partner must confirm
+    (plunge); any other is named after winning, so a mark bid says nothing of what it is for."""
 
     actor: PlayerId
     contract: str | None = None
@@ -45,10 +46,16 @@ class ConfirmBid:
 
 @dataclass(frozen=True, slots=True)
 class DeclareContract:
-    """Post-auction declaration: trump choice, nello partner sit-out, plunge trump pick."""
+    """What the hand will be played as, named once the auction is won.
+
+    ``contract`` of ``None`` means the one the bid settled, or standard if it settled none.
+    ``trump`` is ``None`` for a contract without one, and for one whose trump the bidder's partner
+    names next (splash).
+    """
 
     actor: PlayerId
     trump: Trump = None
+    contract: str | None = None
     kind: Literal["DECLARE_CONTRACT"] = "DECLARE_CONTRACT"
 
 

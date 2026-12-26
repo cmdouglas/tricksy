@@ -8,9 +8,10 @@ from itertools import product
 from random import Random
 
 from tricksy.games.texas42.contracts import available
+from tricksy.games.texas42.contracts import get as get_contract
 from tricksy.games.texas42.game import apply_move, legal_moves, new_game
 from tricksy.games.texas42.house_rules import AllowDeclaredLead, HouseRules
-from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid
+from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid
 from tricksy.games.texas42.state import GameState, Phase
 
 from ..games.texas42._helpers import PLAYERS, player_of
@@ -57,12 +58,20 @@ def hand_ready_to_play(contract: str, config: HouseRules, rng: Random) -> GameSt
         options = legal_moves(state, player_of(state.to_act))
         choice: list[Move]
         if state.phase is Phase.DECLARING:
-            choice = list(options)
+            choice = [
+                m for m in options if isinstance(m, DeclareContract) and m.contract == contract
+            ]
         elif isinstance(options[0], ConfirmBid):
             choice = [m for m in options if isinstance(m, ConfirmBid) and m.accept]
         elif turns == passes_first:
-            wanted = None if contract == "standard" else contract
-            choice = [m for m in options if isinstance(m, PlaceBid) and m.contract == wanted]
+            named = contract if get_contract(contract).requires_partner_confirmation() else None
+            choice = [
+                m
+                for m in options
+                if isinstance(m, PlaceBid)
+                and m.contract == named
+                and (contract == "standard" or m.marks is not None)
+            ]
         else:
             choice = [m for m in options if isinstance(m, Pass)]
         if not choice:

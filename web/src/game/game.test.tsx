@@ -113,13 +113,19 @@ const AUCTION: Partial<View> = {
 test("bidding offers what is legal, special contracts too", async () => {
   const { user, moves } = show({
     ...AUCTION,
-    legal_moves: [bid(null, 31, null), bid("nello_low", null, 1), { kind: "PASS" }],
+    legal_moves: [
+      bid(null, 31, null),
+      bid(null, null, 2),
+      bid("plunge", null, 4),
+      { kind: "PASS" },
+    ],
   });
   expect(await screen.findByText("Your turn to bid.")).toBeTruthy();
-  const group = screen.getByRole("group", { name: "Nello low, in marks" });
-  await user.click(within(group).getByRole("button", { name: "nello low, 1 mark" }));
-  await user.click(screen.getByRole("button", { name: "Bid nello low, 1 mark" }));
-  expect(moves()[0]?.body).toEqual(bid("nello_low", null, 1));
+  expect(screen.getByRole("button", { name: "2 marks" })).toBeTruthy();
+  const group = screen.getByRole("group", { name: "Plunge, in marks" });
+  await user.click(within(group).getByRole("button", { name: "plunge, 4 marks" }));
+  await user.click(screen.getByRole("button", { name: "Bid plunge, 4 marks" }));
+  expect(moves()[0]?.body).toEqual(bid("plunge", null, 4));
 });
 
 test("passing takes one press", async () => {
@@ -156,13 +162,36 @@ test("trump is chosen, then confirmed", async () => {
     phase: "DECLARING",
     trump: null,
     legal_moves: [
-      { kind: "DECLARE_CONTRACT", trump: 0 },
-      { kind: "DECLARE_CONTRACT", trump: 5 },
+      { kind: "DECLARE_CONTRACT", contract: "standard", trump: 0 },
+      { kind: "DECLARE_CONTRACT", contract: "standard", trump: 5 },
     ],
   });
   await user.click(await screen.findByRole("button", { name: "Fives" }));
   await user.click(screen.getByRole("button", { name: "Play with fives as trump" }));
-  expect(moves()[0]?.body).toEqual({ kind: "DECLARE_CONTRACT", trump: 5 });
+  expect(moves()[0]?.body).toEqual({ kind: "DECLARE_CONTRACT", contract: "standard", trump: 5 });
+});
+
+const MARKS_BID = { seat: 1, contract: null, points: null, marks: 2 };
+
+test("the winner of a bid in marks says what it was for", async () => {
+  const nello: Move = { kind: "DECLARE_CONTRACT", contract: "nello", trump: null };
+  const { user, moves } = show({
+    phase: "DECLARING",
+    contract: null,
+    trump: null,
+    high_bid: MARKS_BID,
+    legal_moves: [nello, { kind: "DECLARE_CONTRACT", contract: "standard", trump: 5 }],
+  });
+  expect(await screen.findByText("Your turn to choose what to play.")).toBeTruthy();
+  const others = screen.getByRole("group", { name: "Or play" });
+  await user.click(within(others).getByRole("button", { name: "Nello" }));
+  await user.click(screen.getByRole("button", { name: "Play nello" }));
+  expect(moves()[0]?.body).toEqual(nello);
+});
+
+test("once it is chosen, everybody can see what is being played", async () => {
+  show({ contract: "nello", trump: null, high_bid: MARKS_BID });
+  expect(await screen.findByText("nello")).toBeTruthy();
 });
 
 test("a finished trick stays until the next lead, and says who took it", async () => {

@@ -510,6 +510,11 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   `legal_moves`**, so ask those whether the player can move, not `to_act`. After changing what `project()`
   returns, run `uv run python -m tests.web.recorded_games`.
 
+- **8.5a (naming the contract after the auction)** is complete. A mark bid has `contract=None` unless its
+  partner must confirm it, and `bidding.legal_declarations` lists what the winner may then name. **Never
+  put anything about a bidder's intentions in the view before that** (DESIGN.md §12). `hand.contract` is
+  `None` while the winner chooses, so do not assume it is set during `DECLARING`.
+
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
 taken while nothing was deployed and therefore while anything written to disk or exposed on the wire

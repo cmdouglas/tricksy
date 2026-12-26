@@ -6,10 +6,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from random import Random
 
+from tricksy.games.texas42.contracts import get as get_contract
 from tricksy.games.texas42.dominoes import FULL_SET, Domino
 from tricksy.games.texas42.game import apply_move, legal_moves
 from tricksy.games.texas42.house_rules import STANDARD_CONTRACT, HouseRules
-from tricksy.games.texas42.moves import ConfirmBid, Move, Pass, PlaceBid
+from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid
 from tricksy.games.texas42.state import GameState, HandState, Phase, PlayerId, Seat, Team
 
 PLAYERS: dict[Seat, PlayerId] = {
@@ -76,14 +77,18 @@ Chooser = Callable[[GameState, tuple[Move, ...]], Move]
 
 
 def prefer_contract(contract_name: str) -> Chooser:
-    """Steer bidding toward ``contract_name``. A numeric point bid's ``Bid.contract`` is ``None``,
-    not ``"standard"`` (the engine only fills in the standard name once bidding resolves), so
-    ``"standard"`` is normalized to that ``None`` target here."""
-    target = None if contract_name == STANDARD_CONTRACT else contract_name
+    """Steer every seat toward ``contract_name``: bid it as cheaply as may be, and name it if that
+    wins. Only a contract the partner must confirm is named in the bid."""
+    named = get_contract(contract_name).requires_partner_confirmation()
+
+    def wanted(option: PlaceBid) -> bool:
+        if contract_name == STANDARD_CONTRACT:
+            return option.points is not None
+        return option.marks is not None and option.contract == (contract_name if named else None)
 
     def choose(state: GameState, options: tuple[Move, ...]) -> Move:
         if state.phase is Phase.BIDDING:
-            for_target = [o for o in options if isinstance(o, PlaceBid) and o.contract == target]
+            for_target = [o for o in options if isinstance(o, PlaceBid) and wanted(o)]
             if for_target:
                 return min(for_target, key=lambda o: o.marks or 0)
             confirms = [o for o in options if isinstance(o, ConfirmBid)]
@@ -92,6 +97,10 @@ def prefer_contract(contract_name: str) -> Chooser:
             passes = [o for o in options if isinstance(o, Pass)]
             if passes:
                 return passes[0]
+        if state.phase is Phase.DECLARING:
+            for option in options:
+                if isinstance(option, DeclareContract) and option.contract == contract_name:
+                    return option
         return options[0]
 
     return choose

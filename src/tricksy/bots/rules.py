@@ -62,14 +62,12 @@ class HandRules:
 
     def made(self, points: int, tricks: int, bid: int | None) -> bool:
         """Whether the declaring side made its contract, given the points and tricks it took.
-        ``bid`` is the points bid, and matters only to a contract that is bid in points."""
+        ``bid`` is the points bid, or ``None`` for one in marks, and matters only to standard."""
         return _MADE[self.contract](points, tricks, bid)
 
 
 def _made_points(points: int, tricks: int, bid: int | None) -> bool:
-    if bid is None:
-        raise ValueError("a points contract needs its bid to say whether it was made")
-    return points >= bid
+    return points >= (MAX_HAND_POINTS if bid is None else bid)
 
 
 def _took_nothing(points: int, tricks: int, bid: int | None) -> bool:

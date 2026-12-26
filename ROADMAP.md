@@ -1346,6 +1346,18 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - `tests/web/recorded_games.py` writes the real games that the steps are tested against. A test fails if
   `project()` changes and the file has not been written again
 
+### 8.5a Naming the contract after the auction — done
+
+Not planned. Found by playing: "2 marks, nello" told everybody about the bidder's hand.
+
+- A bid in marks no longer names its contract, except plunge. The winner names it, and may name trumps
+  (DESIGN.md §12)
+- `DECLARE_CONTRACT` gains `contract`. No event changed shape: `ContractDeclared` always had the field. A
+  game in progress carries on, but **`replay()` cannot rebuild a log written before this if it holds a
+  named nello, sevens or splash bid**. Nothing was deployed, and only tests replay
+- The bots choose the contract after winning, and bid marks on near-certain trumps
+- The table and the CLI show the contract once it is named, now that the bid does not
+
 ### 8.6 Email and password reset
 
 - Add, verify, mute and remove an address; reset a password. A mailed link needs a button press to use

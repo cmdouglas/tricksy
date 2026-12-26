@@ -52,7 +52,7 @@ export async function takeTurn(page: Page): Promise<boolean> {
     await press("Bid 30");
   } else if (text.includes("to bid")) await press("Pass");
   else if (text.includes("to answer")) await press("Refuse");
-  else if (text.includes("trump")) {
+  else if (text.includes("to choose")) {
     await press("Sixes");
     await press(/^Play with/);
   } else {

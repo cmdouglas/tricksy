@@ -66,8 +66,9 @@ def seat_of(state: GameState, player_id: PlayerId) -> Seat:
 class Bid:
     """One auction entry. A pass has neither ``points`` nor ``marks`` set.
 
-    Exactly one of ``points`` (30-42) and ``marks`` (1+) is set on a live bid; ``contract`` names
-    the contract being bid, so that mark bids carry which special contract they are for.
+    Exactly one of ``points`` (30-42) and ``marks`` (1+) is set on a live bid. ``contract`` is set
+    only when the bid had to name it, for the partner to confirm. Everybody sees a bid, so any other
+    mark bid must not say which contract it is for (DESIGN.md §12).
     """
 
     bidder: Seat

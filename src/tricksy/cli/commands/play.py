@@ -1,6 +1,6 @@
 """``status``, ``games``, ``bid``, ``declare``, ``play`` (ROADMAP.md 3.5, DESIGN.md §7).
 
-``bid``'s five spellings (a points bid, ``pass``, a marks bid with an optional ``--contract``,
+``bid``'s five spellings (a points bid, ``pass``, a marks bid with ``--contract`` for a plunge,
 ``confirm``, ``decline``) are one endpoint discriminated on ``kind`` (DESIGN.md §6) - there is no
 ``DECLINE`` kind on the wire, ``confirm``/``decline`` are both ``CONFIRM_BID`` with
 ``accept=True``/``False``. The token is parsed in the handler rather than through a positional
@@ -9,9 +9,9 @@ callable never sees a sibling argument's value - the same reason ``tables._creat
 ``--rule-set`` against the house-rule flags after parsing rather than inside any one flag's
 ``type=``.
 
-``declare``'s ``trump=<suit>``/``trump=none`` token has no such sibling-argument interaction, so it
-is a ``type=`` callable, the same shape ``houserules._parse_set_option`` already uses for
-``--set CONTRACT.KEY=VALUE``.
+``declare``'s token, ``trump=<suit>`` or a contract such as ``nello``, has no such sibling-argument
+interaction, so it is a ``type=`` callable, the same shape ``houserules._parse_set_option`` already
+uses for ``--set CONTRACT.KEY=VALUE``.
 
 ``parse_suit``/``_SUIT_NAMES`` below are the input-side counterpart to ``render.py``'s ``_SUITS``
 output table, and live here rather than in ``houserules.py`` or a new shared module because this
@@ -141,7 +141,7 @@ def _parse_bid_body(raw_token: str, contract: str | None) -> dict[str, Any] | No
 
 def _configure_declare(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("code")
-    parser.add_argument("trump", type=_parse_trump_assignment, metavar="trump=<suit>|trump=none")
+    parser.add_argument("what", type=_parse_declaration, metavar="trump=<suit>|nello|sevens|...")
 
 
 def _declare(args: argparse.Namespace) -> int:
@@ -149,20 +149,21 @@ def _declare(args: argparse.Namespace) -> int:
     response = client.request(
         "POST",
         _moves_path(args.code),
-        json={"kind": "DECLARE_CONTRACT", "trump": args.trump},
+        json={"kind": "DECLARE_CONTRACT", **args.what},
         idempotent=True,
     )
     emit(args, response, render.render_game)
     return 0
 
 
-def _parse_trump_assignment(raw: str) -> int | None:
+def _parse_declaration(raw: str) -> dict[str, Any]:
+    """``trump=<suit>``, or a contract by name. The server knows which contracts there are."""
     key, eq, value = raw.partition("=")
-    if not eq or key != "trump":
-        raise argparse.ArgumentTypeError(f"invalid {raw!r}, expected trump=<suit> or trump=none")
-    if value == "none":
-        return None
-    return parse_suit(value)
+    if not eq:
+        return {"contract": raw.lower()}
+    if key != "trump":
+        raise argparse.ArgumentTypeError(f"invalid {raw!r}, expected trump=<suit> or a contract")
+    return {"trump": parse_suit(value)}
 
 
 def _configure_play(parser: argparse.ArgumentParser) -> None:
@@ -204,7 +205,7 @@ COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         name="declare",
-        help="name trump after winning the bid",
+        help="name trump, or a contract such as nello, after winning the bid",
         configure=_configure_declare,
         handler=_declare,
     ),

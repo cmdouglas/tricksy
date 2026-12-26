@@ -40,7 +40,7 @@ def test_replay_reproduces_a_full_game(contract_name: str) -> None:
         enabled_contracts=frozenset(available()), marks_to_win=1, allow_declared_lead="always"
     )
     game_id = f"replay-{contract_name}"
-    rng = Random(hash(contract_name) & 0xFFFF)
+    rng = Random(contract_name)
 
     events, final = _play_full_game(game_id, config, prefer_contract(contract_name), rng)
 
