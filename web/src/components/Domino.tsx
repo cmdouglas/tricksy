@@ -42,3 +42,9 @@ function Half({ pips, y }: { pips: number; y: number }) {
     />
   ));
 }
+
+/** A tile as the API writes it, "6-4". */
+export function Tile({ domino }: { domino: string }) {
+  const [top, bottom] = domino.split("-").map(Number);
+  return <Domino top={top ?? 0} bottom={bottom ?? 0} />;
+}

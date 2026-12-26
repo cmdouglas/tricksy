@@ -1,0 +1,183 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin: -0.5rem auto 0;
+}
+.score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.score table {
+  border-collapse: collapse;
+  line-height: 1.35;
+}
+.score th {
+  padding: 0 0.75rem 0 0;
+  font-weight: 400;
+  text-align: left;
+}
+.score thead th {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.score td {
+  font-weight: 600;
+}
+.contract {
+  display: grid;
+  text-align: right;
+}
+.felt {
+  display: grid;
+  grid-template:
+    ". top ." auto
+    "left middle right" minmax(12.5rem, auto)
+    ". bottom ." auto / minmax(0, 1fr) minmax(11rem, 1.4fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+}
+.seat {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.2);
+  line-height: 1.3;
+  text-align: center;
+}
+.seat strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seat[data-to-act] {
+  border-color: var(--brass);
+}
+.seat[data-place="top"] {
+  grid-area: top;
+  justify-self: center;
+}
+.seat[data-place="left"] {
+  grid-area: left;
+  justify-self: start;
+}
+.seat[data-place="right"] {
+  grid-area: right;
+  justify-self: end;
+}
+.seat[data-place="bottom"] {
+  grid-area: bottom;
+  justify-self: center;
+}
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.5rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.bid {
+  color: var(--brass);
+  font-weight: 600;
+}
+.middle {
+  grid-area: middle;
+  display: grid;
+  place-items: center;
+}
+.highBid {
+  display: grid;
+  margin: 0;
+  text-align: center;
+}
+.highBid strong {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+.trick {
+  position: relative;
+  display: grid;
+  grid-template:
+    ". top ." 2.85rem
+    "left top right" 2.85rem
+    "left bottom right" 2.85rem
+    ". bottom ." 2.85rem / 2.85rem 2.85rem 2.85rem;
+  gap: 0 0.5rem;
+  justify-items: center;
+  align-items: center;
+}
+.trick > div {
+  width: 2.7rem;
+}
+.trick > [data-place="top"] {
+  grid-area: top;
+}
+.trick > [data-place="left"] {
+  grid-area: left;
+}
+.trick > [data-place="right"] {
+  grid-area: right;
+}
+.trick > [data-place="bottom"] {
+  grid-area: bottom;
+}
+.trick[data-over] > div:not([data-won]) {
+  opacity: 0.5;
+}
+.led {
+  position: absolute;
+  bottom: 0;
+  left: calc(100% - 2.5rem);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.refusal {
+  margin: 0;
+  text-align: center;
+}
+.tricks summary {
+  cursor: pointer;
+}
+.trickList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.9rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trickList li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.trickList li > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+.row > span {
+  width: 1.4rem;
+  opacity: 0.6;
+}
+.row > [data-won] {
+  opacity: 1;
+}
+.over {
+  text-align: center;
+}
+.over h2 {
+  margin-top: 0;
+}

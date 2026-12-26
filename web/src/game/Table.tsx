@@ -1,0 +1,243 @@
+import { Link } from "react-router";
+import { api, type FinishedHand, type Game, type Move, type Trick, type View } from "../api";
+import { Tile } from "../components/Domino";
+import { useChange } from "./queries";
+import styles from "./Table.module.css";
+import { Turn } from "./Turn";
+import {
+  atStart,
+  bidName,
+  contractName,
+  explainRefusal,
+  marks,
+  namer,
+  otherSide,
+  resultOf,
+  sideOf,
+  suitName,
+  trumpName,
+} from "./words";
+
+/** A game in play, or just over, as the player in `view.seat` sees it. */
+export function Table({ game, view }: { game: Game; view: View }) {
+  const id = game.game_id;
+  const move = useChange(id, (input: { version: number; move: Move }) =>
+    api.move(id, input.version, input.move),
+  );
+  const name = namer(game, view.seat);
+  const version = game.version ?? 0;
+
+  return (
+    <div className={styles.page}>
+      <h1 className="visually-hidden">Game {id}</h1>
+      <Score game={game} view={view} name={name} />
+      {view.phase === "GAME_OVER" ? (
+        <GameOver view={view} />
+      ) : (
+        <Felt game={game} view={view} name={name} />
+      )}
+      {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
+        <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
+      )}
+      {move.error && (
+        <p role="alert" className={styles.refusal}>
+          {explainRefusal(move.error)}
+        </p>
+      )}
+      {view.phase !== "GAME_OVER" && (
+        // A new version is a new question, so what was picked for the last one is forgotten.
+        <Turn
+          key={version}
+          view={view}
+          name={name}
+          busy={move.isPending}
+          onMove={(chosen) => move.mutate({ version, move: chosen })}
+        />
+      )}
+      {view.completed_tricks.length > 0 && (
+        <details className={styles.tricks}>
+          <summary>Tricks so far</summary>
+          <Tricks tricks={view.completed_tricks} name={name} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+type Named = { name: (seat: number) => string };
+
+function Score({ game, view, name }: { game: Game; view: View } & Named) {
+  const us = sideOf(view.seat);
+  const them = otherSide(us);
+  const tricks = (side: string) =>
+    view.completed_tricks.filter((t) => t.winner !== null && sideOf(t.winner) === side).length;
+  const playing = view.phase === "PLAYING";
+  return (
+    <div className={styles.score}>
+      <table>
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">Marks</th>
+            {playing && <th scope="col">Tricks</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {([us, them] as const).map((side) => (
+            <tr key={side}>
+              <th scope="row">{side === us ? "Us" : "Them"}</th>
+              <td>{view.marks[side]}</td>
+              {playing && <td>{tricks(side)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className={styles.contract}>
+        {view.declarer !== null && view.high_bid ? (
+          <>
+            <span>
+              {atStart(name(view.declarer))} bid <strong>{bidName(view.high_bid)}</strong>
+            </span>
+            {playing && (
+              <span>
+                {view.trump === null ? "No trump" : "Trump: "}
+                {view.trump !== null && <strong>{trumpName(view.trump)}</strong>}
+              </span>
+            )}
+          </>
+        ) : (
+          <span>First to {marks(game.house_rules.marks_to_win)}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const PLACES = ["bottom", "left", "top", "right"] as const;
+
+/** Play passes to the left, so each seat after the player's own is one place further round. */
+const placeOf = (seat: number, view: View) => PLACES[(seat - view.seat + 4) % 4] ?? "bottom";
+
+function Felt({ game, view, name }: { game: Game; view: View } & Named) {
+  const current = view.current_trick?.plays.length ? view.current_trick : null;
+  // Until somebody leads, leave the last trick where everybody can see it.
+  const trick = current ?? view.completed_tricks.at(-1);
+  return (
+    <div className={styles.felt}>
+      {game.seats.map(({ seat, is_bot }) => (
+        <div
+          key={seat}
+          className={styles.seat}
+          data-place={placeOf(seat, view)}
+          data-to-act={seat === view.to_act || undefined}
+        >
+          <strong>{atStart(name(seat))}</strong>
+          <span className={styles.notes}>
+            {placeOf(seat, view) === "top" && <span>partner</span>}
+            {is_bot && <span>bot</span>}
+            {seat === view.dealer && <span>dealer</span>}
+          </span>
+          {view.phase === "BIDDING" && <SeatBid view={view} seat={seat} />}
+        </div>
+      ))}
+      <div className={styles.middle}>
+        {trick && view.phase === "PLAYING" && (
+          <TrickOnTable trick={trick} over={!current} view={view} name={name} />
+        )}
+        {view.phase !== "PLAYING" && view.high_bid && (
+          <p className={styles.highBid}>
+            <span>{view.phase === "BIDDING" ? "High bid" : "Winning bid"}</span>
+            <strong>{bidName(view.high_bid)}</strong>
+            <span>{name(view.high_bid.seat)}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SeatBid({ view, seat }: { view: View; seat: number }) {
+  const bid = view.bids.findLast((b) => b.seat === seat);
+  const refused = view.declined_bids.findLast((b) => b.seat === seat);
+  if (view.pending_bid?.seat === seat)
+    return <span className={styles.bid}>{bidName(view.pending_bid)}?</span>;
+  if (bid) return <span className={styles.bid}>{bidName(bid)}</span>;
+  if (refused?.contract)
+    return <span className={styles.bid}>{contractName(refused.contract)} refused</span>;
+  return null;
+}
+
+function TrickOnTable({
+  trick,
+  over,
+  view,
+  name,
+}: { trick: Trick; over: boolean; view: View } & Named) {
+  return (
+    <div className={styles.trick} data-over={over || undefined}>
+      {trick.plays.map(({ seat, domino }) => (
+        <div
+          key={seat}
+          data-place={placeOf(seat, view)}
+          data-won={(over && seat === trick.winner) || undefined}
+          role="img"
+          aria-label={`${atStart(name(seat))} played ${domino}`}
+        >
+          <Tile domino={domino} />
+        </div>
+      ))}
+      {trick.declared_suit !== null && (
+        <span className={styles.led}>led as {suitName(trick.declared_suit)}</span>
+      )}
+    </div>
+  );
+}
+
+function Tricks({ tricks, name }: { tricks: Trick[] } & Named) {
+  return (
+    <ol className={styles.trickList}>
+      {tricks.map((trick) => (
+        <li key={trick.plays[0]?.domino}>
+          <span className={styles.row}>
+            {trick.plays.map(({ seat, domino }) => (
+              <span
+                key={domino}
+                role="img"
+                aria-label={`${name(seat)} ${domino}`}
+                data-won={seat === trick.winner || undefined}
+              >
+                <Tile domino={domino} />
+              </span>
+            ))}
+          </span>
+          {trick.winner !== null && <span>{atStart(name(trick.winner))}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function LastHand({ hand, mySeat, name }: { hand: FinishedHand; mySeat: number } & Named) {
+  return (
+    <details className={styles.tricks}>
+      <summary>Last hand: {resultOf(hand, mySeat, name)}</summary>
+      <Tricks tricks={hand.completed_tricks} name={name} />
+    </details>
+  );
+}
+
+function GameOver({ view }: { view: View }) {
+  const us = sideOf(view.seat);
+  const [ours, theirs] = [view.marks[us], view.marks[otherSide(us)]];
+  return (
+    <div className={`panel ${styles.over}`}>
+      <h2>{ours > theirs ? "You won" : "You lost"}</h2>
+      <p>
+        {marks(ours)} to {theirs}.
+      </p>
+      <p>
+        <Link to="/">Go to your games</Link>
+      </p>
+    </div>
+  );
+}

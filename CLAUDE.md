@@ -501,6 +501,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   does: **no rule of the game belongs in it**. Fetches go through `api.ts`, and who is signed in is the
   `me` query in `session.ts`, which any 401 clears. The page's CSP allows its own origin and nothing else,
   so fonts, sounds and the like must be bundled.
+- **8.4 (the table)** is complete: `web/src/game/`. `Turn.tsx` offers `legal_moves` and posts the chosen one
+  back unchanged. What it works out for itself is only what the CLI does: which seats are partners, and
+  names. Anything a game change touches goes through `useChange` in `queries.ts`, which drops an older poll
+  that is still on its way. **Unit tests cannot see layout**: check it in `e2e/` and by eye.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -639,6 +643,7 @@ src/tricksy/runner/     takes the bots' turns (6.7). A client of the API; storag
 web/                the website (Phase 8). A client of the API, in TypeScript
     src/api.ts      every request, and ApiError with the API's own `code`
     src/session.ts  the `me` query, signing in and out, what a 401 does
+    src/game/       the lobby, the table, the player's turn, and the words for them (8.4)
     src/pages/, src/components/   one CSS module beside each component; colours in global.css
     src/*.test.tsx  the whole app against a stubbed fetch
     e2e/            Playwright against the Compose stack

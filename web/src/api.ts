@@ -12,6 +12,89 @@ export interface GameSummary {
   is_my_turn: boolean;
 }
 
+export interface Seated {
+  seat: number;
+  player_id: string;
+  username: string;
+  is_bot: boolean;
+}
+
+export interface HouseRules {
+  enabled_contracts: string[];
+  contract_options: Record<string, Record<string, number | boolean | string>>;
+  doubles_are_own_suit: boolean;
+  allow_declared_lead: "never" | "first_trick" | "always";
+  marks_to_win: number;
+}
+
+export interface Game {
+  game_id: string;
+  status: "WAITING" | "ACTIVE" | "COMPLETE";
+  seats: Seated[];
+  seat_count: number;
+  allow_bots: boolean;
+  house_rules: HouseRules;
+  /** Both `null` until the game is dealt, and always for somebody without a seat. */
+  version: number | null;
+  view: View | null;
+}
+
+export type Marks = Record<"north_south" | "east_west", number>;
+
+/** A pass has neither `points` nor `marks`. */
+export interface Bid {
+  seat: number;
+  contract: string | null;
+  points: number | null;
+  marks: number | null;
+}
+
+export interface Trick {
+  plays: { seat: number; domino: string }[];
+  declared_suit: number | null;
+  winner: number | null;
+}
+
+/** What one player may see of a game: the output of `project()` in the engine. */
+export interface View {
+  phase: "BIDDING" | "DECLARING" | "PLAYING" | "GAME_OVER";
+  seat: number;
+  dealer: number | null;
+  to_act: number | null;
+  marks: Marks;
+  bids: Bid[];
+  high_bid: Bid | null;
+  pending_bid: Bid | null;
+  declined_bids: Bid[];
+  declarer: number | null;
+  contract: string | null;
+  trump: number | null;
+  hand: string[] | null;
+  current_trick: Trick | null;
+  completed_tricks: Trick[];
+  last_hand: FinishedHand | null;
+  legal_moves: Move[];
+}
+
+export interface FinishedHand {
+  dealer: number;
+  bids: Bid[];
+  high_bid: Bid;
+  declarer: number;
+  contract: string;
+  trump: number | null;
+  completed_tricks: Trick[];
+  marks_won: Marks;
+}
+
+/** Only ever one the server offered in `legal_moves`, sent back as it came. */
+export type Move =
+  | { kind: "BID"; contract: string | null; points: number | null; marks: number | null }
+  | { kind: "PASS" }
+  | { kind: "CONFIRM_BID"; accept: boolean }
+  | { kind: "DECLARE_CONTRACT"; trump: number | null }
+  | { kind: "PLAY_DOMINO"; domino: string; declared_suit: number | null };
+
 export interface Credentials {
   username: string;
   password: string;
@@ -30,11 +113,16 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     ...(body !== undefined && {
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   });
@@ -53,6 +141,8 @@ async function errorFrom(response: Response): Promise<ApiError> {
   );
 }
 
+const gamePath = (id: string) => `/games/${encodeURIComponent(id)}`;
+
 /** What this browser is called in the player's list of signed-in devices. */
 const DEVICE = { device_label: "web browser" };
 
@@ -62,4 +152,11 @@ export const api = {
   signIn: (who: Credentials) => request<Player>("POST", "/web/sessions", { ...who, ...DEVICE }),
   signOut: () => request<void>("DELETE", "/sessions/current"),
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
+  createGame: (seat: number) => request<Game>("POST", "/games", { seat }),
+  game: (id: string) => request<Game>("GET", gamePath(id)),
+  join: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/join`, { seat }),
+  addBot: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/bots`, { seat }),
+  /** `version` is the one the move was chosen at, so that pressing twice counts once. */
+  move: (id: string, version: number, move: Move) =>
+    request<Game>("POST", `${gamePath(id)}/moves`, move, { "Idempotency-Key": `web-${version}` }),
 };

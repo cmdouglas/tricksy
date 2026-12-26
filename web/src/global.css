@@ -124,3 +124,17 @@ form.panel > * {
 .error {
   color: var(--bad);
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* A table's code. The display font hangs its digits below the line, which reads badly here. */
+.code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}

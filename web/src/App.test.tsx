@@ -1,41 +1,7 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { expect, test, vi } from "vitest";
-import { App } from "./App";
-import { createQueryClient } from "./session";
-
-type Answer = [status: number, body?: unknown];
-
-const ALICE: Answer = [200, { player_id: "p1", username: "alice" }];
-const SIGNED_OUT: Answer = [401, { error: { code: "NOT_AUTHENTICATED", message: "no" } }];
-const NO_GAMES: Answer = [200, { games: [] }];
-
-/** Answers each `METHOD /path`, and lets a test change an answer or read what was sent. */
-function serve(answers: Record<string, Answer>) {
-  const sent: { call: string; body: unknown }[] = [];
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    const call = `${init.method} ${url}`;
-    sent.push({ call, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    const answer = answers[call];
-    if (!answer) throw new Error(`nothing answers ${call}`);
-    const [status, body] = answer;
-    return new Response(status === 204 ? null : JSON.stringify(body), { status });
-  });
-  return { answers, sent };
-}
-
-function open(path: string) {
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  return userEvent.setup();
-}
+import { screen, within } from "@testing-library/react";
+import type userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import { ALICE, NO_GAMES, open, SIGNED_OUT, serve } from "./test-app";
 
 async function fillIn(user: ReturnType<typeof userEvent.setup>, button: string) {
   await user.type(await screen.findByLabelText("Username"), "alice");

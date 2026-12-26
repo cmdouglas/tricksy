@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Problem } from "./components/Problem";
 import { AuthPage } from "./pages/AuthPage";
+import { GamePage } from "./pages/GamePage";
 import { GamesPage } from "./pages/GamesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { meQuery } from "./session";
@@ -17,6 +18,7 @@ export function App() {
         </Route>
         <Route element={<SignedInOnly />}>
           <Route index element={<GamesPage />} />
+          <Route path="games/:id" element={<GamePage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
