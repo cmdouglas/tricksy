@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   anotherPlayer,
   complaints,
@@ -85,7 +85,7 @@ test("two people join by link and each sees the other's moves", async ({
         await takeTurn(person.page);
         continue;
       }
-      const tile = person.page.locator('[aria-label="Your hand"] button[aria-pressed]:enabled');
+      const tile = person.page.locator('[aria-label="Your hand"] button[aria-disabled="false"]');
       const domino = await tile.first().getAttribute("aria-label");
       await takeTurn(person.page);
       // On the table, or by now among the tricks already taken.
@@ -101,6 +101,63 @@ test("two people join by link and each sees the other's moves", async ({
   await expect(friend.getByRole("heading", { name: /^You (won|lost)$/ })).toBeVisible();
   expect(seen).toBeGreaterThanOrEqual(7);
 });
+
+test("the hand can be laid out by dragging, even as the others move", async ({
+  page,
+}, testInfo) => {
+  await register(page);
+  await openShortTable(page);
+  await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  const tiles = page.getByRole("group", { name: "Tiles" }).getByRole("button");
+  await expect(tiles).toHaveCount(7);
+  const names = () => tiles.evaluateAll((all) => all.map((tile) => tile.ariaLabel));
+  const before = await names();
+
+  // North deals, so all three bots bid while the tile is in the air.
+  const finger = testInfo.project.name === "phone" ? await touch(page) : page.mouse;
+  const [first, sixth] = [await middleOf(tiles.nth(0)), await middleOf(tiles.nth(5))];
+  await finger.move(first.x, first.y);
+  await finger.down();
+  await finger.move(first.x + 20, first.y + 2);
+  await finger.move(sixth.x + 5, sixth.y - 15);
+  await expect(page.getByRole("status")).toContainText("Your turn", { timeout: 15_000 });
+  await page.screenshot({ path: testInfo.outputPath("dragging.png"), fullPage: true });
+  await finger.up();
+
+  const after = [...before.slice(1, 6), before[0], before[6]];
+  await expect.poll(names).toEqual(after);
+  await page.reload();
+  await expect(tiles).toHaveCount(7);
+  expect(await names()).toEqual(after);
+});
+
+async function middleOf(tile: Locator) {
+  const box = await tile.boundingBox();
+  if (!box) throw new Error("the tile is not on the page");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** A finger that works like Playwright's mouse, which has no touch that drags. */
+async function touch(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  let [x, y, isDown] = [0, 0, false];
+  const send = (type: "touchStart" | "touchMove" | "touchEnd") =>
+    browser.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+  return {
+    move: async (toX: number, toY: number) => {
+      [x, y] = [toX, toY];
+      if (isDown) await send("touchMove");
+    },
+    down: async () => {
+      isDown = true;
+      await send("touchStart");
+    },
+    up: () => send("touchEnd"),
+  };
+}
 
 test("a table can be opened by its code, and a wrong one says so", async ({
   page,

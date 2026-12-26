@@ -56,7 +56,7 @@ export async function takeTurn(page: Page): Promise<boolean> {
     await press("Sixes");
     await press(/^Play with/);
   } else {
-    await page.locator('[aria-label="Your hand"] button[aria-pressed]:enabled').first().click();
+    await page.locator('[aria-label="Your hand"] button[aria-disabled="false"]').first().click();
     await press(/^Play \d-\d/);
   }
   await expect(status.or(page.getByText(/^You (won|lost)$/)).first()).not.toHaveText(text);

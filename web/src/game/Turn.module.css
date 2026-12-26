@@ -11,36 +11,6 @@
   color: var(--brass);
   font-weight: 600;
 }
-.hand {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: clamp(0.25rem, 1.5vw, 0.6rem);
-  min-height: 6.5rem;
-  padding-top: 0.6rem;
-}
-.tile {
-  width: clamp(2.6rem, 11.5vw, 3.6rem);
-  min-height: 0;
-  padding: 0;
-  background: none;
-  transition: transform 120ms;
-}
-.tile:disabled {
-  opacity: 1;
-}
-.tile[data-unplayable] {
-  opacity: 0.45;
-}
-.tile:enabled:hover {
-  transform: translateY(-3px);
-}
-.tile[aria-pressed="true"] {
-  border-radius: 0.5rem;
-  outline: 3px solid var(--brass);
-  outline-offset: 1px;
-  transform: translateY(-0.5rem);
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -84,15 +54,4 @@
   background: var(--brass);
   color: var(--ink);
   font-weight: 600;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tile {
-    transition: none;
-  }
-}
-.hint {
-  margin: 0;
-  text-wrap: balance;
-  font-size: 0.875rem;
-  opacity: 0.8;
 }
