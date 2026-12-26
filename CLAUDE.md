@@ -505,6 +505,8 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   back unchanged. What it works out for itself is only what the CLI does: which seats are partners, and
   names. Anything a game change touches goes through `useChange` in `queries.ts`, which drops an older poll
   that is still on its way. **Unit tests cannot see layout**: check it in `e2e/` and by eye.
+  `Hand.tsx` lets the player rearrange their tiles at any time, so an unplayable tile is `aria-disabled`,
+  not `disabled`, and `Turn` must not be remounted by a new version, which would drop a tile being dragged.
 - **8.5 (live updates)** is complete: `web/src/live/`, and `steps.ts` and `playback.ts` in `web/src/game/`.
   The page shows `usePlayback`'s game, which can be behind the latest; **only the latest view has
   `legal_moves`**, so ask those whether the player can move, not `to_act`. After changing what `project()`
