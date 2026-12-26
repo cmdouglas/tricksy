@@ -31,7 +31,11 @@ export function Turn(props: Props) {
 
   return (
     <section className={styles.turn} aria-label="Your hand">
-      <p role="status" className={styles.status} data-mine={view.to_act === view.seat || undefined}>
+      <p
+        role="status"
+        className={styles.status}
+        data-mine={view.legal_moves.length > 0 || undefined}
+      >
         {statusOf(view, name)}
       </p>
       <div className={styles.hand}>
@@ -176,7 +180,8 @@ function Trump({ view, busy, onMove }: Props) {
 
 function statusOf(view: View, name: (seat: number) => string): string {
   if (view.to_act === null) return "";
-  const mine = view.to_act === view.seat;
+  // No moves means that this is a moment being played back.
+  const mine = view.to_act === view.seat && view.legal_moves.length > 0;
   const leading = !view.current_trick?.plays.length;
   const winner = leading ? view.completed_tricks.at(-1)?.winner : null;
   const before = winner == null ? "" : `${atStart(name(winner))} took the trick. `;

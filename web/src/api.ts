@@ -10,6 +10,7 @@ export interface GameSummary {
   status: "WAITING" | "ACTIVE" | "COMPLETE";
   seat: number;
   is_my_turn: boolean;
+  version: number | null;
 }
 
 export interface Seated {

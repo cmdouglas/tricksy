@@ -31,6 +31,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.player .ding {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  padding: 0;
+}
+.ding[aria-checked="true"] {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+.ding svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .main {
   padding: clamp(1rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem) 3rem;
 }

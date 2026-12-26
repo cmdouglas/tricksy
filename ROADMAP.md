@@ -1330,11 +1330,21 @@ stay in the CLI for now: people join by link or code, and web tables use the def
   phone could not be taken back
 - A finished trick stays on the table until the next lead, and earlier tricks can be opened, as they can be
   looked at on a real table. The last hand's result shows while the next is bid
-- It polls every two seconds. Moves made between two polls appear together until 8.5
+- It polls every two seconds. Moves made between two polls appeared together until 8.5
 
-### 8.5 Live updates and the ding
+### 8.5 Live updates and the ding — done
 
-- Polling from a Web Worker, moves played back one at a time, the alternating title, the optional sound
+- An open game is fetched every two seconds, or every ten once nothing has changed for two minutes, and "my
+  games" every ten. The timer is in a Web Worker, since browsers slow a hidden page's own
+- **Moves are shown one at a time.** `web/src/game/steps.ts` works out what happened between two views,
+  across a new deal too, so the last trick of a hand is seen. After more than twelve moves, or on coming
+  back to a hidden tab, the page goes straight to the present
+- The tab's title takes turns with "● Your turn" while any game is waiting, whichever page is open
+- The ding is off until switched on, and the switch plays it. It sounds once for each turn that comes to the
+  player, in one tab only, after the moves before it have been shown
+- "My games" gives each game's `version`, which is how two tabs know that they mean the same turn
+- `tests/web/recorded_games.py` writes the real games that the steps are tested against. A test fails if
+  `project()` changes and the file has not been written again
 
 ### 8.6 Email and password reset
 

@@ -2,6 +2,7 @@ import { type FormEvent, useId } from "react";
 import { Link, useLocation } from "react-router";
 import { ApiError } from "../api";
 import { Domino } from "../components/Domino";
+import { PageTitle } from "../live/turns";
 import { useSignIn } from "../session";
 import styles from "./AuthPage.module.css";
 
@@ -40,7 +41,7 @@ export function AuthPage({ kind }: { kind: "register" | "signIn" }) {
 
   return (
     <div className={styles.page}>
-      <title>{`${words.title} - Tricksy`}</title>
+      <PageTitle text={words.title} />
       <div className={styles.pitch}>
         <div className={styles.tiles}>
           <Domino top={5} bottom={5} />

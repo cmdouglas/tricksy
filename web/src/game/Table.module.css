@@ -114,6 +114,18 @@
 }
 .trick > div {
   width: 2.7rem;
+  animation: land 180ms ease-out;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick > div {
+    animation: none;
+  }
 }
 .trick > [data-place="top"] {
   grid-area: top;

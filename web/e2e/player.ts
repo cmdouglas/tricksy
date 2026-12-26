@@ -77,10 +77,14 @@ export function complaints(page: Page, expected: RegExp = /$^/): string[] {
 }
 
 export async function expectTrickToBeSpreadOut(page: Page) {
-  const tiles = await page.getByRole("img", { name: / played \d-\d$/ }).all();
-  const places = await Promise.all(tiles.map((tile) => tile.boundingBox()));
-  const corners = new Set(places.map((place) => place && `${place.x},${place.y}`));
-  expect(corners.size, "each tile has a place of its own").toBe(tiles.length);
+  // All at once: the trick can be taken away between one look at the page and the next.
+  const corners = await page.getByRole("img", { name: / played \d-\d$/ }).evaluateAll((tiles) =>
+    tiles.map((tile) => {
+      const { x, y } = tile.getBoundingClientRect();
+      return `${x},${y}`;
+    }),
+  );
+  expect(new Set(corners).size, "each tile has a place of its own").toBe(corners.length);
 }
 
 export async function expectToFit(page: Page) {
