@@ -1,0 +1,126 @@
+:root {
+  --felt: #17493d;
+  --felt-deep: #123a31;
+  --on-felt: #f3f6f1;
+  --panel: #fffefa;
+  --tile: #fffdf6;
+  --tile-edge: #b9b29c;
+  --ink: #17211e;
+  --muted: #55625d;
+  --line: #8a948f;
+  --brass: #f0b93f;
+  --link: #17604f;
+  --bad: #a62318;
+  --radius: 0.6rem;
+  --display: "Zilla Slab", Georgia, serif;
+  color: var(--on-felt);
+  background: var(--felt-deep);
+  font:
+    1rem / 1.5 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  min-height: 100dvh;
+  margin: 0;
+  background: radial-gradient(ellipse at 50% 30%, var(--felt), var(--felt-deep) 75%);
+}
+h1,
+h2 {
+  margin: 0 0 1rem;
+  font-family: var(--display);
+  font-weight: 600;
+  line-height: 1.2;
+}
+h1 {
+  font-size: 1.75rem;
+}
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.2rem;
+}
+a {
+  color: inherit;
+}
+button,
+input {
+  min-height: 2.75rem;
+  border-radius: var(--radius);
+  font: inherit;
+}
+button {
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  background: var(--brass);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.07);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button.quiet {
+  flex: none;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  background: none;
+  color: inherit;
+  font-weight: 400;
+}
+:focus-visible {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+.panel {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.3);
+}
+.panel > :last-child {
+  margin-bottom: 0;
+}
+.panel a {
+  color: var(--link);
+}
+.panel :focus-visible {
+  outline-color: var(--link);
+}
+.panel form,
+form.panel {
+  display: grid;
+  gap: 1.1rem;
+}
+form.panel > * {
+  margin: 0;
+}
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+.field label {
+  font-weight: 600;
+}
+.field input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: inherit;
+}
+.field small {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.error {
+  color: var(--bad);
+}

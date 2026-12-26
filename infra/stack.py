@@ -113,6 +113,7 @@ _BUNDLE_EXCLUDES = [
     "*.pyc",
     ".pytest_cache",
     "tests",
+    "web",
 ]
 
 #: Builds the Lambda deployment package in Docker rather than locally (ROADMAP.md 5.3): fastapi

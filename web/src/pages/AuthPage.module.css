@@ -1,0 +1,54 @@
+.page {
+  display: grid;
+  gap: 2rem;
+  max-width: 56rem;
+  margin: 0 auto;
+}
+.pitch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  text-align: center;
+}
+.pitch p {
+  max-width: 22ch;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.tiles {
+  display: flex;
+}
+.tiles svg {
+  width: 3.25rem;
+}
+.tiles svg:nth-child(1) {
+  transform: rotate(-12deg) translateY(4px);
+}
+.tiles svg:nth-child(2) {
+  z-index: 1;
+}
+.tiles svg:nth-child(3) {
+  transform: rotate(12deg) translateY(4px);
+}
+.form {
+  width: 100%;
+  max-width: 24rem;
+}
+@media (min-width: 48rem) {
+  .page {
+    grid-template-columns: 1fr 24rem;
+    align-items: center;
+    padding-top: 3rem;
+  }
+  .pitch p {
+    font-size: 1.75rem;
+  }
+  .tiles svg {
+    width: 5.5rem;
+  }
+}
