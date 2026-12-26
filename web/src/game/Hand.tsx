@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { Tile } from "../components/Domino";
 import { animate } from "./animate";
@@ -24,7 +32,13 @@ interface Drag {
   by: Point;
   /** Where each place in the hand is. */
   places: Point[];
+  isOverMiddle: boolean;
+  /** Let go there, and staying there until the server has answered. */
+  isPlayed: boolean;
 }
+
+/** Whether a tile that can be played is being dragged, and whether letting go now would play it. */
+export type Aim = "ready" | "over" | null;
 
 interface Props {
   /** Tells this hand from those in the player's other games. */
@@ -34,13 +48,20 @@ interface Props {
   picked: string | undefined;
   busy: boolean;
   onPick: (domino: string) => void;
+  /** The middle of the table, where a tile can be dropped to play it. */
+  middle: RefObject<HTMLElement | null>;
+  onAim: (aim: Aim) => void;
+  /** Plays a tile and says whether that was accepted, or returns null if there is more to ask first. */
+  onDrop: (domino: string) => Promise<boolean> | null;
 }
 
 /**
- * The player's tiles. Pressing one picks it, if it can be played. At any time they can be dragged into
- * another order, and turned round with a double-click.
+ * The player's tiles. Pressing one picks it, if it can be played, and dragging it to the middle of the
+ * table plays it. At any time they can be dragged into another order, and turned round with a
+ * double-click.
  */
-export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
+export function Hand(props: Props) {
+  const { game, hand, playable, picked, busy, onPick, middle, onAim, onDrop } = props;
   const [shown, save] = useArrangement(game, hand);
   const [drag, setDrag] = useState<Drag | null>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -53,6 +74,14 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
   /** The server's name for a tile, whichever way round the player has it. */
   const nameOf = (tile: string) => (hand.includes(tile) ? tile : turned(tile));
   const tileAt = (index: number) => row.current?.children[index] as HTMLElement | undefined;
+
+  const canPlay = (domino: string) => !busy && playable.has(domino);
+  const dragged = live && !live.isPlayed ? nameOf(shown[live.from] as string) : null;
+  const aim = dragged === null || !canPlay(dragged) ? null : live?.isOverMiddle ? "over" : "ready";
+  useEffect(() => {
+    onAim(aim);
+    return () => onAim(null);
+  }, [aim, onAim]);
 
   function move(from: number, to: number) {
     const rest = shown.filter((_, index) => index !== from);
@@ -71,7 +100,8 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
 
   function onPointerDown(event: PointerEvent) {
     wasDragged.current = false;
-    pressed.current = event.isPrimary && event.button === 0 ? at(event) : null;
+    const canStart = event.isPrimary && event.button === 0 && !live?.isPlayed;
+    pressed.current = canStart ? at(event) : null;
   }
 
   function onPointerMove(event: PointerEvent, index: number) {
@@ -85,14 +115,24 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
     }
     const places = live?.places ?? shown.map((_, i) => placeOf(tileAt(i)));
     const from = live?.from ?? index;
-    setDrag({ hand: layout, from, to: nearest(places, from, by), by, places });
+    const isOverMiddle = isInside(middle.current, event);
+    const to = isOverMiddle ? from : nearest(places, from, by);
+    setDrag({ hand: layout, from, to, by, places, isOverMiddle, isPlayed: false });
   }
 
   function onPointerUp() {
+    if (!pressed.current) return;
     pressed.current = null;
-    if (!live) return;
-    const { from, to, by } = live;
-    const gap = between(live.places, to, from);
+    if (!live || dragged === null) return;
+    const answer = aim === "over" ? onDrop(dragged) : null;
+    if (!answer) return land(live);
+    setDrag({ ...live, isPlayed: true });
+    // Once it is accepted the tile is no longer in the hand, so there is nothing to put back.
+    void answer.then((isAccepted) => isAccepted || land(live));
+  }
+
+  function land({ from, to, by, places }: Drag) {
+    const gap = between(places, to, from);
     move(from, to);
     // It was let go near its new place. Slide it the rest of the way.
     animate(tileAt(to), { translate: [`${gap.x + by.x}px ${gap.y + by.y}px`, "0px 0px"] });
@@ -105,7 +145,7 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
 
   function onClick(event: MouseEvent, index: number, domino: string) {
     if (wasDragged.current) return;
-    if (!busy && playable.has(domino)) onPick(domino);
+    if (canPlay(domino)) onPick(domino);
     // Counted here because not every phone reports a double-click. A key press has no `detail`.
     const last = lastPress.current;
     const isDouble =
@@ -148,7 +188,7 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
               style={live ? { translate: `${x}px ${y}px` } : undefined}
               aria-label={domino}
               aria-pressed={domino === picked}
-              aria-disabled={busy || !playable.has(domino)}
+              aria-disabled={!canPlay(domino)}
               data-unplayable={(playable.size > 0 && !playable.has(domino)) || undefined}
               data-dragged={live?.from === index || undefined}
               onPointerDown={onPointerDown}
@@ -171,6 +211,12 @@ export function Hand({ game, hand, playable, picked, busy, onPick }: Props) {
 }
 
 const at = (event: PointerEvent): Point => ({ x: event.pageX, y: event.pageY });
+
+function isInside(element: Element | null, { clientX, clientY }: PointerEvent): boolean {
+  if (!element) return false;
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+}
 
 /** These ignore any shift, so they say where a tile belongs even while it is somewhere else. */
 const placeOf = (tile: HTMLElement | undefined): Point => ({

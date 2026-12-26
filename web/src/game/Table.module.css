@@ -94,6 +94,20 @@
   grid-area: middle;
   display: grid;
   place-items: center;
+  align-self: stretch;
+  border-radius: var(--radius);
+  outline: 2px dashed transparent;
+  transition:
+    background 120ms,
+    outline-color 120ms;
+}
+/* A tile is being dragged that can be dropped here. */
+.middle[data-aim] {
+  outline-color: rgb(255 255 255 / 0.4);
+}
+.middle[data-aim="over"] {
+  background: rgb(255 255 255 / 0.08);
+  outline-color: var(--brass);
 }
 .highBid {
   display: grid;

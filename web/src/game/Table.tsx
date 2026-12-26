@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type FinishedHand, type Game, type Move, type Trick, type View } from "../api";
 import { Tile } from "../components/Domino";
 import { animate } from "./animate";
+import type { Aim } from "./Hand";
 import { useChange } from "./queries";
 import styles from "./Table.module.css";
 import { Turn } from "./Turn";
@@ -27,6 +28,8 @@ export function Table({ game, view }: { game: Game; view: View }) {
   const move = useChange(id, (input: { version: number; move: Move }) =>
     api.move(id, input.version, input.move),
   );
+  const middle = useRef<HTMLDivElement>(null);
+  const [aim, setAim] = useState<Aim>(null);
   const name = namer(game, view.seat);
   const version = game.version ?? 0;
 
@@ -37,7 +40,7 @@ export function Table({ game, view }: { game: Game; view: View }) {
       {view.phase === "GAME_OVER" ? (
         <GameOver view={view} />
       ) : (
-        <Felt game={game} view={view} name={name} />
+        <Felt game={game} view={view} name={name} middle={middle} aim={aim} />
       )}
       {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
         <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
@@ -55,7 +58,14 @@ export function Table({ game, view }: { game: Game; view: View }) {
           view={view}
           name={name}
           busy={move.isPending}
-          onMove={(chosen) => move.mutate({ version, move: chosen })}
+          middle={middle}
+          onAim={setAim}
+          onMove={(chosen) =>
+            move.mutateAsync({ version, move: chosen }).then(
+              () => true,
+              () => false,
+            )
+          }
         />
       )}
       {view.completed_tricks.length > 0 && (
@@ -140,7 +150,14 @@ const PLACES = ["bottom", "left", "top", "right"] as const;
 /** Play passes to the left, so each seat after the player's own is one place further round. */
 const placeOf = (seat: number, view: View) => PLACES[(seat - view.seat + 4) % 4] ?? "bottom";
 
-function Felt({ game, view, name }: { game: Game; view: View } & Named) {
+interface FeltProps extends Named {
+  game: Game;
+  view: View;
+  middle: RefObject<HTMLDivElement | null>;
+  aim: Aim;
+}
+
+function Felt({ game, view, name, middle, aim }: FeltProps) {
   const current = view.current_trick?.plays.length ? view.current_trick : null;
   // Until somebody leads, leave the last trick where everybody can see it.
   const trick = current ?? view.completed_tricks.at(-1);
@@ -162,7 +179,7 @@ function Felt({ game, view, name }: { game: Game; view: View } & Named) {
           {view.phase === "BIDDING" && <SeatBid view={view} seat={seat} />}
         </div>
       ))}
-      <div className={styles.middle}>
+      <div ref={middle} className={styles.middle} data-aim={aim ?? undefined}>
         {trick && view.phase === "PLAYING" && (
           <TrickOnTable
             key={trick.plays[0]?.domino}

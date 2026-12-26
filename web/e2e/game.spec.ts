@@ -134,6 +134,59 @@ test("the hand can be laid out by dragging, even as the others move", async ({
   expect(await names()).toEqual(after);
 });
 
+test("a tile can be played by dropping it on the table", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  const isPhone = testInfo.project.name === "phone";
+  await register(page);
+  await openShortTable(page);
+  await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  const status = page.getByRole("status");
+  while (!/Your turn to (lead|play)/.test(await statusOf(page))) {
+    // If a partner bids nello there is nothing to play, so this wins the bid itself.
+    const thirtyOneOrMore = page.getByRole("button", { name: /^3\d$/ }).first();
+    if ((await statusOf(page)).includes("to bid")) {
+      if (await thirtyOneOrMore.isVisible()) {
+        await thirtyOneOrMore.click();
+        await page.getByRole("button", { name: /^Bid 3\d$/ }).click();
+        await expect(status).not.toContainText("to bid");
+      } else await takeTurn(page);
+    } else if (!(await takeTurn(page))) await page.waitForTimeout(100);
+  }
+
+  const tiles = page.getByRole("group", { name: "Tiles" }).getByRole("button");
+  const tile = page.locator('[aria-label="Tiles"] [aria-disabled="false"]').first();
+  const count = await tiles.count();
+  const name = await tile.getAttribute("aria-label");
+  const finger = isPhone ? await touch(page) : page.mouse;
+  const drop = async (shot?: string) => {
+    // It may still be sliding back into the hand.
+    await tile.click({ trial: true });
+    const from = await middleOf(tile);
+    await finger.move(from.x, from.y);
+    await finger.down();
+    // Straight up, which on a phone would otherwise scroll the page.
+    await finger.move(from.x, from.y - 30);
+    const to = await middleOf(page.locator("[data-aim]"));
+    await finger.move(to.x + 10, to.y + 40);
+    await expect(page.locator("[data-aim=over]")).toBeVisible();
+    if (shot) await page.screenshot({ path: testInfo.outputPath(shot), fullPage: true });
+    await finger.up();
+  };
+
+  await page.route("**/moves", (route) => route.abort(), { times: 1 });
+  await drop();
+  await expect(page.getByRole("alert")).toContainText("Cannot reach the server");
+  await expect(tiles).toHaveCount(count);
+
+  await drop("dropping.png");
+  await expect(tiles).toHaveCount(count - 1);
+  await expect(
+    page
+      .getByRole("img", { name: new RegExp(`^you (played )?${name}$`, "i"), includeHidden: true })
+      .first(),
+  ).toBeAttached();
+});
+
 async function middleOf(tile: Locator) {
   const box = await tile.boundingBox();
   if (!box) throw new Error("the tile is not on the page");
@@ -158,7 +211,10 @@ async function touch(page: Page) {
       isDown = true;
       await send("touchStart");
     },
-    up: () => send("touchEnd"),
+    up: async () => {
+      isDown = false;
+      await send("touchEnd");
+    },
   };
 }
 

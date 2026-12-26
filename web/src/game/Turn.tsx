@@ -1,6 +1,6 @@
-import { Fragment, useState } from "react";
+import { Fragment, type RefObject, useState } from "react";
 import type { Move, View } from "../api";
-import { Hand } from "./Hand";
+import { type Aim, Hand } from "./Hand";
 import styles from "./Turn.module.css";
 import { atStart, bidName, capital, contractName, suitName } from "./words";
 
@@ -10,7 +10,10 @@ interface Props {
   view: View;
   name: (seat: number) => string;
   busy: boolean;
-  onMove: (move: Move) => void;
+  /** Says whether the move was accepted. */
+  onMove: (move: Move) => Promise<boolean>;
+  middle: RefObject<HTMLElement | null>;
+  onAim: (aim: Aim) => void;
 }
 
 type Of<Kind extends Move["kind"]> = Extract<Move, { kind: Kind }>;
@@ -20,10 +23,10 @@ const ofKind = <Kind extends Move["kind"]>(moves: Move[], kind: Kind) =>
 
 /**
  * The player's hand and whatever they can do now. It offers what is in `legal_moves` and nothing
- * else, and it takes two presses to play, since nothing can be taken back.
+ * else, and it takes two presses to play, or a drag to the table, since nothing can be taken back.
  */
 export function Turn(props: Props) {
-  const { game, version, view, name, busy, onMove } = props;
+  const { game, version, view, name, busy, onMove, middle, onAim } = props;
   const plays = ofKind(view.legal_moves, "PLAY_DOMINO");
   const playable = new Set(plays.map((move) => move.domino));
   // A new version is a new question, so what was picked for the last one is forgotten.
@@ -32,6 +35,14 @@ export function Turn(props: Props) {
   const only = playable.size === 1 ? plays[0]?.domino : undefined;
   const domino = (picked.version === version && picked.tile) || only;
   const waysToPlay = plays.filter((move) => move.domino === domino);
+
+  function drop(tile: string) {
+    const [way, another] = plays.filter((move) => move.domino === tile);
+    if (way && !another) return onMove(way);
+    // It can lead as either end, and only the player knows which.
+    setPicked({ version, tile });
+    return null;
+  }
 
   return (
     <section className={styles.turn} aria-label="Your hand">
@@ -49,10 +60,13 @@ export function Turn(props: Props) {
         picked={domino}
         busy={busy}
         onPick={(tile) => setPicked({ version, tile })}
+        middle={middle}
+        onAim={onAim}
+        onDrop={drop}
       />
       {plays.length > 0 && (
         <div className={styles.actions}>
-          {waysToPlay.length === 0 && <span>Pick a tile.</span>}
+          {waysToPlay.length === 0 && <span>Pick a tile, or drag it to the table.</span>}
           {waysToPlay.map((move) => (
             <button
               key={move.declared_suit}
