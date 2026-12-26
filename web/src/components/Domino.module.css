@@ -1,0 +1,15 @@
+.domino {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+.face {
+  fill: var(--tile);
+  stroke: var(--tile-edge);
+}
+.divider {
+  stroke: var(--tile-edge);
+  stroke-width: 1.5;
+}
+.pip {
+  fill: var(--ink);
+}

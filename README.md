@@ -37,6 +37,9 @@ yet; everything runs locally, in Docker.
 
 **Phase 6**, bot players, is already done: anybody at a table can fill a seat with a bot.
 
+**Phase 8**, a website, is being built now, ahead of Phase 7. So far you can make an account, sign in and
+see your games.
+
 ## Layout
 
 ```
@@ -45,6 +48,7 @@ src/tricksy/storage/    DynamoDB event log, materialized state, lobby and accoun
 src/tricksy/api/        FastAPI app and its Lambda entry point
 src/tricksy/cli/        thin command-line client  (Phase 3)
 src/tricksy/notifications/  stream handler, message renderers and the email sender  (Phase 4)
+web/                    the website: React and TypeScript, a client of the API  (Phase 8)
 tests/
 ```
 
@@ -66,23 +70,36 @@ uv run ruff check .            # lint
 uv run ruff format .           # format
 ```
 
-CI runs all of the above, with the integration suite as its own step.
+The website needs [Node](https://nodejs.org/) 24 or later. In `web/`:
+
+```bash
+npm ci
+npm run format                 # fix lint and format
+npm run check                  # lint, format and type check
+npm test                       # unit tests
+npx playwright install chromium-headless-shell   # once
+npm run e2e                    # browser tests, against the local stack below
+npm run dev                    # the site at http://127.0.0.1:5173, reloading as you edit it, with the
+                               # API of the local stack below or of TRICKSY_API_URL
+```
+
+CI runs all of the above.
 
 ## Running it locally
 
 You need [Docker](https://docs.docker.com/get-docker/), running, and
 [uv](https://docs.astral.sh/uv/) for the command-line client. From the root of this repository:
 
-1. Start the stack: the table, the API, emails and bots. The first time takes a minute or so to
+1. Start the stack: the table, the API, the website, emails and bots. The first time takes a minute or so to
    download and build.
 
    ```bash
    docker compose up --build -d --wait
    ```
 
-2. Check that it is up. `api`, `bots`, `dynamodb` and `notifier` should be running, and
-   `curl http://127.0.0.1:8000/health` should answer. The API's own docs are at
-   `http://127.0.0.1:8000/docs`.
+2. Check that it is up. `api`, `bots`, `dynamodb`, `notifier` and `web` should be running, and
+   `http://127.0.0.1:8080` should show the website. You can make an account and see your games there;
+   playing one still needs the client below. The API's own docs are at `http://127.0.0.1:8000/docs`.
 
    ```bash
    docker compose ps
@@ -120,7 +137,7 @@ You need [Docker](https://docs.docker.com/get-docker/), running, and
    ```
 
 After changing the code, run step 1 again. If something does not start, `docker compose logs` may say
-why. Port 8000 has to be free.
+why. Ports 8000 and 8080 have to be free.
 
 Several people can play from one machine by giving each a `--profile` of their own.
 
@@ -182,7 +199,7 @@ with `--no-bots` will not take them.
 
 ## Deployment
 
-The stack (`infra/`, AWS CDK in Python) provisions the table, the three Lambda functions, the HTTP
+The stack (`infra/`, AWS CDK in Python) provisions the table, the four Lambda functions, the HTTP
 API, the stream triggers and dead-letter queues, SES identities, and the
 operational alarms and budget - see DESIGN.md section 14. There is one stack, one region,
 deployed by hand: no pipeline, no staging environment.

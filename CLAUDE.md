@@ -497,6 +497,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   apart from the rest of the view**. `/web/players` and `/web/sessions` put the token in a cookie;
   `api/deps.py` reads the `Authorization` header first. `notifications/web.py`'s `web_url()` is the only
   source for links in emails: never build one from a request.
+- **8.3 (the web app, and accounts)** is complete: `web/`. It may show only what the API says, as the CLI
+  does: **no rule of the game belongs in it**. Fetches go through `api.ts`, and who is signed in is the
+  `me` query in `session.ts`, which any 401 clears. The page's CSP allows its own origin and nothing else,
+  so fonts, sounds and the like must be bundled.
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",
@@ -632,6 +636,13 @@ src/tricksy/runner/     takes the bots' turns (6.7). A client of the API; storag
     session.py      signed_in (a token per run), the urllib3 transport Lambda uses
     handler.py      lambda_handler over run_bots: the stream says whose turn started
     poll.py         `python -m tricksy.runner.poll [--once]`: asks the API instead
+web/                the website (Phase 8). A client of the API, in TypeScript
+    src/api.ts      every request, and ApiError with the API's own `code`
+    src/session.ts  the `me` query, signing in and out, what a 401 does
+    src/pages/, src/components/   one CSS module beside each component; colours in global.css
+    src/*.test.tsx  the whole app against a stubbed fetch
+    e2e/            Playwright against the Compose stack
+    nginx.conf      serves the built site and proxies /api/ in Compose; vite.config.ts does so in dev
 tests/conftest.py   the `table` (moto) and `real_table` (DynamoDB Local via testcontainers)
                     fixtures, shared by tests/storage/ and tests/api/
 tests/games/texas42/       mirrors the engine modules; test_full_game.py is the Phase 0 milestone demo;
@@ -685,9 +696,12 @@ uv run ruff check .            # lint
 uv run ruff format .           # format
 ```
 
+In `web/`: `npm run format`, `npm run check` (lint, format, types), `npm test`, and `npm run e2e`, which
+drives the local stack below in a browser. Look at the page as well, at phone and desktop sizes.
+
 `docker compose up --build -d --wait` runs the whole stack at `http://127.0.0.1:8000` (`compose.yaml`,
-README.md): DynamoDB Local with its data on a volume, the API, the notifier and the bots, all from
-one image that AWS does not use. A new process or environment variable in `infra/stack.py` probably
+README.md) and the website at `http://127.0.0.1:8080`: DynamoDB Local with its data on a volume, the
+API, the notifier and the bots from one image, and nginx from `web/`. AWS uses neither image. A new process or environment variable in `infra/stack.py` probably
 needs adding there too.
 
 Run `pytest`, `mypy`, `ruff check` and `ruff format` before considering a change done; CI runs the

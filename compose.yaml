@@ -10,6 +10,8 @@ x-app: &app
     TRICKSY_DYNAMODB_ENDPOINT: http://dynamodb:8000
     TRICKSY_EMAIL_SENDER: console
     TRICKSY_API_URL: http://api:8000
+    # Emails link here, and being plain http lets the sign-in cookie be too.
+    TRICKSY_WEB_URL: http://127.0.0.1:8080
     # DynamoDB Local wants credentials but does not check them.
     AWS_ACCESS_KEY_ID: local
     AWS_SECRET_ACCESS_KEY: local
@@ -48,6 +50,21 @@ services:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      start_period: 20s
+      start_interval: 1s
+    restart: unless-stopped
+
+  web:
+    image: tricksy-web-local
+    build: ./web
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
       interval: 5s
       start_period: 20s
       start_interval: 1s

@@ -1309,10 +1309,15 @@ stay in the CLI for now: people join by link or code, and web tables use the def
 - **Fixed on the way**: on AWS the API function had no email settings, so verification and password reset
   emails would have been printed to its log rather than sent
 
-### 8.3 The web app, and accounts
+### 8.3 The web app, and accounts — done
 
-- `web/`: React, strict TypeScript, Vite, React Router, TanStack Query, CSS modules
-- Register, sign in, sign out, and my games. A `web` service in `compose.yaml`. CI for all of it
+- `web/`: React, strict TypeScript, Vite, React Router, TanStack Query, CSS modules, and Biome for lint
+  and format
+- Register, sign in, sign out, and my games, the ones waiting for you first. A game's page comes in 8.4
+- A `web` service in `compose.yaml`: nginx at `http://127.0.0.1:8080`, which also passes `/api/` on. Its
+  headers, among them a policy that allows nothing from any other origin, are for CloudFront to copy in 8.7
+- CI has two more jobs: the site's own checks, and Playwright against the whole local stack, at phone and
+  desktop sizes
 
 ### 8.4 The table
 
