@@ -11,7 +11,7 @@ import {
   takeTurn,
 } from "./player";
 
-/** The default is seven marks, which takes minutes. The page itself offers no choice of rules. */
+/** The default is seven marks, which takes minutes. */
 async function openShortTable(page: Page) {
   const created = await page.request.post("/api/games", {
     data: { seat: 0, house_rules: { marks_to_win: 1 } },

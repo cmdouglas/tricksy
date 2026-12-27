@@ -8,6 +8,8 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GamePage } from "./pages/GamePage";
 import { GamesPage } from "./pages/GamesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RuleSetPage } from "./pages/RuleSetPage";
+import { RulesPage } from "./pages/RulesPage";
 import { ResetPasswordPage, VerifyEmailPage } from "./pages/TokenPages";
 import { meQuery } from "./session";
 
@@ -22,6 +24,9 @@ export function App() {
         <Route element={<SignedInOnly />}>
           <Route index element={<GamesPage />} />
           <Route path="games/:id" element={<GamePage />} />
+          <Route path="rules" element={<RulesPage />} />
+          <Route path="rules/new" element={<RuleSetPage />} />
+          <Route path="rules/:id" element={<RuleSetPage />} />
           <Route path="account" element={<AccountPage />} />
         </Route>
         {/* An email can be opened anywhere, signed in or not. */}

@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from ..dominoes import Domino
-from ..errors import IllegalMove, RulesError
-from ..house_rules import HouseRules, OptionValue
+from ..errors import IllegalMove
+from ..house_rules import MARKS_LIMITS, HouseRules, OptionLimits, OptionValue
 from ..state import Bid, GameState, Seat, Team, Trick
 from ..suits import Trump
 from ..trick_rules import follow_suit_plays
@@ -26,10 +26,11 @@ class SevensContract:
     def option_defaults(self) -> Mapping[str, OptionValue]:
         return _OPTION_DEFAULTS
 
+    def option_limits(self) -> Mapping[str, OptionLimits]:
+        return {"minimum_marks": MARKS_LIMITS}
+
     def validate_options(self, options: Mapping[str, OptionValue], rules: HouseRules) -> None:
-        marks = options["minimum_marks"]
-        if not isinstance(marks, int) or not 1 <= marks <= 7:
-            raise RulesError(f"sevens.minimum_marks must be 1-7, got {marks!r}")
+        """Nothing beyond the limits."""
 
     def validate_bid(self, bid: Bid, hand: tuple[Domino, ...], config: HouseRules) -> None:
         minimum_marks = config.options_for("sevens", self.option_defaults())["minimum_marks"]

@@ -104,6 +104,7 @@ from .schemas import (
     GameListResponse,
     GameResponse,
     GameSummaryResponse,
+    HouseRulesChoicesResponse,
     InvitedPlayerResponse,
     InviteListResponse,
     InviteRequest,
@@ -333,6 +334,11 @@ def my_games(table: TableDep, player_id: CurrentPlayer) -> GameListResponse:
 
 
 # -------------------------------------------------------------------------------------- rule sets
+
+
+@app.get("/house-rules")
+def house_rules_choices(player_id: CurrentPlayer) -> HouseRulesChoicesResponse:
+    return HouseRulesChoicesResponse.current()
 
 
 @app.post("/players/me/rule-sets", status_code=status.HTTP_201_CREATED)

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 from ..dominoes import Domino
-from ..house_rules import HouseRules, OptionValue
+from ..house_rules import HouseRules, OptionLimits, OptionValue
 from ..state import Bid, GameState, Seat, Team, Trick
 from ..suits import Trump
 
@@ -33,10 +33,16 @@ class Contract(Protocol):
         override them (DESIGN.md §5.1). Empty for a contract that takes no options."""
         ...
 
+    def option_limits(self) -> Mapping[str, OptionLimits]:
+        """The range of each option in ``option_defaults()``, all of which are whole numbers.
+        Checked by ``validate_house_rules``, and shown to clients so a form can offer only these."""
+        ...
+
     def validate_options(self, options: Mapping[str, OptionValue], rules: HouseRules) -> None:
         """This contract's own checks on ``options`` (already merged over ``option_defaults()``)
-        against the rest of ``rules``. Raises ``RulesError`` for a range or coherence violation
-        (DESIGN.md §5.1's "satisfiable" and "coherent" tiers)."""
+        against the rest of ``rules``. Every enabled contract's options are within their limits by
+        now, so this is only for what limits cannot say. Raises ``RulesError`` for a contradiction
+        (DESIGN.md §5.1's "coherent" tier)."""
         ...
 
     def requires_partner_confirmation(self) -> bool:

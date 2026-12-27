@@ -24,6 +24,12 @@ DEFAULT_MARKS_TO_WIN: Final = 7
 #: special case for it.
 OptionValue = int | bool | str
 
+#: The least and the most an option may be, both allowed.
+OptionLimits = tuple[int, int]
+
+#: The auction stops at 7 marks, so no contract can ask for more.
+MARKS_LIMITS: Final[OptionLimits] = (1, 7)
+
 #: How far the declared-lead privilege extends (DESIGN.md §5.2): never at all, only on a hand's
 #: first trick, or on any trick the declarer leads.
 AllowDeclaredLead = Literal["never", "first_trick", "always"]
@@ -77,3 +83,14 @@ class HouseRules:
         if unknown:
             raise UnknownContract(f"{name} does not declare option(s): {sorted(unknown)}")
         return {**defaults, **overrides}
+
+
+#: "Straight 42", as tournaments play it: trumps only, to seven marks. Every field is spelled out,
+#: so that changing a default does not change this.
+TOURNAMENT_RULES: Final = HouseRules(
+    enabled_contracts=frozenset({STANDARD_CONTRACT}),
+    contract_options={},
+    doubles_are_own_suit=False,
+    allow_declared_lead="never",
+    marks_to_win=7,
+)

@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from ..dominoes import Domino
-from ..house_rules import HouseRules, OptionValue
+from ..house_rules import HouseRules, OptionLimits, OptionValue
 from ..scoring import MAX_HAND_POINTS
 from ..state import Bid, GameState, Seat, Team, Trick
 from ..suits import Trump
@@ -24,6 +24,9 @@ class StandardContract:
         return None
 
     def option_defaults(self) -> Mapping[str, OptionValue]:
+        return {}
+
+    def option_limits(self) -> Mapping[str, OptionLimits]:
         return {}
 
     def validate_options(self, options: Mapping[str, OptionValue], rules: HouseRules) -> None:

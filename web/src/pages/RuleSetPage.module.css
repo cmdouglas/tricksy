@@ -1,0 +1,58 @@
+.page {
+  max-width: 34rem;
+}
+.page fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.contracts legend {
+  padding: 0;
+  font-weight: 600;
+}
+.contract {
+  padding: 0.6rem 0 0.8rem;
+  border-bottom: 1px solid var(--tile-edge);
+}
+.contract > label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.contract input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--link);
+}
+.contract > p,
+.contract > fieldset {
+  margin-left: 1.75rem;
+}
+.contract > p {
+  margin-block: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.contract > fieldset:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.6rem;
+}
+.contract > fieldset label {
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.contract > fieldset input {
+  width: 5rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}

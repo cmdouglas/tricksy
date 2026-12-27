@@ -45,12 +45,15 @@ a {
   color: inherit;
 }
 button,
-input {
+input,
+select,
+a.button {
   min-height: 2.75rem;
   border-radius: var(--radius);
   font: inherit;
 }
-button {
+button,
+a.button {
   padding: 0.5rem 1.25rem;
   border: 0;
   background: var(--brass);
@@ -58,14 +61,21 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
-button:hover {
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+button:hover,
+a.button:hover {
   filter: brightness(1.07);
 }
 button:disabled {
   opacity: 0.6;
   cursor: default;
 }
-button.quiet {
+button.quiet,
+a.button.quiet {
   flex: none;
   padding: 0.4rem 0.9rem;
   border: 1px solid rgb(255 255 255 / 0.45);
@@ -108,10 +118,12 @@ form.panel > * {
   display: grid;
   gap: 0.3rem;
 }
-.field label {
+.field label,
+.field legend {
   font-weight: 600;
 }
-.field input {
+.field input,
+.field select {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);

@@ -12,8 +12,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from ..dominoes import Domino
-from ..errors import IllegalMove, RulesError
-from ..house_rules import HouseRules, OptionValue
+from ..errors import IllegalMove
+from ..house_rules import MARKS_LIMITS, HouseRules, OptionLimits, OptionValue
 from ..state import Bid, GameState, Seat, Team, Trick, partner_of
 from ..suits import DoublesRank, Trump
 from ..trick_rules import follow_suit_plays, highest_trump_or_led_suit_wins
@@ -35,10 +35,11 @@ class NelloBase:
     def option_defaults(self) -> Mapping[str, OptionValue]:
         return _OPTION_DEFAULTS
 
+    def option_limits(self) -> Mapping[str, OptionLimits]:
+        return {"minimum_marks": MARKS_LIMITS}
+
     def validate_options(self, options: Mapping[str, OptionValue], rules: HouseRules) -> None:
-        marks = options["minimum_marks"]
-        if not isinstance(marks, int) or not 1 <= marks <= 7:
-            raise RulesError(f"{self.name}.minimum_marks must be 1-7, got {marks!r}")
+        """Nothing beyond the limits."""
 
     def validate_bid(self, bid: Bid, hand: tuple[Domino, ...], config: HouseRules) -> None:
         minimum_marks = config.options_for(self.name, self.option_defaults())["minimum_marks"]

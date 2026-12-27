@@ -22,10 +22,32 @@ export interface Seated {
 
 export interface HouseRules {
   enabled_contracts: string[];
-  contract_options: Record<string, Record<string, number | boolean | string>>;
+  /** Only the options that differ from the contract's own. */
+  contract_options: Record<string, Record<string, number>>;
   doubles_are_own_suit: boolean;
   allow_declared_lead: "never" | "first_trick" | "always";
   marks_to_win: number;
+}
+
+export interface RuleSet {
+  rule_set_id: string;
+  name: string;
+  house_rules: HouseRules;
+  /** Everybody has it, and nobody can change it. */
+  prebuilt: boolean;
+}
+
+/** What a set of house rules may say. */
+export interface RuleChoices {
+  contracts: ContractChoice[];
+  most_marks_to_win: number;
+}
+
+export interface ContractChoice {
+  name: string;
+  /** Played at every table. */
+  required: boolean;
+  options: Record<string, { default: number; minimum: number; maximum: number }>;
 }
 
 export interface Game {
@@ -158,6 +180,8 @@ async function errorFrom(response: Response): Promise<ApiError> {
 
 const contactPath = (address: string) => `/players/me/contacts/${encodeURIComponent(address)}`;
 
+const ruleSetPath = (id: string) => `/players/me/rule-sets/${encodeURIComponent(id)}`;
+
 const gamePath = (id: string) => `/games/${encodeURIComponent(id)}`;
 
 /** What this browser is called in the player's list of signed-in devices. */
@@ -183,7 +207,17 @@ export const api = {
   resetPassword: (token: string, new_password: string) =>
     request<void>("POST", "/password-resets/confirm", { token, new_password }),
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
-  createGame: (seat: number) => request<Game>("POST", "/games", { seat }),
+  /** Without a rule set, the server's own default. */
+  createGame: (seat: number, rule_set_id?: string) =>
+    request<Game>("POST", "/games", { seat, rule_set_id }),
+  ruleChoices: () => request<RuleChoices>("GET", "/house-rules"),
+  ruleSets: () =>
+    request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) => r.rule_sets),
+  createRuleSet: (name: string, house_rules: HouseRules) =>
+    request<RuleSet>("POST", "/players/me/rule-sets", { name, house_rules }),
+  replaceRuleSet: (id: string, name: string, house_rules: HouseRules) =>
+    request<RuleSet>("PUT", ruleSetPath(id), { name, house_rules }),
+  deleteRuleSet: (id: string) => request<void>("DELETE", ruleSetPath(id)),
   game: (id: string) => request<Game>("GET", gamePath(id)),
   join: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/join`, { seat }),
   addBot: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/bots`, { seat }),

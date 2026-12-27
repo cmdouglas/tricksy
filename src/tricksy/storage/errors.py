@@ -118,6 +118,14 @@ class RuleSetNotFound(StorageError):
         self.rule_set_id = rule_set_id
 
 
+class RuleSetReadOnly(StorageError):
+    """This rule set comes with the server, so nobody can change or delete it (DESIGN.md §5.1)."""
+
+    def __init__(self, rule_set_id: str) -> None:
+        super().__init__(f"the {rule_set_id!r} rule set cannot be changed")
+        self.rule_set_id = rule_set_id
+
+
 class PlayerNotFound(StorageError):
     """No ``USERNAME#`` reservation resolves to a player (ROADMAP.md 2.7.2). Raised by
     ``accounts.player_for_username`` when inviting someone by a name that doesn't exist."""

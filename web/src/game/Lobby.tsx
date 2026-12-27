@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Game, type HouseRules } from "../api";
+import { api, type Game } from "../api";
+import { RulesSummary } from "../rules/RulesSummary";
 import { meQuery } from "../session";
 import styles from "./Lobby.module.css";
 import { useChange } from "./queries";
-import { contractName, explainRefusal, marks, SEATS } from "./words";
+import { explainRefusal, SEATS } from "./words";
 
 /** A table still filling up. The seat that fills it deals. */
 export function Lobby({ game }: { game: Game }) {
@@ -72,7 +73,10 @@ export function Lobby({ game }: { game: Game }) {
         </button>
       )}
       {seated && <Share />}
-      <Rules rules={game.house_rules} />
+      <section>
+        <h2>This table's rules</h2>
+        <RulesSummary rules={game.house_rules} />
+      </section>
     </div>
   );
 }
@@ -99,39 +103,6 @@ function Share() {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-    </section>
-  );
-}
-
-const DECLARED_LEADS = {
-  never: "A tile is always led as its higher end",
-  first_trick: "The bidder may choose which end leads, on the first trick",
-  always: "The bidder may choose which end leads",
-};
-
-function Rules({ rules }: { rules: HouseRules }) {
-  const special = rules.enabled_contracts.filter((name) => name !== "standard");
-  const options = Object.entries(rules.contract_options).flatMap(([contract, values]) =>
-    Object.entries(values).map(
-      ([option, value]) => `${contractName(contract)}: ${option.replaceAll("_", " ")} ${value}`,
-    ),
-  );
-  return (
-    <section>
-      <h2>This table's rules</h2>
-      <ul className={styles.rules}>
-        <li>First to {marks(rules.marks_to_win)}</li>
-        <li>Special bids: {special.map(contractName).join(", ") || "none"}</li>
-        {options.map((option) => (
-          <li key={option}>{option}</li>
-        ))}
-        <li>
-          {rules.doubles_are_own_suit
-            ? "Doubles are a suit of their own"
-            : "A double is the highest tile of its suit"}
-        </li>
-        <li>{DECLARED_LEADS[rules.allow_declared_lead]}</li>
-      </ul>
     </section>
   );
 }

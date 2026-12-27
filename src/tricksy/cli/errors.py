@@ -38,6 +38,7 @@ _EXIT_CODES: Final[dict[str, int]] = {
     "NOT_A_PLAYER": 7,
     "NOT_INVITED": 7,
     "BOTS_NOT_ALLOWED": 7,
+    "RULE_SET_READ_ONLY": 7,
 }
 
 

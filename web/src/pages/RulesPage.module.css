@@ -1,0 +1,39 @@
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+.sets {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sets > li {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.sets h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+.actions > span {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.sets .actions :global(.quiet) {
+  border-color: var(--line);
+}
+.sets :focus-visible {
+  outline-color: var(--link);
+}

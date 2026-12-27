@@ -11,6 +11,7 @@ from tricksy.games.texas42.errors import RulesError
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.storage.errors import RuleSetNotFound
 from tricksy.storage.rule_sets import (
+    PREBUILT,
     create_rule_set,
     delete_rule_set,
     get_rule_set,
@@ -50,7 +51,9 @@ def test_one_player_cannot_read_anothers_set(table: Table) -> None:
         get_rule_set(table, "player-2", saved.rule_set_id)
 
 
-def test_list_rule_sets_returns_only_this_players_sets_newest_first(table: Table) -> None:
+def test_list_rule_sets_returns_the_prebuilt_ones_then_mine_newest_first(
+    table: Table,
+) -> None:
     create_rule_set(table, "player-2", "not mine", HouseRules())
     first = create_rule_set(
         table, "player-1", "first", HouseRules(), now=lambda: datetime(2025, 1, 1, tzinfo=UTC)
@@ -61,8 +64,7 @@ def test_list_rule_sets_returns_only_this_players_sets_newest_first(table: Table
 
     listed = list_rule_sets(table, "player-1")
 
-    assert {s.rule_set_id for s in listed} == {first.rule_set_id, second.rule_set_id}
-    assert listed[0].rule_set_id == second.rule_set_id
+    assert listed == (*PREBUILT, second, first)
 
 
 def test_update_replaces_name_and_rules(table: Table) -> None:
