@@ -14,7 +14,7 @@ engine.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from functools import cmp_to_key, lru_cache
 from typing import Any, Final
 
@@ -38,10 +38,13 @@ DECLARED: Final = TILE_COUNT
 class Lead:
     """What one opening play means for the rest of its trick."""
 
-    #: Tiles that follow it. A seat holding any of these must play one.
-    follow: int
+    #: Every other tile, in the groups they must be played in: a seat plays from the first group
+    #: that it holds any of. Those that follow suit and then the rest, or for sevens by distance.
+    order: tuple[int, ...]
     #: For each tile, the tiles that would take the trick from it if played later.
     beaten_by: tuple[int, ...]
+    #: The first group of ``order``, which is asked for the most.
+    follow: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +59,8 @@ class HandRules:
     trumps: int
     #: Every possible opening play, declared leads included, whether or not the house allows them.
     leads: Mapping[int, Lead]
+    #: Every tile, in the groups they must be led in, as in :attr:`Lead.order`.
+    lead_order: tuple[int, ...]
     #: Tiles that may be led as their low end on the first trick, and on later ones.
     declarable_first: int
     declarable_later: int
@@ -130,7 +135,7 @@ def _hand_rules(contract_name: str, trump: Trump, declarer: Seat, by_value: _ByV
         dealer=Seat.NORTH, declarer=declarer, contract=contract_name, trump=trump, hands={}
     )
     state = GameState(game_id="", config=config, players={}, hand=hand)
-    after_a_trick = HandState(dealer=Seat.NORTH, completed_tricks=(Trick(),))
+    after_a_trick = replace(hand, completed_tricks=(Trick(),))
 
     sitting_out = contract.sits_out(state)
     active = [seat for seat in Seat if seat != sitting_out]
@@ -149,6 +154,7 @@ def _hand_rules(contract_name: str, trump: Trump, declarer: Seat, by_value: _ByV
         trick_size=len(active),
         trumps=mask_of(domino for domino in FULL_SET if is_trump(domino, trump, config)),
         leads=leads,
+        lead_order=_order(contract, FULL_SET, Trick(), trump, config),
         declarable_first=two_way if declared_lead_permitted(config, hand) else 0,
         declarable_later=two_way if declared_lead_permitted(config, after_a_trick) else 0,
     )
@@ -173,11 +179,7 @@ def _lead(
 ) -> Lead:
     opening = PlayedDomino(seat=Seat.NORTH, domino=led)
     others = tuple(domino for domino in FULL_SET if domino != led)
-    # Offered every other tile at once, a contract hands back exactly those that follow: no suit is
-    # so short that nothing does.
-    follow = contract.legal_plays(
-        others, Trick(plays=(opening,), declared_suit=declared), trump, config
-    )
+    order = _order(contract, others, Trick(plays=(opening,), declared_suit=declared), trump, config)
 
     def takes_it(*later: Domino) -> bool:
         """Whether the last of ``later`` wins, all of them having been played in that order."""
@@ -199,7 +201,28 @@ def _lead(
             stronger = passed
         beaten_by[index_of(domino)] = stronger
         passed |= 1 << index_of(domino)
-    return Lead(follow=mask_of(follow), beaten_by=tuple(beaten_by))
+    return Lead(order=order, beaten_by=tuple(beaten_by), follow=order[0])
+
+
+def _order(
+    contract: Contract, tiles: tuple[Domino, ...], trick: Trick, trump: Trump, config: HouseRules
+) -> tuple[int, ...]:
+    """The groups in which ``tiles`` must be played to ``trick``. A contract offered every tile at
+    once hands back those that come first; offered what is left, those that come next."""
+    groups = []
+    while tiles:
+        first = contract.legal_plays(tiles, trick, trump, config)
+        groups.append(mask_of(first))
+        tiles = tuple(domino for domino in tiles if domino not in first)
+    return tuple(groups)
+
+
+def first_held(hand: int, order: tuple[int, ...]) -> int:
+    """The tiles in ``hand`` that may be played, given the ``order`` they must be played in."""
+    for group in order:
+        if held := hand & group:
+            return held
+    return 0
 
 
 def opening_plays(hand: int, declarable: int) -> list[int]:

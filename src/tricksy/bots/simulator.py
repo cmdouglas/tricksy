@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 
 from tricksy.games.texas42.scoring import POINT_PER_TRICK, TRICKS_PER_HAND
 
-from .rules import DECLARED, HandRules, Lead, opening_plays
+from .rules import DECLARED, HandRules, Lead, first_held, opening_plays
 from .tiles import COUNTS, tiles_in
 
 
@@ -77,10 +77,11 @@ class Table:
         """What the seat to act may play from ``hand``: tile indices, plus ``DECLARED`` for a lead
         that names the tile's low end."""
         if self.lead is not None:
-            return tiles_in(hand & self.lead.follow or hand)
+            return tiles_in(first_held(hand, self.lead.order))
         rules = self.rules
         first = self.tricks[0] + self.tricks[1] == 0
-        return opening_plays(hand, rules.declarable_first if first else rules.declarable_later)
+        declarable = rules.declarable_first if first else rules.declarable_later
+        return opening_plays(first_held(hand, rules.lead_order), declarable)
 
     def play(self, play: int) -> None:
         """Put a legal play on the table, closing the trick if it is the last."""

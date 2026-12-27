@@ -8,7 +8,8 @@ export const contractTitle = (contract: string) => capital(contractName(contract
 export const CONTRACT_HELP: Record<string, string> = {
   nello: "Lose every trick, while your partner sits out. Doubles are a suit of their own.",
   nello_low: "Nello, but a double is the lowest tile of its suit.",
-  sevens: "Take every trick. The tile closest to seven pips wins each one.",
+  sevens:
+    "Take every trick. Everybody must play their closest tile to seven pips, and the closest wins.",
   plunge: "For a hand full of doubles. If your partner agrees, they name trumps and lead.",
   splash: "A smaller plunge, which your partner does not have to agree to.",
 };

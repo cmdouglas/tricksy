@@ -5,7 +5,8 @@ This is the bot's only door into a game in progress. It takes ``project()``'s ou
 
 - tiles already played, and its own, are not in anybody else's hand;
 - each seat holds seven tiles less the ones it has played;
-- a seat that did not follow a lead held nothing that would have;
+- a seat that did not follow a lead held nothing that would have, and one that played a tile in
+  sevens held nothing closer to seven;
 - a seat that bid a contract with a doubles requirement held that many when it bid.
 """
 
@@ -81,8 +82,11 @@ def _replay(view: Mapping[str, Any], config: HouseRules) -> tuple[Table, list[in
         for position, play in enumerate(trick["plays"]):
             tile, seat = index_of(parse(play["domino"])), play["seat"]
             assert seat == table.to_act, "the table fell out of step with the view"
-            if table.lead is not None and not table.lead.follow >> tile & 1:
-                ruled_out[seat] |= table.lead.follow
+            order = table.rules.lead_order if table.lead is None else table.lead.order
+            for group in order:
+                if group >> tile & 1:
+                    break
+                ruled_out[seat] |= group
             declared = position == 0 and trick["declared_suit"] is not None
             table.play(tile + DECLARED if declared else tile)
             played_by[seat] |= 1 << tile

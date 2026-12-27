@@ -64,6 +64,9 @@ class NelloBase:
         assert state.hand is not None and state.hand.declarer is not None
         return partner_of(state.hand.declarer)
 
+    def follows_suit(self) -> bool:
+        return True
+
     def legal_plays(
         self, hand: tuple[Domino, ...], trick: Trick, trump: Trump, config: HouseRules
     ) -> tuple[Domino, ...]:

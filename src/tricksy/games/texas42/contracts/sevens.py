@@ -1,7 +1,10 @@
-"""Sevens: no trump; the tile closest to seven pips wins each trick, ties going to whichever tied
-tile was played earliest (DESIGN.md §12). Like nello, this is an all-or-nothing marks contract -
-the declaring side must take every trick to make the bid - but all four seats play; there is no
-partner sit-out.
+"""Sevens: no trump and no suits. Everybody must play their tile closest to seven pips, whatever was
+led, and the closest wins the trick, ties going to whichever tied tile was played earliest
+(DESIGN.md §12).
+
+A player only ever chooses between tiles equally close. Like nello, this is an all-or-nothing marks
+contract - the declaring side must take every trick to make the bid - but all four seats play; there
+is no partner sit-out.
 """
 
 from __future__ import annotations
@@ -13,11 +16,14 @@ from ..errors import IllegalMove
 from ..house_rules import MARKS_LIMITS, HouseRules, OptionLimits, OptionValue
 from ..state import Bid, GameState, Seat, Team, Trick
 from ..suits import Trump
-from ..trick_rules import follow_suit_plays
 from ._outcome import marks_for, winning_bid, won_every_trick
 from .registry import register
 
 _OPTION_DEFAULTS: Mapping[str, OptionValue] = {"minimum_marks": 1}
+
+
+def _distance(domino: Domino) -> int:
+    return abs(7 - domino.pips)
 
 
 class SevensContract:
@@ -54,21 +60,20 @@ class SevensContract:
     def sits_out(self, state: GameState) -> Seat | None:
         return None
 
+    def follows_suit(self) -> bool:
+        return False
+
     def legal_plays(
         self, hand: tuple[Domino, ...], trick: Trick, trump: Trump, config: HouseRules
     ) -> tuple[Domino, ...]:
-        return follow_suit_plays(hand, trick, None, config)
+        """The tiles closest to seven, leading or not."""
+        nearest = min(map(_distance, hand))
+        return tuple(domino for domino in hand if _distance(domino) == nearest)
 
     def trick_winner(self, trick: Trick, trump: Trump, config: HouseRules) -> Seat:
-        """Closest to seven pips wins; a later play must strictly beat the standing winner."""
+        """Closest to seven pips wins, and `min` keeps the earliest of those that tie."""
         assert trick.plays, "trick_winner called on an empty trick"
-        best = trick.plays[0]
-        best_distance = abs(7 - best.domino.pips)
-        for play in trick.plays[1:]:
-            distance = abs(7 - play.domino.pips)
-            if distance < best_distance:
-                best, best_distance = play, distance
-        return best.seat
+        return min(trick.plays, key=lambda play: _distance(play.domino)).seat
 
     def points_needed(self, bid: Bid) -> int | None:
         return None

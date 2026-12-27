@@ -90,6 +90,9 @@ class PartnerDeclaresBase:
     def sits_out(self, state: GameState) -> Seat | None:
         return None
 
+    def follows_suit(self) -> bool:
+        return True
+
     def legal_plays(
         self, hand: tuple[Domino, ...], trick: Trick, trump: Trump, config: HouseRules
     ) -> tuple[Domino, ...]:

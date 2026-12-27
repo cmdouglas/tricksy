@@ -276,7 +276,7 @@ Ranking needs no change at all. `rank_in_suit` already ranks a tile by its *othe
 
 **Doubles offer no choice**, under either setting of `doubles_are_own_suit`: a double belongs to a single number suit, or to the doubles suit alone. Nothing to declare.
 
-**Scope across contracts.** The flag is game-wide and applies to every enabled contract, with two consequences worth stating. Under nello and sevens there is no trump, so every non-double a leader holds has two live ends and the privilege is at its strongest; a table that wants declared leads in standard play but not under nello narrows it there through `contract_options` (see section 5.1). Under sevens the declaration changes what the other seats may legally play without changing who wins the trick, since the sevens winner is decided by pip distance and ignores suit entirely.
+**Scope across contracts.** The flag is game-wide and applies to every enabled contract, with two consequences worth stating. Under nello there is no trump, so every non-double a leader holds has two live ends and the privilege is at its strongest; a table that wants declared leads in standard play but not under nello narrows it there through `contract_options` (see section 5.1). Sevens has no suits, so there is nothing to declare and the leader is not offered it.
 
 **Hidden information is unaffected.** The declaration is announced at the table, rides on the public `DominoPlayed` event, and appears in the current and completed tricks that `project()` already exposes. No new gate, and nothing for `project()` to filter.
 
@@ -718,7 +718,7 @@ or people, on a phone or a desktop. Its decisions:
   - **Nello / nello_low**: two separate registered contracts rather than one contract with a doubles-handling flag, since regional practice differs. `nello` (default, enabled by default): doubles form their own suit, ranked 6-6 high down to 0-0 low — fixed to this contract regardless of the game's `doubles_are_own_suit` flag. `nello_low`: doubles rank lowest in their number suit; off by default, enabled per game like splash. Both: declarer's partner sits out (hand is played 3-handed), declarer leads first, no trump, declarer's side must lose every trick or the bid is set.
   - **Plunge**: bidder holds 4+ of the 7 doubles, bids 4+ marks, and the bid only becomes live once the bidder's partner explicitly agrees ("do you want to plunge?"). If declined, no bid was placed and the proposer bids again on the same turn. The proposal and the response are both public — ordinary events on the game log, visible to every seat, whether accepted or declined; this is table information, not a private channel between partners. On a made bid, the bidder's partner (not the bidder) names trump and leads the first trick.
   - **Splash**: bidder holds 3+ of the 7 doubles, bids 2+ marks, no partner confirmation needed. Otherwise the same shape as plunge (partner names trump and leads). Off by default.
-  - **Sevens**: no trump. The trick winner is whichever played tile has pip-sum closest to 7; ties go to whichever tied tile was played earliest (a later play must strictly beat the standing winner, not just match it).
+  - **Sevens**: no trump and no suits. Everybody, the leader included, must play their tile closest to 7 pips, whatever was led; a player chooses only between tiles equally close. (Until this was corrected the engine made them follow suit. The source is the [Lechner Hall rules](http://texas42.net/lechnerhall.html), II.C.) The trick winner is whichever played tile has pip-sum closest to 7; ties go to whichever tied tile was played earliest (a later play must strictly beat the standing winner, not just match it).
   - **All-pass**: the dealer may not pass. If the other three seats have all passed, the dealer must place some legal bid.
 - Resolved: **a bid in marks does not say what it is for.** Everybody hears a bid, so "2 marks, nello"
   would tell the table about the bidder's hand, for nothing if the bid is then beaten. Whoever wins the
@@ -925,8 +925,8 @@ right trade for correctness and the wrong one for thousands of playouts per deci
 managed about 24,000 heuristic hands per second against about 2,400 random ones through the engine;
 the real simulator plays about 48,000 random ones on the same laptop.
 A second implementation of the rules is a real cost, contained two ways: its lookup tables are
-built by asking the engine's own `Contract` objects which tiles follow a lead and which beat which,
-so only the condition for *making* each contract is written twice; and a test plays real hands
+built by asking the engine's own `Contract` objects in what order tiles must be played to a lead
+and which beat which, so only the condition for *making* each contract is written twice; and a test plays real hands
 through both and requires identical legal moves, trick winners and results for every contract.
 
 ### 13.4 Driving it

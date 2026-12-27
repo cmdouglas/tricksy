@@ -147,9 +147,10 @@ def get_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> RuleSet
     prebuilt one."""
     if rule_set_id in _PREBUILT_BY_ID:
         return _PREBUILT_BY_ID[rule_set_id]
-    item = table.get_item(Key={"PK": _player_pk(player_id), "SK": _rule_set_sk(rule_set_id)}).get(
-        "Item"
-    )
+    # Consistent, so that a table started just after a change is played by the new rules.
+    item = table.get_item(
+        Key={"PK": _player_pk(player_id), "SK": _rule_set_sk(rule_set_id)}, ConsistentRead=True
+    ).get("Item")
     if item is None:
         raise RuleSetNotFound(rule_set_id)
     return _rule_set_from_item(item)
@@ -158,6 +159,7 @@ def get_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> RuleSet
 def list_rule_sets(table: Table, player_id: PlayerId) -> tuple[RuleSet, ...]:
     """The prebuilt sets, then every set ``player_id`` has saved, newest first."""
     response = table.query(
+        ConsistentRead=True,
         KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
         ExpressionAttributeValues={":pk": _player_pk(player_id), ":prefix": "RULESET#"},
     )

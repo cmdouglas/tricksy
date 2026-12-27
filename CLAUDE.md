@@ -80,6 +80,7 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - `_deal_hand` must call `rng.shuffle` exactly once per hand and slice in `Seat` order. Replay depends on
   it, and would otherwise rebuild a different game without raising.
 - `GameState.last_hand` reuses the current hand's 28 tiles, so a leakage test must check it separately.
+- Not every contract follows suit: in sevens everybody must play their closest tile to seven, leading too.
 - An option's range goes in the contract's `option_limits()`, which clients are shown, not in
   `validate_options`.
 - A new contract also needs entries in `_MADE` (`bots/rules.py`) and `PLAYOUTS` (`bots/heuristics.py`).
@@ -89,8 +90,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
   `kind` (`GAME_KIND`, `"texas42"`), but nothing dispatches on it. Do not add a `Game` protocol or registry.
 - A field added to stored state needs a default when decoded, since older items lack it.
 - The table is declared twice, in `storage/schema.py` and `infra/stack.py`; a parity test compares them.
-- Reads that decide something (`get_state`, `get_lobby`, `find_request`, `player_for_token`) must stay
-  strongly consistent. No local test can catch a stale one.
+- Reads that decide something (`get_state`, `get_lobby`, `get_rule_set`, `find_request`,
+  `player_for_token`) must stay strongly consistent. No local test can catch a stale one.
 - `codec.py` and `projection.py` have separate encoders on purpose: a storage format and a client's view.
 - `lobby._player_game_put` is conditional: that is what stops one player taking two seats at once.
 - `is_bot` is for showing people. Do not branch on it in the engine, lobby or repository.
@@ -128,7 +129,7 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - The runner's IAM role reaches no `GAME#` item. A new storage call there needs the policy in
   `infra/stack.py` to match.
 - Judge a change to how bots play with `tests/bots/tournament.py`, and one to bidding with `--bids-made` as
-  well. Bots bidding nello readily and plunge rarely is deliberate (DESIGN.md §13.2).
+  well. Bots bidding nello and sevens readily and plunge rarely is deliberate (DESIGN.md §13.2).
 
 **Tests**
 - Keep stored test games short (`marks_to_win=2`): moto copies the whole table on every transaction, so
