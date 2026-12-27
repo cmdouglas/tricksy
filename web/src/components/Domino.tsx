@@ -15,14 +15,26 @@ const PIPS: readonly (readonly number[])[] = [
 export function Domino({
   top,
   bottom,
+  isCount = false,
+  isTrump = false,
   className = "",
 }: {
   top: number;
   bottom: number;
+  /** Highlighted as worth points: larger, green pips. */
+  isCount?: boolean;
+  /** Highlighted as a trump: a gold face. */
+  isTrump?: boolean;
   className?: string | undefined;
 }) {
   return (
-    <svg viewBox="0 0 50 100" className={`${styles.domino} ${className}`} aria-hidden="true">
+    <svg
+      viewBox="0 0 50 100"
+      className={`${styles.domino} ${className}`}
+      data-count={isCount || undefined}
+      data-trump={isTrump || undefined}
+      aria-hidden="true"
+    >
       <rect x="1" y="1" width="48" height="98" rx="8" className={styles.face} />
       <path d="M8 50h34" className={styles.divider} />
       <Half pips={top} y={0} />
@@ -41,10 +53,4 @@ function Half({ pips, y }: { pips: number; y: number }) {
       className={styles.pip}
     />
   ));
-}
-
-/** A tile as the API writes it, "6-4". */
-export function Tile({ domino }: { domino: string }) {
-  const [top, bottom] = domino.split("-").map(Number);
-  return <Domino top={top ?? 0} bottom={bottom ?? 0} />;
 }

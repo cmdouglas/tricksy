@@ -1338,6 +1338,8 @@ link or code.
   page still asks which. On a phone a playable tile no longer scrolls the page when swiped
 - **Added later**: the points each side has taken and needs, as `2/13`, while a contract won on points is
   played. The CLI shows them too. `project()` says what is needed and what each trick was worth
+- **Added later**: count tiles have larger, green pips and trumps a gold face, so a tile that is both has
+  both. Each has a switch under the hand, on at first and remembered by the browser
 
 ### 8.5 Live updates and the ding — done
 

@@ -1,11 +1,11 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type FinishedHand, type Game, type Move, type Trick, type View } from "../api";
-import { Tile } from "../components/Domino";
 import { animate } from "./animate";
 import type { Aim } from "./Hand";
 import { useChange } from "./queries";
 import styles from "./Table.module.css";
+import { HighlightSwitches, isTrump, Tile, Trumps } from "./Tile";
 import { Turn } from "./Turn";
 import {
   atStart,
@@ -32,49 +32,56 @@ export function Table({ game, view }: { game: Game; view: View }) {
   const [aim, setAim] = useState<Aim>(null);
   const name = namer(game, view.seat);
   const version = game.version ?? 0;
+  const trumpsWhen = (trump: number | null) => (domino: string) =>
+    isTrump(domino, trump, game.house_rules);
 
   return (
-    <div className={styles.page}>
-      <h1 className="visually-hidden">Game {id}</h1>
-      <Score game={game} view={view} name={name} />
-      {view.phase === "GAME_OVER" ? (
-        <GameOver view={view} />
-      ) : (
-        <Felt game={game} view={view} name={name} middle={middle} aim={aim} />
-      )}
-      {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
-        <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
-      )}
-      {move.error && (
-        <p role="alert" className={styles.refusal}>
-          {explainRefusal(move.error)}
-        </p>
-      )}
-      {view.phase !== "GAME_OVER" && (
-        <Turn
-          key={id}
-          game={id}
-          version={version}
-          view={view}
-          name={name}
-          busy={move.isPending}
-          middle={middle}
-          onAim={setAim}
-          onMove={(chosen) =>
-            move.mutateAsync({ version, move: chosen }).then(
-              () => true,
-              () => false,
-            )
-          }
-        />
-      )}
-      {view.completed_tricks.length > 0 && (
-        <details className={styles.tricks}>
-          <summary>Tricks so far</summary>
-          <Tricks tricks={view.completed_tricks} name={name} />
-        </details>
-      )}
-    </div>
+    <Trumps value={trumpsWhen(view.trump)}>
+      <div className={styles.page}>
+        <h1 className="visually-hidden">Game {id}</h1>
+        <Score game={game} view={view} name={name} />
+        {view.phase === "GAME_OVER" ? (
+          <GameOver view={view} />
+        ) : (
+          <Felt game={game} view={view} name={name} middle={middle} aim={aim} />
+        )}
+        {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
+          <Trumps value={trumpsWhen(view.last_hand.trump)}>
+            <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
+          </Trumps>
+        )}
+        {move.error && (
+          <p role="alert" className={styles.refusal}>
+            {explainRefusal(move.error)}
+          </p>
+        )}
+        {view.phase !== "GAME_OVER" && (
+          <Turn
+            key={id}
+            game={id}
+            version={version}
+            view={view}
+            name={name}
+            busy={move.isPending}
+            middle={middle}
+            onAim={setAim}
+            onMove={(chosen) =>
+              move.mutateAsync({ version, move: chosen }).then(
+                () => true,
+                () => false,
+              )
+            }
+          />
+        )}
+        <HighlightSwitches />
+        {view.completed_tricks.length > 0 && (
+          <details className={styles.tricks}>
+            <summary>Tricks so far</summary>
+            <Tricks tricks={view.completed_tricks} name={name} />
+          </details>
+        )}
+      </div>
+    </Trumps>
   );
 }
 

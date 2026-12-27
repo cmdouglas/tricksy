@@ -104,7 +104,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - Links in emails come only from `web_url()`, never from the request.
 
 **CLI and website**
-- Neither decides any rule: they offer `legal_moves` and send the chosen one back. The CLI may not import
+- Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/game/Tile.tsx`
+  works out which tiles are trumps and count, but only to colour them.) The CLI may not import
   the engine, storage or boto3, so its small name tables are deliberate copies.
 - Website requests go through `api.ts`, and changes to a game through `useChange` in `queries.ts`, which
   drops an older poll still on its way. The page's CSP allows only its own origin, so bundle every asset.
