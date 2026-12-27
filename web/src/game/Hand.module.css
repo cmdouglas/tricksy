@@ -19,7 +19,7 @@
   transition: transform 120ms;
 }
 .tile[data-unplayable] {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 /* It can be dragged up to the middle of the table, so here the page must not scroll instead. */
 .tile[aria-disabled="false"] {

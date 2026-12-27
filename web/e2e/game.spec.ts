@@ -134,6 +134,23 @@ test("the hand can be laid out by dragging, even as the others move", async ({
   expect(await names()).toEqual(after);
 });
 
+test("the highlighting can be switched off, and stays off", async ({ page }) => {
+  await register(page);
+  await openShortTable(page);
+  await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  const count = page.getByRole("switch", { name: "Count" });
+  const pip = count.locator("circle").first();
+  const colour = () => pip.evaluate((element) => getComputedStyle(element).fill);
+  await expect(count).toBeChecked();
+  const green = await colour();
+  await count.click();
+  expect(await colour()).not.toBe(green);
+  await page.reload();
+  await expect(count).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Trumps" })).toBeChecked();
+  await expectToFit(page);
+});
+
 test("a tile can be played by dropping it on the table", async ({ page }, testInfo) => {
   test.setTimeout(60_000);
   const isPhone = testInfo.project.name === "phone";

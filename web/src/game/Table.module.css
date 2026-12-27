@@ -158,7 +158,7 @@
   grid-area: bottom;
 }
 .trick[data-over] > div:not([data-won]) {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 .led {
   position: absolute;

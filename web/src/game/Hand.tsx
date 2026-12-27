@@ -8,10 +8,10 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { Tile } from "../components/Domino";
 import { animate } from "./animate";
 import { turned, useArrangement } from "./arrangement";
 import styles from "./Hand.module.css";
+import { Tile } from "./Tile";
 
 /** How far a pointer moves, in pixels, before a press becomes a drag. */
 const SLIP = 5;

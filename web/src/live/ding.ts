@@ -3,9 +3,9 @@
  * file: it is two short notes.
  */
 
-import { useSyncExternalStore } from "react";
+import { setting } from "../setting";
 
-const SETTING = "tricksy.ding";
+const SETTING = setting("tricksy.ding", false);
 const HEARD = "tricksy.dinged";
 
 let context: AudioContext | undefined;
@@ -16,24 +16,11 @@ function wake() {
   if (context.state !== "running") void context.resume();
 }
 
-export const isDingOn = () => localStorage.getItem(SETTING) === "on";
-
-function subscribe(changed: () => void) {
-  // "storage" is the other tabs; they are not told by setItem in their own.
-  addEventListener("storage", changed);
-  addEventListener(SETTING, changed);
-  return () => {
-    removeEventListener("storage", changed);
-    removeEventListener(SETTING, changed);
-  };
-}
-
-export const useDingSetting = () => useSyncExternalStore(subscribe, isDingOn);
+export const useDingSetting = SETTING.use;
 
 /** Call this from a press: it plays a sample, which also earns the right to make sounds later. */
 export function setDing(on: boolean) {
-  localStorage.setItem(SETTING, on ? "on" : "off");
-  dispatchEvent(new Event(SETTING));
+  SETTING.set(on);
   if (on) {
     wake();
     play();
@@ -42,7 +29,7 @@ export function setDing(on: boolean) {
 
 /** After a reload the setting is still on but the page is silent again, until the first press. */
 export function wakeOnFirstPress(): () => void {
-  const listen = () => isDingOn() && wake();
+  const listen = () => SETTING.isOn() && wake();
   listen();
   addEventListener("pointerdown", listen);
   addEventListener("keydown", listen);
@@ -55,7 +42,7 @@ export function wakeOnFirstPress(): () => void {
 /** Dings for one turn, in one tab. `version` tells this turn from the player's others in the game. */
 export async function dingFor(gameId: string, version: number | null) {
   // A tab that would be silent leaves the turn for one that would not.
-  if (!isDingOn() || context?.state !== "running") return;
+  if (!SETTING.isOn() || context?.state !== "running") return;
   const turn = `${gameId}:${version}`;
   const once = () => {
     const heard = (localStorage.getItem(HEARD) ?? "").split(" ");

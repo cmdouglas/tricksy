@@ -13,3 +13,15 @@
 .pip {
   fill: var(--ink);
 }
+/* Larger too, for when the colour is hard to see: on a dimmed tile, or for somebody colour-blind. */
+.domino[data-count] .pip {
+  r: 5.5px;
+  fill: var(--count);
+}
+.domino[data-trump] .face {
+  fill: var(--trump);
+  stroke: var(--trump-edge);
+}
+.domino[data-trump] .divider {
+  stroke: var(--trump-edge);
+}
