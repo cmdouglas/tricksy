@@ -114,8 +114,7 @@ def test_sampling_beats_the_heuristic_it_is_built_on() -> None:
 
 @pytest.mark.parametrize("contract", ["nello", "nello_low", "plunge", "splash"])
 def test_sampling_is_worth_having_in_the_special_contracts(contract: str) -> None:
-    """Sevens is left out: hands worth bidding are too rare to deal quickly, and there is so little
-    to decide in one that even long matches show no difference."""
+    """Sevens is left out, since its rules leave nothing to decide."""
     config = HouseRules(enabled_contracts=frozenset(CONTRACTS))
     result = match(sampled(10), play_randomly, deals=60, contract=contract, config=config)
     assert result.lead - result.margin > 0.1, result

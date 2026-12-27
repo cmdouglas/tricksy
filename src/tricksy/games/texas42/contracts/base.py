@@ -68,10 +68,16 @@ class Contract(Protocol):
         """The seat that sits the hand out, if the contract dictates one (nello)."""
         ...
 
+    def follows_suit(self) -> bool:
+        """Whether a lead calls for a suit. If not (sevens), its leader has none to declare."""
+        ...
+
     def legal_plays(
         self, hand: tuple[Domino, ...], trick: Trick, trump: Trump, config: HouseRules
     ) -> tuple[Domino, ...]:
-        """Legal plays under this contract, tightening or replacing the default follow-suit rule."""
+        """Legal plays under this contract, which may replace the default follow-suit rule. Bots
+        rely on one thing: whether a tile must be played before another does not depend on what
+        else is held."""
         ...
 
     def trick_winner(self, trick: Trick, trump: Trump, config: HouseRules) -> Seat:

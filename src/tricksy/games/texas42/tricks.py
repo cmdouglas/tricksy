@@ -26,8 +26,8 @@ def legal_plays(
 ) -> tuple[Domino, ...]:
     """The tiles in ``hand`` that may legally be played to ``trick`` under ``contract``.
 
-    Leading, that is the whole hand; following, it is the tiles in the led suit if any are held -
-    tightened further only if the contract chooses to (none of the six built-in contracts do).
+    Usually that is the whole hand when leading, and when following the tiles in the led suit if any
+    are held. Sevens has a rule of its own.
     """
     return contract.legal_plays(hand, trick, trump, config)
 
@@ -41,6 +41,9 @@ def declared_lead_permitted(config: HouseRules, hand: HandState) -> bool:
     """Whether a declaration is allowed on the hand's current trick, per ``allow_declared_lead``
     (DESIGN.md §5.2). Shared by the play-time validator and ``game.legal_moves`` so the two can
     never disagree about what's on offer."""
+    assert hand.contract is not None
+    if not get_contract(hand.contract).follows_suit():
+        return False
     if config.allow_declared_lead == "never":
         return False
     if config.allow_declared_lead == "first_trick":
@@ -55,7 +58,7 @@ def _validate_declaration(hand: HandState, config: HouseRules, move: PlayDomino)
     if hand.current_trick.plays:
         raise IllegalMove("only the leader may declare a suit")
     if not declared_lead_permitted(config, hand):
-        raise IllegalMove("declared leads are not allowed under these house rules")
+        raise IllegalMove("declared leads are not allowed in this hand")
     if move.declared_suit not in declarable_suits(move.domino, hand.trump, config):
         raise IllegalMove(f"{move.domino} cannot be declared as {move.declared_suit.name}")
 
@@ -76,7 +79,8 @@ def play(state: GameState, move: PlayDomino) -> GameState:
 
     playable = legal_plays(seat_hand, hand.current_trick, hand.trump, state.config, contract)
     if move.domino not in playable:
-        raise IllegalMove(f"{move.domino} does not follow suit")
+        allowed = ", ".join(map(str, playable))
+        raise IllegalMove(f"{move.domino} may not be played now, only {allowed}")
 
     _validate_declaration(hand, state.config, move)
 

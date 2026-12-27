@@ -38,6 +38,8 @@ test("write a set of house rules, play by it, change it and delete it", async ({
   await expect(splash.getByLabel("Fewest doubles to hold")).toHaveValue("4");
   await page.getByLabel("Marks to win").fill("2");
   await page.getByRole("button", { name: "Save" }).click();
+  // Leaving at once could start a table before the change arrives.
+  await expect(page.getByRole("heading", { name: "Thursday nights" })).toBeVisible();
 
   await page.getByRole("link", { name: "Tricksy" }).click();
   await page.getByLabel("Rules for the table").selectOption("Thursday nights");

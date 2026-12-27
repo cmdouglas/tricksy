@@ -67,14 +67,18 @@ def test_a_certain_hand_outbids_an_opponent() -> None:
     assert _choose(state)["kind"] == "BID"
 
 
+#: A hand too weak for trumps can still be a good one for sevens.
+_NO_SEVENS = HouseRules(enabled_contracts=HouseRules().enabled_contracts - {"sevens"})
+
+
 @pytest.mark.parametrize("deal_number", range(12))
 def test_a_weak_hand_never_bids_as_a_bluff(deal_number: int) -> None:
     """Pushing the opponents up with a bid we could not make sometimes looks profitable, and with
     few samples it often does by luck. A partner has to be able to believe a bid."""
-    config = HouseRules()
+    config = _NO_SEVENS
     rng = Random(f"weak-{deal_number}")
     while True:
-        state = make_game(deal(rng.getrandbits(32)))
+        state = make_game(deal(rng.getrandbits(32)), config=config)
         assert state.hand is not None
         hand = mask_of(state.hand.hands[Seat.EAST])
         if max(estimate(_rules(suit, Seat.EAST, config), hand) for suit in _suits(config)) < 25:
@@ -93,9 +97,13 @@ def test_a_dealer_everyone_passed_to_bids_the_minimum_on_a_poor_hand() -> None:
 _LOWEST = "1-0 2-0 3-0 2-1 3-1 4-0 0-0"
 #: All seven of the tiles nearest to seven pips, which win every trick between them.
 _ALL_SEVENS = "6-1 5-2 4-3 6-0 6-2 5-1 5-3"
+#: The three sevens alone are nearly always enough, since the others must spend their best on them.
+_THREE_SEVENS = "6-1 5-2 4-3 4-4 6-4 5-4 3-0"
 
 
-@pytest.mark.parametrize(("hand", "contract"), [(_LOWEST, "nello"), (_ALL_SEVENS, "sevens")])
+@pytest.mark.parametrize(
+    ("hand", "contract"), [(_LOWEST, "nello"), (_ALL_SEVENS, "sevens"), (_THREE_SEVENS, "sevens")]
+)
 def test_a_hand_made_for_a_special_contract_bids_it(hand: str, contract: str) -> None:
     config = HouseRules(enabled_contracts=frozenset({"standard", contract}))
     state = make_game(custom_deal(east=_tiles(hand)), config=config)
@@ -164,7 +172,7 @@ def test_an_opponents_mark_is_topped_only_by_a_hand_that_takes_everything(
     hand: str, marks: int | None
 ) -> None:
     """Points cannot beat a mark, so it takes two, and with them all 42 points."""
-    state = make_game(custom_deal(south=_tiles(hand)))
+    state = make_game(custom_deal(south=_tiles(hand)), config=_NO_SEVENS)
     state = apply_move(state, _bid(Seat.EAST, 1), rng=Random(0))
     assert _choose(state).get("marks") == marks
 

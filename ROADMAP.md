@@ -1228,7 +1228,10 @@ Three decisions govern the order below.
 - Harness: `--contract` deals hands worth bidding on that contract, and every match now splits its
   result into declaring and defending
 - **Learned**: sampling beats the bare heuristic by 11 to 19 points in every special contract except
-  sevens, where over 220 deals it made no difference. Following suit leaves little to decide there
+  sevens, where over 220 deals it made no difference
+- **Corrected later**: sevens was played by following suit. Everybody must play their closest tile to
+  seven (DESIGN.md §12), so nothing is left to decide in one. That also makes it much easier to win: a
+  random hand makes it about one time in five, so bots now bid it far more often
 
 ### 6.6 Accounts and seating — done
 

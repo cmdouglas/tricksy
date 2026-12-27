@@ -242,8 +242,8 @@ def _is_promising(
     contract: str, seat: Seat, hand: tuple[Domino, ...], config: HouseRules, rng: Random
 ) -> bool:
     """Whether the heuristic makes ``contract`` at least half the time over random deals of the
-    tiles this hand does not hold. A hand that fails at the first attempt is dropped at once: good
-    sevens hands are so rare that most of the time goes on turning bad ones away."""
+    tiles this hand does not hold. A hand that fails at the first attempt is dropped at once, since
+    most of the time goes on turning bad ones away."""
     try:
         get_contract(contract).validate_bid(Bid(seat, contract=contract, marks=7), hand, config)
     except IllegalMove:

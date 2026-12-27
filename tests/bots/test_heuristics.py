@@ -65,9 +65,8 @@ _SPECIAL_HABITS = {
         Seat.NORTH,
         "5-1",
     ),
-    "sevens: lead the surest tile": ("sevens", "6-6 5-2 1-0", "", Seat.NORTH, "5-2"),
-    "sevens: take the trick as surely as possible": ("sevens", "6-4 6-1", "6-5", Seat.EAST, "6-1"),
-    "sevens: leave a safe partner alone": ("sevens", "6-2 6-6", "6-1", Seat.NORTH, "6-6"),
+    "sevens: lead the closest": ("sevens", "6-6 5-2 1-0", "", Seat.NORTH, "5-2"),
+    "sevens: follow with the closest": ("sevens", "6-4 6-2 6-6", "6-5", Seat.EAST, "6-2"),
 }
 
 

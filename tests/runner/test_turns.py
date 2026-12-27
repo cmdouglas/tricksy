@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+from random import Random
 from typing import Any
 
 import pytest
@@ -57,10 +58,13 @@ class _LateReader(ApiClient):
 
 
 def test_a_second_run_never_makes_a_second_move(
-    alice: Client, http: TestClient, table: Table
+    alice: Client, http: TestClient, table: Table, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every bot turn is run again from the position it started at. Play goes on until that has
     included a bot winning a trick and leading the next, when a second move would be legal."""
+    # A deal and choices that get there soon. Left to chance it can take a whole game.
+    monkeypatch.setattr("tricksy.api.app.Random", lambda: Random(5))
+    monkeypatch.setattr("tricksy.runner.turns.Random", lambda _: Random(5))
     game_id = table_of_bots(alice)
     led_again = False
     while not led_again:
