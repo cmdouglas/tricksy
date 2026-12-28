@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ApiError, type Game } from "../api";
 import { Problem } from "../components/Problem";
+import { Announcement } from "../game/Announcement";
 import { Lobby } from "../game/Lobby";
 import { usePlayback } from "../game/playback";
 import { gameKey, gameQuery, reviewQuery } from "../game/queries";
@@ -25,7 +26,7 @@ export function GamePage() {
 }
 
 function OpenGame({ game }: { game: Game }) {
-  const shown = usePlayback(game);
+  const { shown, news, onSaid } = usePlayback(game);
   const id = shown.game_id;
   const mine = isMyTurn(shown);
   useDingOnTurn(id, mine, shown.version);
@@ -33,6 +34,7 @@ function OpenGame({ game }: { game: Game }) {
     <>
       <PageTitle text={id} game={{ id, mine }} />
       {shown.view ? <Table game={shown} view={shown.view} /> : <Lobby game={shown} />}
+      {news && <Announcement key={news.title} news={news} onDone={onSaid} />}
     </>
   );
 }

@@ -167,6 +167,13 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
 .refusal {
   margin: 0;
   text-align: center;

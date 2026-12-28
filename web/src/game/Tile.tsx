@@ -1,6 +1,6 @@
 /** Tiles in a game, with the count and the trumps highlighted for a player who wants that. */
 
-import { createContext, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import type { HouseRules } from "../api";
 import { Domino } from "../components/Domino";
 import { type Setting, setting } from "../setting";
@@ -55,21 +55,25 @@ export function HighlightSwitches() {
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form
     <div role="group" aria-label="Highlight" className={styles.switches}>
       <span aria-hidden="true">Highlight</span>
-      <Switch of={COUNT} label="Count" isCount />
-      <Switch of={TRUMPS} label="Trumps" isTrump />
+      <Switch of={COUNT} label="Count">
+        <Domino top={3} bottom={2} isCount={COUNT.use()} className={styles.sample} />
+      </Switch>
+      <Switch of={TRUMPS} label="Trumps">
+        <Domino top={3} bottom={2} isTrump={TRUMPS.use()} className={styles.sample} />
+      </Switch>
     </div>
   );
 }
 
-function Switch({
+/** Its children show what it is for. */
+export function Switch({
   of,
   label,
-  ...highlight
+  children,
 }: {
   of: Setting;
   label: string;
-  isCount?: boolean;
-  isTrump?: boolean;
+  children: ReactNode;
 }) {
   const on = of.use();
   return (
@@ -80,7 +84,7 @@ function Switch({
       className={`quiet ${styles.switch}`}
       onClick={() => of.set(!on)}
     >
-      <Domino top={3} bottom={2} {...(on && highlight)} className={styles.sample} />
+      {children}
       {label}
       <span aria-hidden="true" className={styles.state}>
         {on ? "on" : "off"}

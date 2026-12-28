@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import type { Game } from "../api";
+import { type News, newsBetween } from "./news";
 import { stepsBetween } from "./steps";
 
 /** How long each move stays before the next, in milliseconds. A whole trick takes longer to see. */
@@ -10,8 +11,10 @@ interface Playback {
   shown: Game;
   /** Still to be shown. The last is the game as it is. */
   next: Game[];
-  /** Whether what is shown must have its time before anything else is, even if nothing waits yet. */
-  held: boolean;
+  /** How long what is shown must have before anything else is, even if nothing waits yet. */
+  held: number;
+  /** Something to say about how the game came to be as it is shown, until it has been said. */
+  news: News | null;
 }
 
 /** A trick has just been taken, and is on its way to whoever took it. */
@@ -20,42 +23,64 @@ const isTrickOver = ({ view }: Game) =>
   !view.current_trick?.plays.length &&
   view.completed_tricks.length > 0;
 
-const showing = (shown: Game, next: Game[]): Playback => ({
-  shown,
-  next,
-  held: isTrickOver(shown),
-});
+const newsOf = (before: Game, after: Game) =>
+  before.view && after.view ? newsBetween(before.view, after.view, after) : null;
 
-type Event = { type: "arrived"; game: Game } | { type: "advance" } | { type: "skip" };
+function showing(before: Game, shown: Game, next: Game[]): Playback {
+  const news = newsOf(before, shown);
+  // Whoever is to act can do so at once, and see it happen.
+  const isWatching = shown.view?.to_act !== shown.view?.seat;
+  const held = isTrickOver(shown) ? TRICK : news && isWatching ? news.lasts : 0;
+  return { shown, next, held, news };
+}
+
+type Event =
+  | { type: "arrived"; game: Game }
+  | { type: "advance"; from: Game }
+  | { type: "skip" }
+  | { type: "said" };
 
 function reduce(state: Playback, event: Event): Playback {
   const latest = state.next.at(-1) ?? state.shown;
   switch (event.type) {
     case "skip":
-      return { shown: latest, next: [], held: false };
+      return {
+        shown: latest,
+        next: [],
+        held: 0,
+        // Of all that was missed, only how the game ended is worth saying late.
+        news: [newsOf(state.shown, latest), state.news].find((news) => news?.isResult) ?? null,
+      };
+    case "said":
+      return { ...state, news: null };
     case "advance": {
+      if (state.shown !== event.from) return state;
       const [shown, ...next] = state.next;
-      return shown ? showing(shown, next) : { ...state, held: false };
+      return shown ? showing(state.shown, shown, next) : { ...state, held: 0 };
     }
     case "arrived": {
       const { game } = event;
-      if (!latest.view || !game.view) return { shown: game, next: [], held: false };
+      if (!latest.view || !game.view) return { shown: game, next: [], held: 0, news: null };
       if ((game.version ?? 0) <= (latest.version ?? 0)) return state;
       const steps = stepsBetween(latest.view, game.view).map((view) => ({ ...game, view }));
       const [first, ...rest] = steps;
       return state.held || state.next.length || !first
         ? { ...state, next: [...state.next, ...steps] }
-        : showing(first, rest);
+        : showing(state.shown, first, rest);
     }
   }
 }
 
-/** `game` as the player should see it now: moves made since they last saw it appear one by one. */
-export function usePlayback(game: Game): Game {
-  const [{ shown, next, held }, dispatch] = useReducer(reduce, {
+/**
+ * `game` as the player should see it now: moves made since they last saw it appear one by one, and
+ * wait for any news to be said.
+ */
+export function usePlayback(game: Game) {
+  const [{ shown, next, held, news }, dispatch] = useReducer(reduce, {
     shown: game,
     next: [],
-    held: false,
+    held: 0,
+    news: null,
   });
 
   const waiting = next.length > 0;
@@ -68,10 +93,7 @@ export function usePlayback(game: Game): Game {
 
   useEffect(() => {
     if (!waiting && !held) return;
-    const timer = setTimeout(
-      () => dispatch({ type: "advance" }),
-      isTrickOver(shown) ? TRICK : MOVE,
-    );
+    const timer = setTimeout(() => dispatch({ type: "advance", from: shown }), held || MOVE);
     return () => clearTimeout(timer);
     // Not `next` itself: another move joining the queue must not start this one's time again.
   }, [shown, waiting, held]);
@@ -82,5 +104,5 @@ export function usePlayback(game: Game): Game {
     return () => document.removeEventListener("visibilitychange", skip);
   }, []);
 
-  return shown;
+  return { shown, news, onSaid: () => dispatch({ type: "said" }) };
 }

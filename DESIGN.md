@@ -712,6 +712,9 @@ or people, on a phone or a desktop. Its decisions:
 - **Moves are shown one at a time.** Three bots can move between two polls, so the page works out what
   happened between two views and plays it back. That needs the finished hand to be in the view, since a
   new one is dealt in the same step that ends the last.
+- **A contract, the end of a hand and the end of the game are announced** across the screen for a moment.
+  They are worked out from the same steps, which wait for them, except for whoever is to act: nothing on the
+  page is ever held back from them.
 - **On your turn** the tab's title alternates and, if switched on, a sound plays. No push notifications:
   email covers a closed page.
 

@@ -3,8 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import type { GameReview, Marks, ReviewedHand, View } from "../api";
 import { DominoBack } from "../components/Domino";
 import styles from "./Review.module.css";
-import { Felt, Score } from "./Table";
-import { HighlightSwitches, isTrump, Tile, Trumps } from "./Tile";
+import { Felt, Score, Switches } from "./Table";
+import { isTrump, Tile, Trumps } from "./Tile";
 import { bidName, namer, resultOf, sideOf } from "./words";
 
 /**
@@ -142,7 +142,7 @@ export function Review({ game, playerId }: { game: GameReview; playerId: string 
             </span>
           </button>
         </div>
-        <HighlightSwitches />
+        <Switches />
       </div>
     </Trumps>
   );

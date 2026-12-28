@@ -9,7 +9,7 @@
 .switches > span {
   opacity: 0.8;
 }
-.switches .switch {
+.switch.switch {
   display: flex;
   align-items: center;
   gap: 0.5rem;

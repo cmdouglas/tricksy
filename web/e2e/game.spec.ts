@@ -47,7 +47,10 @@ test("one person starts a table and plays a whole game against bots", async ({
   const id = await openShortTable(page);
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
   let turns = 0;
+  const news = page.locator("[data-news]");
   while (!(await isOver(page))) {
+    // Not there for long, so it may have gone by the time it is asked what it says.
+    if (await news.isVisible()) await shoot("contract");
     const status = await statusOf(page);
     if (status.includes("Your turn"))
       await shoot(`turn-${status.match(/(bid|answer|trump|lead|play)/)?.[0]}`);
@@ -56,6 +59,11 @@ test("one person starts a table and plays a whole game against bots", async ({
     if (await takeTurn(page)) turns += 1;
     else await page.waitForTimeout(100);
   }
+  await expect(news).toHaveAttribute("data-news", /^(You won|You lost|Skunked)$/);
+  // Once it has faded in.
+  await page.waitForTimeout(1_000);
+  await shoot("result");
+  await expect(news).toHaveCount(0);
   await shoot("over");
   const result =
     (await page.getByRole("heading", { name: /^You (won|lost)$/ }).textContent()) ?? "";
