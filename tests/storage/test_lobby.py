@@ -24,6 +24,7 @@ from tricksy.storage.errors import (
 )
 from tricksy.storage.events import events_for_move
 from tricksy.storage.lobby import (
+    ReviewVisibility,
     Visibility,
     create_pending_game,
     get_lobby,
@@ -427,3 +428,20 @@ def test_a_lobby_from_before_bots_existed_still_reads(table: Table) -> None:
     lobby = get_lobby(table, "g1")
     assert lobby.allow_bots is True
     assert lobby.seats[Seat.NORTH].is_bot is False
+
+
+@pytest.mark.parametrize(
+    ("visibility", "expected"),
+    [
+        (Visibility.PUBLIC, ReviewVisibility.PUBLIC),
+        (Visibility.INVITE_ONLY, ReviewVisibility.PRIVATE),
+    ],
+)
+def test_a_table_from_before_reviews_could_be_private_still_decodes(
+    table: Table, visibility: Visibility, expected: ReviewVisibility
+) -> None:
+    _open_lobby(table, visibility=visibility)
+    table.update_item(
+        Key={"PK": "GAME#g1", "SK": "META"}, UpdateExpression="REMOVE review_visibility"
+    )
+    assert get_lobby(table, "g1").review_visibility is expected

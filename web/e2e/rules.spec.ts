@@ -42,8 +42,11 @@ test("write a set of house rules, play by it, change it and delete it", async ({
   await expect(page.getByRole("heading", { name: "Thursday nights" })).toBeVisible();
 
   await page.getByRole("link", { name: "Tricksy" }).click();
-  await page.getByLabel("Rules for the table").selectOption("Thursday nights");
-  await page.getByRole("button", { name: "Start a table" }).click();
+  await page.getByRole("link", { name: "New table" }).click();
+  await page.getByLabel("House rules").selectOption("Thursday nights");
+  await page.getByRole("button", { name: "Start the table" }).click();
+  // The page before it shows the rules too.
+  await expect(page.getByRole("heading", { name: /^Table / })).toBeVisible();
   await expect(page.getByText("First to 2 marks")).toBeVisible();
   await expect(page.getByText("Splash: at least 4 doubles")).toBeVisible();
   await shoot("table");
@@ -59,8 +62,9 @@ test("write a set of house rules, play by it, change it and delete it", async ({
   await expect(page.getByText("First to 2 marks")).toBeVisible();
 
   await page.goto("/");
-  await page.getByLabel("Rules for the table").selectOption("Tournament rules");
-  await page.getByRole("button", { name: "Start a table" }).click();
+  await page.getByRole("link", { name: "New table" }).click();
+  await page.getByLabel("House rules").selectOption("Tournament rules");
+  await page.getByRole("button", { name: "Start the table" }).click();
   await expect(page.getByText("Special bids: none")).toBeVisible();
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
   // Three bots sit down, one request after another.

@@ -33,16 +33,40 @@
   border: 0;
   text-transform: uppercase;
 }
-.start select {
-  width: 11rem;
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  text-overflow: ellipsis;
-}
-.start p {
-  width: 100%;
-  margin: 0;
-}
 .start input::placeholder {
   text-transform: none;
+}
+.invitations {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.invitations li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.8rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.invitations li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invitations small {
+  display: block;
+  color: var(--muted);
+}
+.answers {
+  display: flex;
+  gap: 0.5rem;
+}
+.decline {
+  background: none;
+  color: var(--link);
 }

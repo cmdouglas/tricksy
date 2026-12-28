@@ -22,10 +22,12 @@ from tricksy.storage.accounts import (
     get_player,
     hash_token,
     issue_token,
+    list_missing_usernames,
     list_tokens,
     player_for_token,
     remove_contact,
     revoke_token,
+    search_players,
     set_contact_notify,
 )
 from tricksy.storage.errors import (
@@ -446,3 +448,14 @@ def test_a_single_use_token_never_starts_with_a_dash(table: Table) -> None:
     for _ in range(200):
         assert not begin_verification(table, player.player_id, "c@example.com").startswith("-")
         assert not begin_password_reset(table, player.player_id).startswith("-")
+
+
+def test_people_from_before_there_was_a_search_can_be_listed(table: Table) -> None:
+    create_player(table, "Alice", "correct-horse")
+    create_player(table, "ace-bot", "correct-horse", is_bot=True)
+    table.delete_item(Key={"PK": "USERNAMES", "SK": "alice"})
+    assert search_players(table, "al", limit=5) == ()
+
+    for _ in range(2):
+        assert list_missing_usernames(table) == 1
+    assert [player.username for player in search_players(table, "a", limit=5)] == ["Alice"]

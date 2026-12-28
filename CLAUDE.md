@@ -96,6 +96,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
   `player_for_token`) must stay strongly consistent. No local test can catch a stale one.
 - `codec.py` and `projection.py` have separate encoders on purpose: a storage format and a client's view.
 - `lobby._player_game_put` is conditional: that is what stops one player taking two seats at once.
+- `Lobby.review_visibility` is checked in `review_game`, before any hand is read: a new way to see a finished
+  game needs the same check.
 - `is_bot` is for showing people. Do not branch on it in the engine, lobby or repository.
 
 **API**

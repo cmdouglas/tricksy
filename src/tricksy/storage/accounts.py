@@ -1,6 +1,6 @@
 """Player accounts and auth tokens (ROADMAP.md 2.1, 4.2, 4.3, DESIGN.md §6.1).
 
-Six item types in the same single table as the games (DESIGN.md §4.1), so no GSI and no second
+Seven item types in the same single table as the games (DESIGN.md §4.1), so no GSI and no second
 table are needed:
 
 ``PLAYER#<id> / PROFILE``
@@ -8,6 +8,9 @@ table are needed:
 ``USERNAME#<lowercased> / PLAYER``
     A reservation, claimed by conditional put, which is what makes usernames unique. DynamoDB has
     no unique-secondary-key constraint, so uniqueness has to be an item somebody races for.
+``USERNAMES / <lowercased>``
+    Everybody's name in one partition, in order, so that people can be searched for by how it
+    starts. Bots are not in it: nobody needs to look for one.
 ``TOKEN#<sha256(token)> / TOKEN``
     Resolves a bearer token to a player in one ``GetItem`` on the request path.
 ``PLAYER#<id> / TOKEN#<sha256>``
@@ -44,13 +47,16 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
+import sys
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
+import boto3
 from botocore.exceptions import ClientError
 
 from tricksy.games.texas42.state import PlayerId
@@ -70,6 +76,7 @@ from .errors import (
     TooManyDevices,
     UsernameTaken,
 )
+from .schema import ENDPOINT_URL_ENV, TABLE_NAME_ENV
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
@@ -84,6 +91,7 @@ _SCRYPT_DKLEN: Final = 32
 _SALT_BYTES: Final = 16
 _TOKEN_BYTES: Final = 32
 _PLAYER_ID_BYTES: Final = 12
+_DIRECTORY_PK: Final = "USERNAMES"
 #: Per-player caps (ROADMAP.md 5.0): a small, deliberately generous ceiling on two lists that
 #: were otherwise unbounded - a duplicate-address check bounds distinct contacts but not count,
 #: and nothing expires a device token. Revisit upward if either proves too tight in practice.
@@ -283,10 +291,12 @@ def create_player(
     player_id = secrets.token_urlsafe(_PLAYER_ID_BYTES)
     timestamp = now().isoformat()
 
+    listing: list[dict[str, Any]] = [] if is_bot else [_directory_put(table, player_id, username)]
     try:
         transact_write(
             table,
             [
+                *listing,
                 {
                     "Put": {
                         "TableName": table.name,
@@ -328,6 +338,59 @@ def create_player(
         created_at=timestamp,
         is_bot=is_bot,
     )
+
+
+def _directory_put(table: Table, player_id: PlayerId, username: str) -> dict[str, Any]:
+    return {
+        "Put": {
+            "TableName": table.name,
+            "Item": {
+                "PK": _DIRECTORY_PK,
+                "SK": normalize_username(username),
+                "player_id": player_id,
+                "username": username.strip(),
+            },
+        }
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class FoundPlayer:
+    player_id: PlayerId
+    username: str
+
+
+def search_players(table: Table, start: str, *, limit: int) -> tuple[FoundPlayer, ...]:
+    """The first ``limit`` people, by name, whose username starts with ``start``."""
+    response = table.query(
+        KeyConditionExpression="PK = :pk AND begins_with(SK, :start)",
+        ExpressionAttributeValues={":pk": _DIRECTORY_PK, ":start": normalize_username(start)},
+        Limit=limit,
+    )
+    return tuple(
+        FoundPlayer(as_text(item["player_id"]), as_text(item["username"]))
+        for item in response["Items"]
+    )
+
+
+def list_missing_usernames(table: Table) -> int:
+    """Makes people who registered before there was a search possible to find, and returns how many
+    people there are. Safe to run again. Reads the whole table."""
+    count = 0
+    start: dict[str, Any] = {}
+    while True:
+        response = table.scan(
+            FilterExpression="SK = :profile",
+            ExpressionAttributeValues={":profile": "PROFILE"},
+            **start,
+        )
+        for player in map(_player_from_item, response["Items"]):
+            if not player.is_bot:
+                transact_write(table, [_directory_put(table, player.player_id, player.username)])
+                count += 1
+        if "LastEvaluatedKey" not in response:
+            return count
+        start = {"ExclusiveStartKey": response["LastEvaluatedKey"]}
 
 
 def get_player(table: Table, player_id: PlayerId) -> Player:
@@ -712,3 +775,20 @@ def complete_password_reset(
     )
     for device in list_tokens(table, player_id):
         revoke_token(table, player_id, device.token_hash)
+
+
+def main() -> int:
+    """Runs :func:`list_missing_usernames` on ``TRICKSY_TABLE_NAME``, with no default name for the
+    same reason as :func:`tricksy.storage.schema.main`."""
+    name = os.environ.get(TABLE_NAME_ENV)
+    if not name:
+        print(f"{TABLE_NAME_ENV} is not set", file=sys.stderr)
+        return 1
+    endpoint_url = os.environ.get(ENDPOINT_URL_ENV) or None
+    table = boto3.resource("dynamodb", endpoint_url=endpoint_url).Table(name)
+    print(f"{list_missing_usernames(table)} people can be searched for in {name!r}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

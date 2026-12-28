@@ -1426,6 +1426,13 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - Any player with its code can, whether they played or not, but only once it is over. A game played under rules that have since
   changed can still be reviewed
 
+### 8.11 A page for starting a table, and private games — done
+
+- "New table" opens a page for the rules (or writing new ones), who can join, who can review the finished
+  game, and whom to invite, found by the start of their username
+- A private game can be reviewed only by its players. Invite-only tables are private unless told otherwise
+- The table itself can invite people too, and the front page shows invitations, to accept or decline
+
 ### Exit criteria
 
 - One person beats or loses to three bots in a browser, at phone and desktop sizes

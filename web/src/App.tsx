@@ -7,6 +7,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GamePage } from "./pages/GamePage";
 import { AllGamesPage, GamesPage } from "./pages/GamesPage";
+import { NewGamePage } from "./pages/NewGamePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { RuleSetPage } from "./pages/RuleSetPage";
@@ -29,6 +30,7 @@ export function App() {
             path="my-games/finished"
             element={<AllGamesPage key="finished" which="finished" />}
           />
+          <Route path="games/new" element={<NewGamePage />} />
           <Route path="games/:id" element={<GamePage />} />
           <Route path="games/:id/review" element={<ReviewPage />} />
           <Route path="rules" element={<RulesPage />} />

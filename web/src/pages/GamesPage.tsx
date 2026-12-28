@@ -4,11 +4,11 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type PageOfGames, type Which } from "../api";
 import { Problem } from "../components/Problem";
 import { GameGroups } from "../game/GameGroups";
-import { gameKey, pageOfGamesQuery } from "../game/queries";
+import { invitationsKey, invitationsQuery, pageOfGamesQuery } from "../game/queries";
 import { capital } from "../game/words";
 import { usePolling } from "../live/polling";
 import { PageTitle } from "../live/turns";
-import { ruleSetsKey, ruleSetsQuery } from "../rules/queries";
+import { meQuery } from "../session";
 import styles from "./GamesPage.module.css";
 
 /** How many of each kind of game the front page shows, and a page of all of them. */
@@ -26,6 +26,7 @@ export function GamesPage() {
         <>
           <h1>Your games</h1>
           <Start />
+          <Invitations />
           {active.data.total + finished.data.total === 0 && <p>You are not in any games yet.</p>}
           <GameGroups games={active.data.games} />
           <More which="active" shown={active.data} />
@@ -92,24 +93,6 @@ function usePageOfGames(which: Which, page: number, size: number) {
 
 function Start() {
   const navigate = useNavigate();
-  const client = useQueryClient();
-  const ruleSets = useQuery(ruleSetsQuery).data;
-  const create = useMutation({
-    // Any seat will do: the others are the same until somebody sits in one.
-    mutationFn: (rules: string | undefined) => api.createGame(0, rules),
-    onSuccess: (game) => {
-      client.setQueryData(gameKey(game.game_id), game);
-      navigate(`/games/${game.game_id}`);
-    },
-    // The rules may have been deleted on another device. Saying what went wrong does not wait for this.
-    onError: () => void client.invalidateQueries({ queryKey: ruleSetsKey }),
-  });
-
-  function start(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const rules = new FormData(event.currentTarget).get("rules");
-    create.mutate(rules ? String(rules) : undefined);
-  }
 
   function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,23 +102,9 @@ function Start() {
 
   return (
     <div className={styles.start}>
-      <form onSubmit={start}>
-        <select name="rules" aria-label="Rules for the table">
-          {/* A table can be started before these arrive, or if they never do. */}
-          {ruleSets ? (
-            ruleSets.map((set) => (
-              <option key={set.rule_set_id} value={set.rule_set_id}>
-                {set.prebuilt ? `${set.name} rules` : set.name}
-              </option>
-            ))
-          ) : (
-            <option value="">Default rules</option>
-          )}
-        </select>
-        <button type="submit" disabled={create.isPending}>
-          Start a table
-        </button>
-      </form>
+      <Link to="/games/new" className="button">
+        New table
+      </Link>
       <form onSubmit={open}>
         <input
           name="code"
@@ -150,10 +119,54 @@ function Start() {
           Open
         </button>
       </form>
-      <p>
-        <Link to="/rules">House rules</Link>
-      </p>
-      {create.isError && <p role="alert">Could not start a table. Try again in a moment.</p>}
+      <Link to="/rules">House rules</Link>
     </div>
+  );
+}
+
+/** Tables that the player has been asked to join. The rest of the page does not wait for them. */
+function Invitations() {
+  const me = useQuery(meQuery).data;
+  const client = useQueryClient();
+  const invitations = useQuery(invitationsQuery).data;
+  usePolling(invitationsKey, () => 10_000);
+  const decline = useMutation({
+    mutationFn: (id: string) => api.removeInvite(id, me?.player_id ?? ""),
+    onSettled: () => client.invalidateQueries({ queryKey: invitationsKey }),
+  });
+  if (!invitations?.length) return null;
+  return (
+    <section>
+      <h2>Invitations</h2>
+      <ul className={styles.invitations}>
+        {invitations.map(({ game_id, invited_by, seats, seat_count }) => (
+          <li key={game_id}>
+            <span>
+              <strong>{invited_by}</strong> has invited you to{" "}
+              <span className="code">{game_id}</span>
+              <small>
+                {seat_count - seats.length === 1
+                  ? "1 seat left"
+                  : `${seat_count - seats.length} seats left`}
+              </small>
+            </span>
+            <span className={styles.answers}>
+              <Link to={`/games/${game_id}`} className="button">
+                Choose a seat
+              </Link>
+              <button
+                type="button"
+                className={styles.decline}
+                disabled={decline.isPending}
+                onClick={() => decline.mutate(game_id)}
+              >
+                Decline
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {decline.isError && <p role="alert">Could not decline. Try again in a moment.</p>}
+    </section>
   );
 }

@@ -85,6 +85,14 @@ def not_a_player(game_id: str) -> ApiError:
     )
 
 
+def review_is_private(game_id: str) -> ApiError:
+    return ApiError(
+        status.HTTP_403_FORBIDDEN,
+        "REVIEW_PRIVATE",
+        f"only the players of game {game_id!r} may review it",
+    )
+
+
 def not_started(game_id: str) -> ApiError:
     return ApiError(
         status.HTTP_409_CONFLICT,

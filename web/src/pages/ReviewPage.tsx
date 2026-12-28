@@ -20,9 +20,11 @@ export function ReviewPage() {
         <div className="panel">
           <h1>Nothing to review</h1>
           <p>
-            {review.error.status === 404
-              ? `There is no game with the code ${id}. Check it with whoever sent it.`
-              : "A game can be reviewed once it is finished."}
+            {review.error.code === "REVIEW_PRIVATE"
+              ? "This game is private, so only the people who played in it can review it."
+              : review.error.status === 404
+                ? `There is no game with the code ${id}. Check it with whoever sent it.`
+                : "A game can be reviewed once it is finished."}
           </p>
           <p>
             <Link to="/">Go to your games</Link>

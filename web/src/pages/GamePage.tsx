@@ -58,7 +58,7 @@ function NoGame({ id, error, onRetry }: { id: string; error: Error; onRetry: () 
       <p>
         {status === 404
           ? `There is no table with the code ${id}. Check it with whoever sent it.`
-          : `The game at ${id} is under way without you, or is by invitation only.`}
+          : `The game at ${id} is private, by invitation only, or under way without you.`}
       </p>
       <p>
         <Link to="/">Go to your games</Link>

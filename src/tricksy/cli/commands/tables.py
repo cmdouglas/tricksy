@@ -23,6 +23,12 @@ from tricksy.cli.houserules import (
 def _configure_create_game(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seat", type=parse_seat, default=0)
     parser.add_argument("--visibility", choices=("public", "invite_only"), default="public")
+    parser.add_argument(
+        "--review-visibility",
+        choices=("public", "private"),
+        help="who may review the finished game: any player, or only those who played "
+        "(default: private for an invite-only table, otherwise public)",
+    )
     parser.add_argument("--no-bots", action="store_true", help="people only at this table")
     parser.add_argument("--rule-set", dest="rule_set", default=None)
     add_house_rule_flags(parser)
@@ -35,6 +41,8 @@ def _create_game(args: argparse.Namespace) -> int:
 
     client, _ = build_client(args)
     body: dict[str, object] = {"seat": args.seat, "visibility": args.visibility}
+    if args.review_visibility is not None:
+        body["review_visibility"] = args.review_visibility
     if args.no_bots:
         body["allow_bots"] = False
     if args.rule_set is not None:

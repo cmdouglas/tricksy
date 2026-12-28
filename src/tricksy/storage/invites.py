@@ -63,6 +63,7 @@ class PendingInvite:
     enriches this with a ``get_lobby`` read rather than this module duplicating lobby fields."""
 
     game_id: GameId
+    invited_by: str
     created_at: str
 
 
@@ -151,7 +152,9 @@ def list_invites_for_player(table: Table, player_id: PlayerId) -> tuple[PendingI
 def _pending_invite_from_item(item: dict[str, Any]) -> PendingInvite:
     normalized = from_dynamo(item)
     return PendingInvite(
-        game_id=as_text(normalized["game_id"]), created_at=as_text(normalized["created_at"])
+        game_id=as_text(normalized["game_id"]),
+        invited_by=as_text(normalized["invited_by"]),
+        created_at=as_text(normalized["created_at"]),
     )
 
 

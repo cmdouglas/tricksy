@@ -42,6 +42,7 @@ from tricksy.storage.accounts import (
     player_for_username,
     remove_contact,
     revoke_token,
+    search_players,
     set_contact_notify,
 )
 from tricksy.storage.bots import list_bots
@@ -66,6 +67,7 @@ from tricksy.storage.invites import (
 )
 from tricksy.storage.lobby import (
     Lobby,
+    ReviewVisibility,
     Visibility,
     create_pending_game,
     get_lobby,
@@ -93,7 +95,13 @@ from .deps import (
     clear_session_cookie,
     set_session_cookie,
 )
-from .errors import install_error_handlers, invalid_request, not_a_player, not_started
+from .errors import (
+    install_error_handlers,
+    invalid_request,
+    not_a_player,
+    not_started,
+    review_is_private,
+)
 from .schemas import (
     AddBotRequest,
     ContactChannelModel,
@@ -101,6 +109,7 @@ from .schemas import (
     ContactResponse,
     CreateGameRequest,
     DeviceResponse,
+    FoundPlayerResponse,
     GameInvitesResponse,
     GameList,
     GameListResponse,
@@ -108,6 +117,7 @@ from .schemas import (
     GamesPageResponse,
     GameSummaryResponse,
     HouseRulesChoicesResponse,
+    InvitedGameResponse,
     InvitedPlayerResponse,
     InviteListResponse,
     InviteRequest,
@@ -118,6 +128,7 @@ from .schemas import (
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     PlayerResponse,
+    PlayerSearchResponse,
     RegisterRequest,
     ReviewResponse,
     RuleSetListResponse,
@@ -151,6 +162,9 @@ _CODE_ATTEMPTS = 5
 #: DESIGN.md §6 lists no query parameters for the open-games browse, so this is a fixed cap
 #: rather than a client-tunable one.
 _OPEN_GAMES_LIMIT = 50
+
+#: How many names a search for a player offers.
+_PLAYERS_FOUND = 8
 
 
 def _contact(player: Player, address: str) -> ContactChannel:
@@ -330,6 +344,21 @@ def confirm_password_reset(table: TableDep, body: PasswordResetConfirmRequest) -
     complete_password_reset(table, body.token, body.new_password)
 
 
+@app.get("/players")
+def find_players(
+    table: TableDep,
+    player_id: CurrentPlayer,
+    search: Annotated[str, Query(min_length=2, max_length=32)],
+) -> PlayerSearchResponse:
+    """Other people whose username starts with ``search``, for choosing somebody to invite. No bots,
+    and only a few: anybody looking for one person can type more of their name."""
+    found = search_players(table, search, limit=_PLAYERS_FOUND + 1)
+    others = [player for player in found if player.player_id != player_id][:_PLAYERS_FOUND]
+    return PlayerSearchResponse(
+        players=[FoundPlayerResponse(player_id=p.player_id, username=p.username) for p in others]
+    )
+
+
 @app.get("/players/me/games")
 def my_games(table: TableDep, player_id: CurrentPlayer) -> GameListResponse:
     return GameListResponse(
@@ -402,6 +431,10 @@ def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameReque
     need (DESIGN.md §4.1)."""
     config = _resolve_house_rules(table, player_id, body)
     username = get_player(table, player_id).username
+    # Looked up first, so that a name nobody has leaves no table behind.
+    invitees = [_person_to_invite(table, name) for name in body.invites]
+    if any(invitee.player_id == player_id for invitee in invitees):
+        raise invalid_request("you have a seat already, so you cannot be invited")
 
     for _ in range(_CODE_ATTEMPTS):
         try:
@@ -413,10 +446,23 @@ def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameReque
                 body.seat,
                 config,
                 visibility=Visibility(body.visibility),
+                review_visibility=(
+                    None
+                    if body.review_visibility is None
+                    else ReviewVisibility(body.review_visibility)
+                ),
                 allow_bots=body.allow_bots,
             )
         except GameAlreadyExists:
             continue
+        for invitee in invitees:
+            invite_player(
+                table,
+                lobby.game_id,
+                invitee.player_id,
+                invitee.username,
+                inviter_username=username,
+            )
         return _game_response(table, lobby, player_id)
     raise RuntimeError("could not allocate an unused game code")
 
@@ -504,9 +550,11 @@ def read_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> Gam
 
 @app.get("/games/{game_id}/review")
 def review_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> ReviewResponse:
-    """Everybody's hands, once the game is over, for any signed-in player who has its code.
-    ``review`` is what refuses before then."""
+    """Everybody's hands, once the game is over, for any signed-in player who has its code, or only
+    for those who played if the table said so. ``review`` is what refuses before it is over."""
     lobby = get_lobby(table, game_id)
+    if lobby.review_visibility is ReviewVisibility.PRIVATE and lobby.seat_of(player_id) is None:
+        raise review_is_private(game_id)
     if lobby.status is GameStatus.WAITING:
         raise not_started(game_id)
     state = get_state(table, game_id).state
@@ -525,23 +573,28 @@ def create_invite(
     _require_seat(lobby, player_id)
     if lobby.status is not GameStatus.WAITING:
         raise GameNotJoinable(game_id, lobby.status.value)
-    invitee_id = player_for_username(table, body.username)
-    seat = lobby.seat_of(invitee_id)
+    invitee = _person_to_invite(table, body.username)
+    seat = lobby.seat_of(invitee.player_id)
     if seat is not None:
         raise AlreadySeated(game_id, seat)
-    if get_player(table, invitee_id).is_bot:
-        # It would never answer. Bots take a seat when they are given one.
-        raise invalid_request(f"{body.username} is a bot - add one to a seat instead")
     inviter_seat = lobby.seat_of(player_id)
     assert inviter_seat is not None  # _require_seat already proved this
     invite_player(
         table,
         game_id,
-        invitee_id,
-        body.username,
+        invitee.player_id,
+        invitee.username,
         inviter_username=lobby.seats[inviter_seat].username,
     )
-    return InviteResponse(game_id=game_id, player_id=invitee_id, username=body.username)
+    return InviteResponse(game_id=game_id, player_id=invitee.player_id, username=invitee.username)
+
+
+def _person_to_invite(table: Table, username: str) -> Player:
+    invitee = get_player(table, player_for_username(table, username))
+    if invitee.is_bot:
+        # It would never answer. Bots take a seat when they are given one.
+        raise invalid_request(f"{invitee.username} is a bot - add one to a seat instead")
+    return invitee
 
 
 @app.get("/games/{game_id}/invites")
@@ -583,7 +636,8 @@ def my_invites(table: TableDep, player_id: CurrentPlayer) -> InviteListResponse:
             continue
         if lobby.status is not GameStatus.WAITING:
             continue
-        games.append(GameResponse.of(lobby, None))
+        response = GameResponse.of(lobby, None)
+        games.append(InvitedGameResponse(**dict(response), invited_by=pending.invited_by))
     return InviteListResponse(games=games)
 
 

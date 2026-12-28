@@ -20,6 +20,7 @@ const NO_PAGE = { games: [], page: 1, pages: 1, total: 0 };
 const FRONT_PAGE: Record<string, Answer> = {
   "GET /api/players/me/games/active?page=1&size=10": [200, NO_PAGE],
   "GET /api/players/me/games/finished?page=1&size=10": [200, NO_PAGE],
+  "GET /api/players/me/invites": [200, { games: [] }],
 };
 
 /** Answers each `METHOD /path`, and lets a test change an answer or read what was sent. */

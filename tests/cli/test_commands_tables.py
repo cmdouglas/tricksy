@@ -239,3 +239,18 @@ def test_add_bot_shows_who_is_a_bot(
     out = capsys.readouterr().out
     assert "ace-bot (bot)" in out
     assert "alice (bot)" not in out
+
+
+def test_create_game_says_who_may_review_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = fake_transport(_GAME)
+    monkeypatch.setattr(context, "transport_factory", lambda url: transport)
+
+    args = _parse("create-game", ["--rule-set", "rs1", "--review-visibility", "private"])
+
+    assert _command("create-game").handler(args) == 0
+    assert transport.calls[0].json == {
+        "seat": 0,
+        "visibility": "public",
+        "review_visibility": "private",
+        "rule_set_id": "rs1",
+    }

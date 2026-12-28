@@ -546,6 +546,12 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   from the log, `review()` in `projection.py` decides when they may be seen, and `Review.tsx` on the site reuses
   the table's own `Felt` and `Score`. It does not use `replay()`, which refuses games from before the
   sevens fix. `tests/storage/test_review.py` compares each hand with the `last_hand` everybody was shown.
+- **8.11 (starting a table, and private games)** is complete: `NewGamePage.tsx` and `PlayerSearch.tsx`,
+  `review_visibility` on `META`, and a `USERNAMES` partition behind `GET /players?search=`. What has been
+  filled in travels in the browser's history when somebody goes off to write a rule set, so it is still
+  there when they come back. People can be invited in the same request that makes the table, and every name
+  is looked up first, so a wrong one leaves no table behind. The website had no invitations at all until
+  now, which would have made an invite-only table reachable only from an email.
 
 ## Multi-game hedges
 
