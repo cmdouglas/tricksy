@@ -1,20 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ApiError, type Game } from "../api";
 import { Problem } from "../components/Problem";
 import { Announcement } from "../game/Announcement";
 import { Lobby } from "../game/Lobby";
 import { usePlayback } from "../game/playback";
-import { gameKey, gameQuery, reviewQuery } from "../game/queries";
+import { gameQuery, reviewQuery } from "../game/queries";
 import { Table } from "../game/Table";
-import { usePolling } from "../live/polling";
 import { isMyTurn, PageTitle, useDingOnTurn } from "../live/turns";
 
 export function GamePage() {
   const { id = "" } = useParams();
   const game = useQuery(gameQuery(id));
-  usePolling(gameKey(id), useMaxAge(game.data), game.data?.status !== "COMPLETE");
   return game.data ? (
     <OpenGame key={id} game={game.data} />
   ) : (
@@ -37,14 +34,6 @@ function OpenGame({ game }: { game: Game }) {
       {news && <Announcement key={news.title} news={news} onDone={onSaid} />}
     </>
   );
-}
-
-/** Often while things are happening, less so once they have not for a while. */
-function useMaxAge(game: Game | undefined) {
-  const [seen, setSeen] = useState({ game, at: Date.now() });
-  // The query keeps the same object for as long as the answer is the same.
-  if (seen.game !== game) setSeen({ game, at: Date.now() });
-  return () => (Date.now() - seen.at < 2 * 60_000 ? 2_000 : 10_000);
 }
 
 function NoGame({ id, error, onRetry }: { id: string; error: Error; onRetry: () => unknown }) {

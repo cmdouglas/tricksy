@@ -121,6 +121,22 @@ def test_issue_token_resolves_back_to_its_player(table: Table) -> None:
     assert player_for_token(table, token) == player.player_id
 
 
+def test_when_a_device_was_last_used_is_written_at_most_once_an_hour(table: Table) -> None:
+    player = create_player(table, "charlie", "pw")
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    token = issue_token(table, player.player_id, now=lambda: start)
+
+    def used_after(minutes: int) -> datetime:
+        player_for_token(table, token, now=lambda: start + timedelta(minutes=minutes))
+        (device,) = list_tokens(table, player.player_id)
+        return datetime.fromisoformat(device.last_used_at)
+
+    assert used_after(59) == start
+    assert used_after(60) == start + timedelta(minutes=60)
+    assert used_after(119) == start + timedelta(minutes=60)
+    assert used_after(121) == start + timedelta(minutes=121)
+
+
 def test_an_unissued_token_is_rejected(table: Table) -> None:
     with pytest.raises(InvalidToken):
         player_for_token(table, "not-a-real-token")

@@ -268,6 +268,12 @@ export const api = {
   resetPassword: (token: string, new_password: string) =>
     request<void>("POST", "/password-resets/confirm", { token, new_password }),
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
+  /** `myGames`, with the game being shown if it is newer than `version`. */
+  updates: (id: string, version: number | null) =>
+    request<{ games: GameSummary[]; changed: Game | null }>(
+      "GET",
+      `/players/me/games?watching=${encodeURIComponent(id)}${version === null ? "" : `&version=${version}`}`,
+    ),
   pageOfGames: (which: Which, page: number, size: number) =>
     request<PageOfGames>("GET", `/players/me/games/${which}?page=${page}&size=${size}`),
   /** In the first seat. They are all the same until somebody else sits down. */

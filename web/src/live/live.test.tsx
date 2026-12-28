@@ -178,3 +178,28 @@ test("a turn that another tab has dinged for is not dinged for again", async () 
   await wait(12_000);
   expect(dings()).toBe(0);
 });
+
+test("an open game is kept up to date by the one request that lists the games", async () => {
+  const { answers, sent } = show(at(early));
+  await screen.findByRole("status");
+  await wait(1_000);
+  sent.length = 0;
+  answers["GET /api/games/7F3AKM"] = [200, at(early + 1)];
+  await wait(10_000);
+  const asked = sent.map((s) => s.call);
+  expect(asked.length).toBeGreaterThanOrEqual(4);
+  expect(asked.length).toBeLessThanOrEqual(6);
+  // It says what it has, so as not to be sent that again.
+  const watching = "GET /api/players/me/games?watching=7F3AKM&version=";
+  expect(new Set(asked)).toEqual(new Set([`${watching}${early + 1}`, `${watching}${early + 2}`]));
+});
+
+test("an open game that has gone quiet is asked after less often", async () => {
+  const { sent } = show(at(early));
+  await screen.findByRole("status");
+  await wait(125_000);
+  sent.length = 0;
+  await wait(60_000);
+  expect(sent.length).toBeGreaterThanOrEqual(5);
+  expect(sent.length).toBeLessThanOrEqual(7);
+});

@@ -177,6 +177,39 @@ def test_my_games_flags_whose_turn_it_is(
     assert sum(flags.values()) == 1, "exactly one player is on the clock"
 
 
+def test_my_games_brings_a_watched_game_only_when_there_is_a_newer_one(
+    alice: Client, bob: Client, carol: Client, dave: Client
+) -> None:
+    players = [alice, bob, carol, dave]
+    game_id = alice.create_game()
+    path = f"/players/me/games?watching={game_id}"
+
+    # Nobody can tell whether a table that is still filling has changed, so it always comes.
+    assert alice.get(path).json()["changed"] == alice.view(game_id)
+    assert bob.get(path).json() == {"games": [], "changed": bob.view(game_id)}
+    for seat, player in enumerate(players[1:], start=1):
+        player.join(game_id, seat)
+
+    for player in players:
+        whole = player.view(game_id)
+        assert player.get(path).json()["changed"] == whole
+        latest = player.get(f"{path}&version={whole['version']}").json()
+        assert latest["changed"] is None
+        assert [game["game_id"] for game in latest["games"]] == [game_id]
+        assert player.get(f"{path}&version={whole['version'] - 1}").json()["changed"] == whole
+
+
+def test_watching_a_game_that_may_not_be_read_still_lists_the_others(
+    alice: Client, bob: Client, carol: Client, dave: Client, client: TestClient
+) -> None:
+    game_id = seated_game([alice, bob, carol, dave])
+    stranger = Client.register(client, "stranger")
+    for watched in (game_id, "NOSUCH"):
+        response = stranger.get(f"/players/me/games?watching={watched}")
+        assert response.status_code == 200
+        assert response.json() == {"games": [], "changed": None}
+
+
 def test_my_games_includes_waiting_games(alice: Client) -> None:
     game_id = alice.create_game()
 

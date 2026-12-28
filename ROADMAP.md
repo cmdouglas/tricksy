@@ -1439,6 +1439,11 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
   Losing with no marks is a skunking
 - Marks are kept as strokes of the word ALL, then exclamation points. A switch goes back to numbers
 
+### 8.13 Cheaper polling — done
+
+- An open game page repeats one request, not two, and is sent the game only when it has changed
+- When a device was last used is written at most once an hour, not on every request
+
 ### Exit criteria
 
 - One person beats or loses to three bots in a browser, at phone and desktop sizes

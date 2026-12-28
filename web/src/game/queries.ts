@@ -1,4 +1,10 @@
-import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, type Game, type Which } from "../api";
 
 export const gameKey = (id: string) => ["game", id] as const;
@@ -20,6 +26,22 @@ export const gameQuery = (id: string) =>
     queryKey: gameKey(id),
     queryFn: () => api.game(id),
   });
+
+/** Brings "my games" up to date, and in the same request the game with this id, which is on show. */
+export async function fetchUpdates(client: QueryClient, id: string) {
+  const known = client.getQueryData<Game>(gameKey(id));
+  let changed: Game | null = null;
+  await client.fetchQuery({
+    queryKey: gamesKey,
+    queryFn: async () => {
+      const updates = await api.updates(id, known?.version ?? null);
+      changed = updates.changed;
+      return updates.games;
+    },
+  });
+  // Not reached if `useChange` has put a stop to it in the meantime.
+  if (changed) client.setQueryData(gameKey(id), changed);
+}
 
 export const invitationsKey = ["invitations"] as const;
 
@@ -45,7 +67,11 @@ export function useChange<Input>(id: string, act: (input: Input) => Promise<Game
   return useMutation({
     mutationFn: act,
     // An answer already on its way would show the game as it was before this.
-    onMutate: () => client.cancelQueries({ queryKey: gameKey(id) }),
+    onMutate: () =>
+      Promise.all([
+        client.cancelQueries({ queryKey: gameKey(id) }),
+        client.cancelQueries({ queryKey: gamesKey, exact: true }),
+      ]),
     onSuccess: (game) => {
       client.setQueryData(gameKey(id), game);
       client.invalidateQueries({ queryKey: gamesKey });
