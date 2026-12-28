@@ -198,6 +198,9 @@ def test_full_game_through_repository_reaches_game_over_and_matches_replay(table
         stored = get_state(table, game_id)
         new_version = append(table, game_id, events, after, stored.version)
         version_deltas.append(new_version - stored.version)
+        if len(events) == 2:  # a hand has ended, so somebody has scored
+            shown = table.get_item(Key={"PK": f"GAME#{game_id}", "SK": "META"})["Item"]["scores"]
+            assert shown == {team.name.lower(): after.marks.get(team, 0) for team in Team}
 
     final = drive_to_game_over(
         state, prefer_contract("standard"), rng, max_moves=5000, on_transition=record
