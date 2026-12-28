@@ -334,3 +334,29 @@ def test_no_response_ever_contains_another_seats_tiles(players: list[Client]) ->
     for player in players:
         check(player, player.view(game))
     assert last_hands[-4:] == [last_hands[-1]] * 4, "everybody sees how the game ended"
+
+
+def test_everybodys_tiles_can_be_seen_once_the_game_is_over(
+    players: list[Client], client: TestClient
+) -> None:
+    waiting = players[0].create_game()
+    assert players[0].get(f"/games/{waiting}/review").json()["error"]["code"] == "GAME_NOT_STARTED"
+    game = seated_game(players, marks_to_win=1)
+
+    def refused(player: Client, body: dict[str, Any]) -> None:
+        if body["status"] != "COMPLETE":
+            response = player.get(f"/games/{game}/review")
+            assert response.status_code == 409
+            assert response.json()["error"]["code"] == "GAME_NOT_OVER"
+            assert not _tiles_in(response.json())
+
+    play_until(players, game, on_response=refused)
+
+    reviews = [player.get(f"/games/{game}/review").json() for player in players]
+    assert reviews == [reviews[0]] * 4
+    for hand in reviews[0]["hands"]:
+        assert len(_tiles_in(hand["hands"])) == 28
+    last = players[0].view(game)["view"]["last_hand"]
+    assert reviews[0]["hands"][-1]["completed_tricks"] == last["completed_tricks"]
+    stranger = Client.register(client, "stranger")
+    assert stranger.get(f"/games/{game}/review").status_code == 403

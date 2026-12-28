@@ -6,6 +6,10 @@
   fill: var(--tile);
   stroke: var(--tile-edge);
 }
+.back {
+  fill: var(--tile-edge);
+  stroke: rgb(0 0 0 / 0.35);
+}
 .divider {
   stroke: var(--tile-edge);
   stroke-width: 1.5;

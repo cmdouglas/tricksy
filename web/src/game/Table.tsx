@@ -1,6 +1,14 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { api, type FinishedHand, type Game, type Move, type Trick, type View } from "../api";
+import {
+  api,
+  type FinishedHand,
+  type Game,
+  type Marks,
+  type Move,
+  type Trick,
+  type View,
+} from "../api";
 import { animate } from "./animate";
 import type { Aim } from "./Hand";
 import { useChange } from "./queries";
@@ -87,7 +95,13 @@ export function Table({ game, view }: { game: Game; view: View }) {
 
 type Named = { name: (seat: number) => string };
 
-function Score({ game, view, name }: { game: Game; view: View } & Named) {
+/** The state of the hand and the game, for the side in `view.seat` first. */
+export function Score({
+  game,
+  view,
+  name,
+  side: sideName = (side) => (side === sideOf(view.seat) ? "Us" : "Them"),
+}: { game: Game; view: View; side?: (side: keyof Marks) => ReactNode } & Named) {
   const us = sideOf(view.seat);
   const them = otherSide(us);
   const tricks = (side: string) =>
@@ -113,7 +127,7 @@ function Score({ game, view, name }: { game: Game; view: View } & Named) {
         <tbody>
           {([us, them] as const).map((side) => (
             <tr key={side}>
-              <th scope="row">{side === us ? "Us" : "Them"}</th>
+              <th scope="row">{sideName(side)}</th>
               <td>{view.marks[side]}</td>
               {playing && <td>{tricks(side)}</td>}
               {needed && (
@@ -160,11 +174,15 @@ const placeOf = (seat: number, view: View) => PLACES[(seat - view.seat + 4) % 4]
 interface FeltProps extends Named {
   game: Game;
   view: View;
-  middle: RefObject<HTMLDivElement | null>;
-  aim: Aim;
+  middle?: RefObject<HTMLDivElement | null>;
+  aim?: Aim;
+  /** Leaves a finished trick where it is, and does not have its winner gather it in. */
+  stays?: boolean;
+  /** Something to show with a seat. */
+  under?: (seat: number) => ReactNode;
 }
 
-function Felt({ game, view, name, middle, aim }: FeltProps) {
+export function Felt({ game, view, name, middle, aim, stays = false, under }: FeltProps) {
   const current = view.current_trick?.plays.length ? view.current_trick : null;
   // Until somebody leads, leave the last trick where everybody can see it.
   const trick = current ?? view.completed_tricks.at(-1);
@@ -184,6 +202,7 @@ function Felt({ game, view, name, middle, aim }: FeltProps) {
             {seat === view.dealer && <span>dealer</span>}
           </span>
           {view.phase === "BIDDING" && <SeatBid view={view} seat={seat} />}
+          {under?.(seat)}
         </div>
       ))}
       <div ref={middle} className={styles.middle} data-aim={aim ?? undefined}>
@@ -192,6 +211,7 @@ function Felt({ game, view, name, middle, aim }: FeltProps) {
             key={trick.plays[0]?.domino}
             trick={trick}
             over={!current}
+            stays={stays}
             view={view}
             name={name}
           />
@@ -231,11 +251,12 @@ function middleOf(element: Element) {
 function TrickOnTable({
   trick,
   over,
+  stays,
   view,
   name,
-}: { trick: Trick; over: boolean; view: View } & Named) {
+}: { trick: Trick; over: boolean; stays: boolean; view: View } & Named) {
   const tiles = useRef<HTMLDivElement>(null);
-  const winner = over && trick.winner !== null ? placeOf(trick.winner, view) : null;
+  const winner = over && !stays && trick.winner !== null ? placeOf(trick.winner, view) : null;
 
   // Once everybody has seen the last tile, whoever took the trick gathers it in.
   useEffect(() => {
@@ -302,9 +323,11 @@ function Tricks({ tricks, name }: { tricks: Trick[] } & Named) {
 }
 
 function LastHand({ hand, mySeat, name }: { hand: FinishedHand; mySeat: number } & Named) {
+  const takes = (side: keyof Marks) =>
+    side === sideOf(mySeat) ? "Your side takes" : "The other side takes";
   return (
     <details className={styles.tricks}>
-      <summary>Last hand: {resultOf(hand, mySeat, name)}</summary>
+      <summary>Last hand: {resultOf(hand, name, takes)}</summary>
       <Tricks tricks={hand.completed_tricks} name={name} />
     </details>
   );
@@ -318,6 +341,11 @@ function GameOver({ view }: { view: View }) {
       <h2>{ours > theirs ? "You won" : "You lost"}</h2>
       <p>
         {marks(ours)} to {theirs}.
+      </p>
+      <p>
+        <Link to="review" className="button">
+          Review the game
+        </Link>
       </p>
       <p>
         <Link to="/">Go to your games</Link>

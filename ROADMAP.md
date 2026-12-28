@@ -1419,6 +1419,13 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - Each game shows the players by side, the marks, and who won once it is finished
 - **Fixed on the way**: "my games" stopped without saying so at the 1 MB that one query can return
 
+### 8.10 Reviewing a finished game — done
+
+- A finished game can be gone through a trick or a hand at a time, from any player's seat, with the other
+  hands face down or all of them shown
+- Only the people who played can, and only once it is over. A game played under rules that have since
+  changed can still be reviewed
+
 ### Exit criteria
 
 - One person beats or loses to three bots in a browser, at phone and desktop sizes

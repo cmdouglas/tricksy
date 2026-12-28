@@ -37,7 +37,9 @@ def transact_write(table: Table, items: list[dict[str, Any]]) -> None:
     )
 
 
-def query_all(table: Table, pk: str, sk_prefix: str) -> Iterator[dict[str, Any]]:
+def query_all(
+    table: Table, pk: str, sk_prefix: str, *, consistent: bool = False
+) -> Iterator[dict[str, Any]]:
     """Every item under ``pk`` whose sort key starts with ``sk_prefix``. One query answers with at
     most 1 MB, and says nothing louder than ``LastEvaluatedKey`` about having stopped short."""
     start: dict[str, Any] = {}
@@ -45,6 +47,7 @@ def query_all(table: Table, pk: str, sk_prefix: str) -> Iterator[dict[str, Any]]
         response = table.query(
             KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
             ExpressionAttributeValues={":pk": pk, ":prefix": sk_prefix},
+            ConsistentRead=consistent,
             **start,
         )
         yield from response["Items"]

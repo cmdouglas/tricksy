@@ -411,6 +411,15 @@ class SeatResponse(BaseModel):
     is_bot: bool
 
 
+class ReviewResponse(BaseModel):
+    """A finished game, hand by hand. As with ``GameResponse.view``, the shape of a hand belongs to
+    :func:`tricksy.games.texas42.projection.review` and is not repeated here."""
+
+    game_id: str
+    kind: str
+    hands: list[dict[str, Any]]
+
+
 def _seats(lobby: Lobby) -> list[SeatResponse]:
     return [
         SeatResponse(seat=seat, player_id=a.player_id, username=a.username, is_bot=a.is_bot)

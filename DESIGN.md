@@ -145,6 +145,8 @@ Once there is a contract that is won on points, `points_needed` says what each s
 
 It also includes `last_hand`: the auction, contract, tricks and marks won of the hand before this one. The move that ends a hand deals the next in the same step, so otherwise nobody would see the last tile or the result. All of it was played face up. Tiles that were never played, because the hand ended early or nello's partner sat out, are not in it, and are not kept in the state either.
 
+**A finished game hides nothing.** `review(state, playerId, events)`, beside `project()`, gives a player who was in it every hand as dealt and as played. It is the only thing that shows one player another's tiles, and it refuses any game that is not over. It is built from the event log, which it reads as a record and does not judge: replaying the moves through the engine would refuse a game played before a rule was corrected.
+
 ## 5. Domain / Rules Engine
 
 Structured as a pure library, independent of AWS, with these components:
@@ -307,6 +309,7 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `POST /games/{id}/join` - join with a seat
 - `POST /games/{id}/bots` - put a bot in a seat; any seated player may (section 13.4)
 - `GET /games/{id}` - get my current player-projected view
+- `GET /games/{id}/review` - every hand of a finished game, everybody's tiles included; only for those who played, and 409 until it is over (section 4.2)
 - `GET /games/open` - browse public tables with seats free, newest first
 - `POST /games/{id}/invites` - invite a player by username; any seated player may
 - `GET /games/{id}/invites` - who is currently invited to this table; seated players only

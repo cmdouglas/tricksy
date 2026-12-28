@@ -542,6 +542,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   because the site's turn alerts and the local bot runner need them all. `META.scores` is now written at
   the deal and by every move, not only the last. A game last played before this has no
   `last_activity_at` on its `PLAYER#` items, so it is listed after the others.
+- **8.10 (reviewing a finished game)** is complete: `games/texas42/review.py` puts the hands back together
+  from the log, `review()` in `projection.py` decides who may see them, and `Review.tsx` on the site reuses
+  the table's own `Felt` and `Score`. It does not use `replay()`, which refuses games from before the
+  sevens fix. `tests/storage/test_review.py` compares each hand with the `last_hand` everybody was shown.
 
 ## Multi-game hedges
 

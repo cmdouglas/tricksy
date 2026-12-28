@@ -60,7 +60,7 @@ These are the rules that keep the design working. Breaking one is a design chang
    plunge, sevens and splash goes behind the `Contract` protocol in `contracts/`. Do not add
    `if contract == "nello"` branches to the bidding or trick code.
 5. **Hidden information has exactly one gate.** `projection.project()` is the only thing that
-   decides what a player may see. No handler or client may hand out anything else, and nothing
+   decides what a player may see, and `projection.review()` beside it once the game is over. No handler or client may hand out anything else, and nothing
    may re-declare the projected shape - a response model mirroring it would be a second
    definition free to drift from the gate, so `GameResponse.view` passes it through opaquely.
    `tests/api/test_moves.py` sweeps every response of a whole game to prove nothing leaks at the
@@ -81,6 +81,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
   it, and would otherwise rebuild a different game without raising.
 - `GameState.last_hand` reuses the current hand's 28 tiles, so a leakage test must check it separately.
 - Not every contract follows suit: in sevens everybody must play their closest tile to seven, leading too.
+- `review.py` reads a finished game's log without judging it, so that a corrected rule does not lock old games
+  out. Do not have it use `replay()` or `legal_plays`.
 - An option's range goes in the contract's `option_limits()`, which clients are shown, not in
   `validate_options`.
 - A new contract also needs entries in `_MADE` (`bots/rules.py`) and `PLAYOUTS` (`bots/heuristics.py`).

@@ -51,14 +51,18 @@ function playedAs({ high_bid, contract, trump }: FinishedHand): string {
 }
 
 /** "You bid 32 with fives trump and made it. Your side takes 1 mark." */
-export function resultOf(hand: FinishedHand, mySeat: number, name: (seat: number) => string) {
+export function resultOf(
+  hand: FinishedHand,
+  name: (seat: number) => string,
+  /** The side with its verb: "Your side takes". */
+  takes: (side: keyof Marks) => string,
+) {
   const declaring = sideOf(hand.declarer);
   const winner = hand.marks_won[declaring] > 0 ? declaring : otherSide(declaring);
   const outcome = winner === declaring ? "made it" : "went set";
-  const whose = winner === sideOf(mySeat) ? "Your side takes" : "The other side takes";
   return (
     `${atStart(name(hand.declarer))} bid ${bidName(hand.high_bid)} with ${playedAs(hand)} and ${outcome}. ` +
-    `${whose} ${marks(hand.marks_won[winner])}.`
+    `${takes(winner)} ${marks(hand.marks_won[winner])}.`
   );
 }
 

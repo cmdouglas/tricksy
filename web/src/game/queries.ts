@@ -21,6 +21,14 @@ export const gameQuery = (id: string) =>
     queryFn: () => api.game(id),
   });
 
+/** It is over, so this never changes. */
+export const reviewQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["review", id],
+    queryFn: () => api.review(id),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
 /** Anything that changes a game: `act` returns the game as it then is. */
 export function useChange<Input>(id: string, act: (input: Input) => Promise<Game>) {
   const client = useQueryClient();

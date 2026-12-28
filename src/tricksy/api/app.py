@@ -22,7 +22,7 @@ from tricksy.games.texas42.errors import RulesError
 from tricksy.games.texas42.game import apply_move
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
-from tricksy.games.texas42.projection import project
+from tricksy.games.texas42.projection import project, review
 from tricksy.games.texas42.state import GameId, PlayerId
 from tricksy.notifications import render_password_reset, render_verify_contact, web_url
 from tricksy.storage.accounts import (
@@ -75,7 +75,7 @@ from tricksy.storage.lobby import (
     new_game_code,
     page_of_games,
 )
-from tricksy.storage.repository import GameStatus, append, find_request, get_state
+from tricksy.storage.repository import GameStatus, append, find_request, get_state, list_events
 from tricksy.storage.rule_sets import (
     create_rule_set,
     delete_rule_set,
@@ -119,6 +119,7 @@ from .schemas import (
     PasswordResetRequest,
     PlayerResponse,
     RegisterRequest,
+    ReviewResponse,
     RuleSetListResponse,
     RuleSetRequest,
     RuleSetResponse,
@@ -499,6 +500,18 @@ def read_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> Gam
         if not publicly_visible and not find_invite(table, game_id, player_id):
             raise not_a_player(game_id)
     return _game_response(table, lobby, player_id)
+
+
+@app.get("/games/{game_id}/review")
+def review_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> ReviewResponse:
+    """Everybody's hands, once the game is over. ``review`` is what refuses before then."""
+    lobby = get_lobby(table, game_id)
+    _require_seat(lobby, player_id)
+    if lobby.status is GameStatus.WAITING:
+        raise not_started(game_id)
+    state = get_state(table, game_id).state
+    hands = review(state, player_id, list_events(table, game_id))
+    return ReviewResponse(game_id=game_id, kind=lobby.kind, hands=hands)
 
 
 # -------------------------------------------------------------------------------------- invites
