@@ -1433,6 +1433,12 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - A private game can be reviewed only by its players. Invite-only tables are private unless told otherwise
 - The table itself can invite people too, and the front page shows invitations, to accept or decline
 
+### 8.12 Announcements, and marks as ALL — done
+
+- A contract, the end of a hand and the end of the game are each announced across the screen for a moment.
+  Losing with no marks is a skunking
+- Marks are kept as strokes of the word ALL, then exclamation points. A switch goes back to numbers
+
 ### Exit criteria
 
 - One person beats or loses to three bots in a browser, at phone and desktop sizes

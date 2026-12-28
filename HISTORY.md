@@ -552,6 +552,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   there when they come back. People can be invited in the same request that makes the table, and every name
   is looked up first, so a wrong one leaves no table behind. The website had no invitations at all until
   now, which would have made an invite-only table reachable only from an email.
+- **8.12 (announcements, and marks as ALL)** is complete: `news.ts` works out what to say from two steps of
+  `usePlayback`, which then waits for `Announcement.tsx` to say it, unless it is the player's own turn.
+  How long to wait is part of the playback's state: worked out from the news instead, it began again
+  whenever the announcement finished a moment before the wait did. `Tally.tsx` draws the strokes.
 
 ## Multi-game hedges
 
