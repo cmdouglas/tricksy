@@ -8,9 +8,10 @@ nello, plunge, sevens and splash. See [DESIGN.md](DESIGN.md) for the architectur
 
 ## Status
 
-Phases 0 through 4 are complete. There is a pure rules engine covering all six contracts, durable
-storage in DynamoDB with the event log as the source of truth, an HTTP API over both, a CLI client
-that plays a whole game, and email notifications driven off the table's stream.
+Everything is built except hardening and a second game. There is a pure rules engine covering all
+six contracts, durable storage in DynamoDB with the event log as the source of truth, an HTTP API
+over both, a CLI client and a website that each play a whole game, bots, and email notifications
+driven off the table's stream.
 
 - **Phase 0, rules engine.** Dealing, the full auction (including plunge confirmation and the
   dealer-must-bid rule), all six contracts, trick resolution and scoring, with a whole game
@@ -30,15 +31,13 @@ that plays a whole game, and email notifications driven off the table's stream.
 - **Phase 4, notifications.** DynamoDB Streams to a handler to SES, for the two things worth an
   email: a turn left waiting ten minutes, and an invitation. Carries contact channels, email
   verification and password reset.
+- **Phase 5, deployment.** The whole stack provisioned from code with AWS CDK (DESIGN.md section 14).
+  It is written but has never been deployed; everything runs locally, in Docker.
+- **Phase 6, bot players.** Anybody at a table can fill a seat with a bot.
+- **Phase 8, a website.** Make an account, start a table, play a whole game against bots or people,
+  and look back through it afterwards.
 
-Next: **Phase 5**, deployment - the table, the API and the notifier provisioned from code with AWS
-CDK, and a real game played against a real endpoint (DESIGN.md section 14). Nothing is deployed
-yet; everything runs locally, in Docker.
-
-**Phase 6**, bot players, is already done: anybody at a table can fill a seat with a bot.
-
-**Phase 8**, a website, is being built now, ahead of Phase 7. You can already make an account, start a table and
-play a whole game against bots or people.
+Still to come: **Phase 7**, hardening, and **Phase 9**, spades as a second game.
 
 ## Layout
 

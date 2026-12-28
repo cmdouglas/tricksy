@@ -483,7 +483,7 @@ Phase 6 (bot players) is complete; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 
 ## Phase 8: Web client
 
-Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and ROADMAP.md 8.1-8.7.
+Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMAP.md 8.1-8.7.
 
 - **8.1 (emails that wait)** is complete and replaces parts of 4.5 above. The stream handler queues a
   turn (`turn_queue.py`) and `turn_emails.py` mails it ten minutes later if the game is still at that
@@ -562,6 +562,8 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   game has a new version, and leave this request to fetch it, so that `project()` stays the one gate.
 
 ## Multi-game hedges
+
+*Since then a second game has become a goal: spades, Phase 9. This is the record of what was done before that.*
 
 **Multi-game hedges** (DESIGN.md §11.1) are not a phase and did not come from ROADMAP.md. They are a
 small set of changes made in answer to "what would a second game with its own rules engine affect?",

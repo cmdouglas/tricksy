@@ -18,8 +18,9 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [HISTORY.md](HISTORY.md): how each phase was built, and the bugs found. Not needed for most work.
 - [README.md](README.md): running it locally, and deploying it.
 
-**Status**: everything is built except hardening (Phase 7, which includes login rate limiting). The AWS
-stack in `infra/`, website included, is written but has never been deployed.
+**Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
+game, spades (Phase 9, planned in DESIGN.md §15 and not started). The AWS stack in `infra/`,
+website included, is written but has never been deployed.
 
 ## Layout
 
@@ -89,7 +90,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 
 **What is stored or sent**
 - Hedge for a second game on disk and on the wire, never in code shape (DESIGN.md §11.1). Items carry
-  `kind` (`GAME_KIND`, `"texas42"`), but nothing dispatches on it. Do not add a `Game` protocol or registry.
+  `kind` (`GAME_KIND`, `"texas42"`), but nothing dispatches on it. Do not add a `Game` protocol
+  or registry ahead of Phase 9, which settles their shape (DESIGN.md §15.2).
 - A field added to stored state needs a default when decoded, since older items lack it.
 - The table is declared twice, in `storage/schema.py` and `infra/stack.py`; a parity test compares them.
 - Reads that decide something (`get_state`, `get_lobby`, `get_rule_set`, `find_request`,

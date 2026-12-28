@@ -669,6 +669,9 @@ Section 13. Monte Carlo sampling over the projected view, aiming for a competent
 **Phase 8 - Web client**
 Section 11.2. Taken ahead of Phase 7.
 
+**Phase 9 - Spades**
+Section 15. A second game, across the engine, storage, API, CLI, website and bots.
+
 **Phase 7 - Hardening**
 Abandoned-game handling, better CLI error messages/help, login rate limiting, deeper observability, and a CI deploy for the stack Phase 5 leaves on a manual `cdk deploy`. Interchangeable in order with Phase 6.
 
@@ -688,7 +691,7 @@ The Phase 3 CLI is the first test of this claim rather than a restatement of it,
 
 ### 11.1 Notes for a second game
 
-The extensibility axis above is *clients*. A different game (Spades, Hearts, another domino game) is a different axis, and **supporting one is not a goal**. Section 5.1's non-goal stands: `HouseRules` selects among registered contracts and is not an extension language. There is no `Game` protocol, no game registry, and nothing dispatches on which game is being played.
+The extensibility axis above is *clients*. A different game (Spades, Hearts, another domino game) is a different axis. **Supporting one was not a goal when this section was written. It now is: spades is planned as Phase 9, and section 15 says how.** The rest of this section describes the code as it stands until then. Section 5.1's non-goal is unaffected: `HouseRules` selects among registered contracts and is not an extension language. There is no `Game` protocol, no game registry, and nothing dispatches on which game is being played.
 
 What was done instead, while nothing was yet deployed, is a small set of hedges chosen on one rule:
 
@@ -708,7 +711,7 @@ Deliberately **not** done, all of it pure code with nothing persisted or exposed
 
 The one thing the new directory does buy is a sharper layering check: `tests/cli/test_layering.py` and `tests/notifications/test_layering.py` now forbid the whole `tricksy.games` package rather than one engine by name, so a second engine is covered the day it is added rather than the day someone remembers those files.
 
-If a second game is ever wanted, the extraction boundary is already small: `new_game` / `apply_move` / `legal_moves` / `project`, a codec quintuple, and `events_for_move` - the public surface of `tricksy.games.texas42`, which is what a sibling package under `tricksy.games` would have to supply. Everything `tricksy.storage` does with a `GameState` beyond encode and decode is three accessors - `.phase` for `GAME_OVER`, `.players` plus `.to_act` for the `is_my_turn` denormalization, and `.marks` for the score denormalization.
+For the second game, the extraction boundary is already small: `new_game` / `apply_move` / `legal_moves` / `project`, a codec quintuple, and `events_for_move` - the public surface of `tricksy.games.texas42`, which is what a sibling package under `tricksy.games` would have to supply. Everything `tricksy.storage` does with a `GameState` beyond encode and decode is three accessors - `.phase` for `GAME_OVER`, `.players` plus `.to_act` for the `is_my_turn` denormalization, and `.marks` for the score denormalization.
 
 One thing a second engine would have to honour, worth knowing because it is invisible from the outside: `tricksy.storage.replay` deals by substituting a recorded deal for `Random.shuffle`, so it depends on the engine dealing with **exactly one `rng.shuffle(deck)` per hand**, sliced in seat order. An engine that deals differently would make replay drift silently rather than fail. Both docstrings say so.
 
@@ -1064,3 +1067,65 @@ redemption. The application-level expiry check in `accounts.py` stays the author
 Deliberately absent, and each a thing to add when operating this asks for it rather than now: a
 deploy pipeline, a second environment, a custom API domain, X-Ray, dashboards, custom metrics, and
 a structured-logging framework.
+
+## 15. Spades, the second game (planned)
+
+Not built. ROADMAP.md Phase 9 has the steps. Four players in two partnerships, seated as in 42, so the lobby,
+invitations, emails and review work as they are.
+
+### 15.1 The rules
+
+From [Pagat's page on spades](https://www.pagat.com/auctionwhist/spades.html), except the losing score, which
+is a house rule of ours.
+
+- 13 cards each. The player to the dealer's left bids first, then leads first. The deal passes to the left.
+- One round of bids, 0 to 13, with no passing. **A bid of 0 is nil**; with nil off, the least is 1.
+- Follow suit if possible. Spades may not be led until one has been played on another suit, or the leader has
+  nothing else. This covers the first lead too.
+- A side's bid is its two bids added up. Made, it is worth 10 a trick, plus 1 for each extra trick (a bag).
+  Missed, it costs 10 a trick bid.
+- Nil is worth 100 on its own, won or lost. The tricks of a failed nil do not help the partner's bid, but they
+  are bags.
+- Every tenth bag costs 100, and the count carries on from there. Bags have a count of their own and are never
+  read off the last digit of the score.
+- The game ends when a side reaches the target or falls to the losing score. The higher score wins, and a tie
+  means another hand.
+- All 13 tricks are always played, because bags count to the end. A 42 hand stops once it is decided.
+
+| House rule | Default | Choices |
+|---|---|---|
+| `points_to_win` | 500 | 100 to 1000 |
+| `nil` | on | on, off |
+| `bags_per_penalty`, `bag_penalty` | 10, 100 | a penalty of 0 turns it off |
+| `losing_score` | none | none, or -100 to -1000 |
+| `deck` | `standard` | `jokers`: big, little, 2♠, A♠ and down. `jokers_and_deuces`: big, little, 2♦, 2♠, A♠ and down |
+
+Both decks with jokers leave out 2♣ and 2♥, to stay at 52 cards. The jokers, and 2♦ in the last, are spades in
+every way, including for following suit. The prebuilt rule sets are `spades-default` and `spades-jokers`.
+
+**Left for later**: blind nil, which means hiding a player's own hand until they choose (the view already allows
+`hand: null`); solo play; and tables of other sizes. Playing a forced card automatically would shorten a hand
+of 56 turns, but could reveal what somebody holds, so it needs its own decision.
+
+### 15.2 How the code takes a second game
+
+**One adapter per layer, looked up by `kind`.** A single `Game` object would have to know about storage and HTTP,
+which the engine may not (invariant 1). Each layer has its own small table instead, and a test checks that every
+kind is in all of them.
+
+| Layer | What each game supplies |
+|---|---|
+| `games/registry.py` | `new_game`, `apply_move`, `project`, `review`, `validate_house_rules`, `events_for_move`, the move an event came from, and `standing(state)`: whose turn it is, whether the game is over, and the scores by label |
+| `storage/codecs/<kind>.py` | encoding and decoding of state, house rules and events |
+| `api/kinds/<kind>.py` | request models for moves and house rules, the answer to `GET /house-rules`, prebuilt rule sets |
+| `bots/<kind>/` | `choose(view, house_rules, rng)` |
+| `cli/kinds/<kind>.py` | rendering, and parsing of `bid`, `play` and the house-rule flags |
+| `web/src/games/<kind>/` | table, review, playback steps, announcements, rules form and summary |
+
+- **The engines share no rules.** Spades has its own `Seat`, state and trick code. Only what is neutral moves up
+  into `tricksy.games`: `PlayerId`, `GameId` and the base errors.
+- Nothing outside those tables may branch on `kind`. An item without one is a game of 42.
+- `POST /games/{id}/moves` has to read the table before it knows which moves are valid, so it checks the body
+  itself, with the same 422 as before.
+- **Bots keep the method of section 13.2 but not its question.** 42 asks whether the bid was made. Spades needs
+  the expected effect on the score: bids, bags, nil, and how near each side is to winning or losing.

@@ -1,7 +1,7 @@
 # Roadmap
 
-Execution breakdown for the phases in [DESIGN.md](DESIGN.md) §10. Phases 0 through 6 are broken
-down in full; Phases 7 and 8 are sketched and will be expanded as they come up.
+Execution breakdown for the phases in [DESIGN.md](DESIGN.md) §10. Every phase is broken down
+in full except Phase 7, which is sketched and will be expanded when it comes up.
 
 Scaffolding is committed: toolchain, engine module layout, and the implemented primitives listed
 under "Done" below.
@@ -1450,6 +1450,73 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - Two people in separate browsers see each other's moves without reloading
 - No page is ever sent a tile its player should not see
 - A turn is mailed after ten minutes, once, and only if still waiting
+
+---
+
+## Phase 9: Spades, a second game
+
+Planned, not started. DESIGN.md §15 has the rules and the shape of the code. Somebody starting a table chooses
+42 or spades, and everything else works for both. Stored data needs no migration.
+
+Each step is its own pull request, merged before the next. 9.2 and 9.5 move many files, so they are best done
+with no other branch open.
+
+### 9.1 The spades engine
+
+- `games/spades/`, laid out like `games/texas42/`, with every house rule and all three decks. Nothing uses it yet
+- It comes before the refactor so that the seams fit two real games and not a guess
+- Cards are written `QS`, `TH`, `BJ`, `LJ`. Moves are `{"kind":"BID","tricks":4}` and
+  `{"kind":"PLAY_CARD","card":"QS"}`
+- One `rng.shuffle` a hand, sliced in seat order, since replay depends on it
+
+### 9.2 Seams in the server, with 42 unchanged
+
+- The registry, storage codecs and API adapters, holding only 42. `storage/` and `api/` stop importing `texas42`
+- 42's bots move to `bots/texas42/`, and the runner picks a bot by the game's `kind`
+- Existing tests change only their imports, which is the proof that nothing else did
+
+### 9.3 Spades in storage and the API
+
+- `POST /games` and `POST /players/me/rule-sets` take `kind`, which defaults to 42 so that clients keep working.
+  `GET /house-rules` and `GET /games/open` take it too
+- A rule set's kind never changes, and must match its table's
+- Until 9.7 a spades table refuses bots, so that none can stall a game
+- The website lists only 42's rule sets, and says that it cannot show a spades table yet
+
+### 9.4 The CLI
+
+- `create-game --game spades`, `bid <code> 4`, `bid <code> nil`, `play <code> QS`, and flags for its house rules
+- `bid` and `play` read the table first, to know which game it is
+
+### 9.5 Seams in the website, with 42 unchanged
+
+- 42's parts move to `web/src/games/texas42/`. The felt, dragging, playback, announcements, polling and ding are
+  shared
+
+### 9.6 Spades on the website
+
+- Cards drawn as SVG, with suits told apart by shape as well as colour
+- 13 cards on a phone is the hardest layout: an overlapping fan, sorted by suit, still easy to press and drag
+- Bids and tricks taken at each seat, points and bags in the score, and announcements for spades broken, nil, a
+  bid made or set, and a bag penalty
+- "New table" asks for the game first. Rules, lists and review show each game in its own terms
+
+### 9.7 Spades bots
+
+- `DealSampler` is shared once its rule about doubles is optional. The simulator and playing heuristics are new
+- Bids and plays are judged by their expected effect on the score. The bot avoids bags, protects a partner's nil
+  and attacks an opponent's
+- `tests/bots/tournament.py` covers both games. Then spades tables accept bots
+
+### Exit criteria
+
+- Two people, and one person with three bots, each play a whole spades game in a browser, at phone and desktop
+  sizes, and four people can from the CLI
+- One player can have a 42 table and a spades table open at once
+- No response of a whole spades game shows a card its player should not see
+- Replaying a spades log rebuilds the same state, and games of 42 stored before this still open
+- The bot clearly beats its own heuristic and random play, and takes about as many tricks as it bids
+- Adding a kind to one layer's table and not another's fails a test
 
 ---
 
