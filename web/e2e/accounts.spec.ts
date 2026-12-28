@@ -22,7 +22,9 @@ test("register, see a game, sign out and sign in again", async ({ page }, testIn
   const created = await page.request.post("/api/games", { data: { seat: 2 } });
   const { game_id } = await created.json();
   await page.reload();
-  await expect(page.getByRole("listitem")).toHaveText(`${game_id}You are South`);
+  await expect(page.getByRole("listitem")).toHaveText(
+    `${game_id}${username} & open seatopen seat & open seat`,
+  );
   await shoot("games");
 
   await page.getByRole("button", { name: "Sign out" }).click();

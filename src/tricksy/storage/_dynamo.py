@@ -17,7 +17,7 @@ reaches :mod:`tricksy.storage.codec`, which was never written to expect ``Decima
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
@@ -35,6 +35,34 @@ def transact_write(table: Table, items: list[dict[str, Any]]) -> None:
     table.meta.client.transact_write_items(
         TransactItems=cast("Sequence[TransactWriteItemTypeDef]", items)
     )
+
+
+def query_all(table: Table, pk: str, sk_prefix: str) -> Iterator[dict[str, Any]]:
+    """Every item under ``pk`` whose sort key starts with ``sk_prefix``. One query answers with at
+    most 1 MB, and says nothing louder than ``LastEvaluatedKey`` about having stopped short."""
+    start: dict[str, Any] = {}
+    while True:
+        response = table.query(
+            KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
+            ExpressionAttributeValues={":pk": pk, ":prefix": sk_prefix},
+            **start,
+        )
+        yield from response["Items"]
+        if "LastEvaluatedKey" not in response:
+            return
+        start = {"ExclusiveStartKey": response["LastEvaluatedKey"]}
+
+
+def batch_get(table: Table, keys: Sequence[dict[str, str]]) -> list[dict[str, Any]]:
+    """The items at ``keys`` (at most 100), in no particular order and without any that do not
+    exist. DynamoDB may answer only some of a batch, so this asks again for the rest."""
+    items: list[dict[str, Any]] = []
+    wanted: Any = {table.name: {"Keys": keys}} if keys else {}
+    while wanted:
+        response = table.meta.client.batch_get_item(RequestItems=wanted)
+        items.extend(response["Responses"].get(table.name, ()))
+        wanted = response.get("UnprocessedKeys")
+    return items
 
 
 def from_dynamo(value: Any) -> Any:

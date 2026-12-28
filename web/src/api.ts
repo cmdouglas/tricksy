@@ -13,6 +13,25 @@ export interface GameSummary {
   version: number | null;
 }
 
+/** Every game that is not finished counts as active, even one still waiting for players. */
+export type Which = "active" | "finished";
+
+/** A game with enough to recognise it by. */
+export interface GameEntry extends GameSummary {
+  seats: Seated[];
+  seat_count: number;
+  /** In marks. `null` until the game is dealt. */
+  scores: Marks | null;
+}
+
+export interface PageOfGames {
+  games: GameEntry[];
+  /** Counted from 1. One past the end is answered with the last. */
+  page: number;
+  pages: number;
+  total: number;
+}
+
 export interface Seated {
   seat: number;
   player_id: string;
@@ -207,6 +226,8 @@ export const api = {
   resetPassword: (token: string, new_password: string) =>
     request<void>("POST", "/password-resets/confirm", { token, new_password }),
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
+  pageOfGames: (which: Which, page: number, size: number) =>
+    request<PageOfGames>("GET", `/players/me/games/${which}?page=${page}&size=${size}`),
   /** Without a rule set, the server's own default. */
   createGame: (seat: number, rule_set_id?: string) =>
     request<Game>("POST", "/games", { seat, rule_set_id }),

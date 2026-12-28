@@ -89,6 +89,16 @@ class StoredGame:
     kind: str = GAME_KIND
 
 
+def _scores(state: GameState) -> dict[str, int]:
+    """``META.scores``: denormalized so that the score can be read without ``STATE``, which holds
+    everybody's hands.
+
+    Written as an open ``{label: score}`` map keyed on the scoring side's own name, not as a fixed
+    pair of keys, so whatever reads it needs no notion of partnerships (DESIGN.md §11). For 42 the
+    labels are ``north_south``/``east_west``."""
+    return {team.name.lower(): state.marks.get(team, 0) for team in Team}
+
+
 def start_game(
     table: Table,
     game_id: GameId,
@@ -124,7 +134,8 @@ def start_game(
                 # only place that removal is needed. Removing an attribute an invite-only game
                 # never had is a safe no-op.
                 "UpdateExpression": (
-                    "SET #status = :active, last_activity_at = :ts REMOVE GSI1PK, GSI1SK"
+                    "SET #status = :active, last_activity_at = :ts, scores = :scores "
+                    "REMOVE GSI1PK, GSI1SK"
                 ),
                 "ConditionExpression": "#status = :waiting",
                 "ExpressionAttributeNames": {"#status": "status"},
@@ -132,6 +143,7 @@ def start_game(
                     ":active": GameStatus.ACTIVE.value,
                     ":waiting": GameStatus.WAITING.value,
                     ":ts": timestamp,
+                    ":scores": _scores(state),
                 },
             }
         },
@@ -166,12 +178,16 @@ def start_game(
                 "Update": {
                     "TableName": table.name,
                     "Key": {"PK": _player_pk(player_id), "SK": _game_sk(game_id)},
-                    "UpdateExpression": "SET is_my_turn = :turn, #status = :active, version = :v",
+                    "UpdateExpression": (
+                        "SET is_my_turn = :turn, #status = :active, version = :v, "
+                        "last_activity_at = :ts"
+                    ),
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {
                         ":turn": seat == state.to_act,
                         ":active": GameStatus.ACTIVE.value,
                         ":v": 1,
+                        ":ts": timestamp,
                     },
                 }
             }
@@ -241,11 +257,11 @@ def append(
 ) -> int:
     """Writes ``events`` and the resulting ``new_state`` in one transaction, conditioned on
     ``expected_version`` still matching what's stored - the write optimistic concurrency depends
-    on. Also updates ``META.last_activity_at`` (DESIGN.md §9) and every ``PLAYER#`` item's turn
-    status and ``version`` - the same ``new_version`` written to ``STATE``, which is what lets the
-    notification handler (ROADMAP.md 4.5) tell a new turn from a redelivered record. On the move
-    that ends the game, ``META`` also gains the final ``scores`` map. Raises ``VersionConflict`` if
-    the transaction is cancelled; returns the new version on success.
+    on. Also updates ``META``'s ``last_activity_at`` (DESIGN.md §9) and ``scores``, and every
+    ``PLAYER#`` item's turn status, ``last_activity_at`` and ``version`` - the same ``new_version``
+    written to ``STATE``, which is what lets the notification handler (ROADMAP.md 4.5) tell a new
+    turn from a redelivered record. Raises ``VersionConflict`` if the transaction is cancelled;
+    returns the new version on success.
 
     ``request_id``, when given, makes this call idempotent (ROADMAP.md 1.4, DESIGN.md §6/§9): a
     ``REQUEST#<requestId>`` marker recording the resulting version is written in the same
@@ -292,24 +308,20 @@ def append(
     # transaction that records it, so no listing can ever show a finished game as still waiting.
     game_over = new_state.phase is Phase.GAME_OVER
     status = (GameStatus.COMPLETE if game_over else GameStatus.ACTIVE).value
-    meta_expression = "SET last_activity_at = :ts, #status = :status"
-    meta_values: dict[str, Any] = {":ts": timestamp, ":status": status}
-    if game_over:
-        # Denormalized so that who won can be read without STATE, which holds everybody's hands.
-        #
-        # Written as an open ``{label: score}`` map keyed on the scoring side's own name, not as a
-        # fixed pair of keys, so whatever reads it needs no notion of partnerships (DESIGN.md
-        # §11). For 42 the labels are ``north_south``/``east_west``, exactly as before.
-        meta_expression += ", scores = :scores"
-        meta_values[":scores"] = {team.name.lower(): new_state.marks.get(team, 0) for team in Team}
     transact_items.append(
         {
             "Update": {
                 "TableName": table.name,
                 "Key": {"PK": _game_pk(game_id), "SK": "META"},
-                "UpdateExpression": meta_expression,
+                "UpdateExpression": (
+                    "SET last_activity_at = :ts, #status = :status, scores = :scores"
+                ),
                 "ExpressionAttributeNames": {"#status": "status"},
-                "ExpressionAttributeValues": meta_values,
+                "ExpressionAttributeValues": {
+                    ":ts": timestamp,
+                    ":status": status,
+                    ":scores": _scores(new_state),
+                },
             }
         }
     )
@@ -318,12 +330,16 @@ def append(
             "Update": {
                 "TableName": table.name,
                 "Key": {"PK": _player_pk(player_id), "SK": _game_sk(game_id)},
-                "UpdateExpression": "SET is_my_turn = :turn, #status = :status, version = :v",
+                "UpdateExpression": (
+                    "SET is_my_turn = :turn, #status = :status, version = :v, "
+                    "last_activity_at = :ts"
+                ),
                 "ExpressionAttributeNames": {"#status": "status"},
                 "ExpressionAttributeValues": {
                     ":turn": seat == new_state.to_act,
                     ":status": status,
                     ":v": new_version,
+                    ":ts": timestamp,
                 },
             }
         }

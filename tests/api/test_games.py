@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from ._helpers import Client, seated_game
+from ._helpers import Client, play_until, seated_game
 
 
 def test_creating_a_game_returns_a_waiting_lobby(alice: Client) -> None:
@@ -194,3 +194,39 @@ def test_my_games_includes_waiting_games(alice: Client) -> None:
 
 def test_my_games_is_empty_for_a_new_player(alice: Client) -> None:
     assert alice.get("/players/me/games").json()["games"] == []
+
+
+def test_a_page_of_games_says_who_is_playing_and_the_score(
+    alice: Client, bob: Client, carol: Client, dave: Client
+) -> None:
+    waiting = alice.create_game(seat=1)
+    players = [alice, bob, carol, dave]
+    game_id = seated_game(players, marks_to_win=2)
+    scores = []
+
+    def look(*_: object) -> None:
+        for game in alice.get("/players/me/games/active").json()["games"]:
+            if game["game_id"] == game_id and game["scores"] not in scores:
+                scores.append(game["scores"])
+
+    look()
+    play_until(players, game_id, on_response=look)
+
+    active = alice.get("/players/me/games/active").json()
+    assert (active["page"], active["pages"], active["total"]) == (1, 1, 1)
+    (game,) = active["games"]
+    assert (game["game_id"], game["scores"], game["seat_count"]) == (waiting, None, 4)
+    assert [(seat["seat"], seat["username"]) for seat in game["seats"]] == [(1, alice.username)]
+
+    finished = alice.get("/players/me/games/finished?page=1&size=1").json()
+    (game,) = finished["games"]
+    assert [seat["username"] for seat in game["seats"]] == [p.username for p in players]
+    assert game["scores"] == alice.view(game_id)["view"]["marks"]
+    assert max(game["scores"].values()) >= 2
+    assert scores[0] == {"north_south": 0, "east_west": 0}
+    assert len(scores) > 1, "the score is kept up while the game is played"
+
+
+@pytest.mark.parametrize("path", ["nonsense", "active?page=0", "active?size=0", "active?size=51"])
+def test_a_page_of_games_that_cannot_be_is_refused(alice: Client, path: str) -> None:
+    assert alice.get(f"/players/me/games/{path}").status_code == 422

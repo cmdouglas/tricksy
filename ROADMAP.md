@@ -1413,6 +1413,12 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 - **Fixed on the way**: an option that was not a number, on a contract that another is compared with, was
   a 500. The table's rules said that only the bidder may choose which end leads, when any leader may
 
+### 8.9 The list of games — done
+
+- The front page shows at most ten active and ten finished games, and links to pages of all of them
+- Each game shows the players by side, the marks, and who won once it is finished
+- **Fixed on the way**: "my games" stopped without saying so at the 1 MB that one query can return
+
 ### Exit criteria
 
 - One person beats or loses to three bots in a browser, at phone and desktop sizes

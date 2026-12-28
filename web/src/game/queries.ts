@@ -1,11 +1,19 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type Game } from "../api";
+import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, type Game, type Which } from "../api";
 
 export const gameKey = (id: string) => ["game", id] as const;
 
 export const gamesKey = ["games"] as const;
 
 export const gamesQuery = queryOptions({ queryKey: gamesKey, queryFn: api.myGames });
+
+/** Under `gamesKey`, so that whatever makes that out of date does the same to this. */
+export const pageOfGamesQuery = (which: Which, page: number, size: number) =>
+  queryOptions({
+    queryKey: [...gamesKey, which, page, size],
+    queryFn: () => api.pageOfGames(which, page, size),
+    placeholderData: keepPreviousData,
+  });
 
 export const gameQuery = (id: string) =>
   queryOptions({

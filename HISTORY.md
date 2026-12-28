@@ -537,6 +537,11 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   `web/src/pages/`. The prebuilt sets are `PREBUILT` in `storage/rule_sets.py`. Each option's limits moved
   out of the contracts' `validate_options` into `option_limits()`, so that `GET /house-rules` can show
   them and every contract's are checked before one is compared with another.
+- **8.9 (the list of games)** is complete: `page_of_games` in `storage/lobby.py`, and `GameGroups.tsx` and
+  `AllGamesPage` on the site. `GET /players/me/games` still returns every game, without names or scores,
+  because the site's turn alerts and the local bot runner need them all. `META.scores` is now written at
+  the deal and by every move, not only the last. A game last played before this has no
+  `last_activity_at` on its `PLAYER#` items, so it is listed after the others.
 
 ## Multi-game hedges
 

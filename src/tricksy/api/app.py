@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import logging
 from random import Random
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from fastapi import FastAPI, Response, status
+from fastapi import FastAPI, Query, Response, status
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.errors import RulesError
@@ -73,6 +73,7 @@ from tricksy.storage.lobby import (
     list_games_for_player,
     list_open_games,
     new_game_code,
+    page_of_games,
 )
 from tricksy.storage.repository import GameStatus, append, find_request, get_state
 from tricksy.storage.rule_sets import (
@@ -101,8 +102,10 @@ from .schemas import (
     CreateGameRequest,
     DeviceResponse,
     GameInvitesResponse,
+    GameList,
     GameListResponse,
     GameResponse,
+    GamesPageResponse,
     GameSummaryResponse,
     HouseRulesChoicesResponse,
     InvitedPlayerResponse,
@@ -330,6 +333,19 @@ def confirm_password_reset(table: TableDep, body: PasswordResetConfirmRequest) -
 def my_games(table: TableDep, player_id: CurrentPlayer) -> GameListResponse:
     return GameListResponse(
         games=[GameSummaryResponse.of(s) for s in list_games_for_player(table, player_id)]
+    )
+
+
+@app.get("/players/me/games/{which}")
+def page_of_my_games(
+    table: TableDep,
+    player_id: CurrentPlayer,
+    which: GameList,
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> GamesPageResponse:
+    return GamesPageResponse.of(
+        page_of_games(table, player_id, finished=which is GameList.FINISHED, page=page, size=size)
     )
 
 

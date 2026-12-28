@@ -1,41 +1,93 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
-import { api, type GameSummary } from "../api";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { api, type PageOfGames, type Which } from "../api";
 import { Problem } from "../components/Problem";
-import { gameKey, gamesQuery } from "../game/queries";
-import { SEATS } from "../game/words";
+import { GameGroups } from "../game/GameGroups";
+import { gameKey, pageOfGamesQuery } from "../game/queries";
+import { capital } from "../game/words";
+import { usePolling } from "../live/polling";
 import { PageTitle } from "../live/turns";
 import { ruleSetsKey, ruleSetsQuery } from "../rules/queries";
 import styles from "./GamesPage.module.css";
 
-/** The groups to show, the ones that want something from the player first. */
-const GROUPS: readonly { title: string; holds: (game: GameSummary) => boolean }[] = [
-  { title: "Your turn", holds: (game) => game.status === "ACTIVE" && game.is_my_turn },
-  { title: "Waiting for somebody else", holds: (g) => g.status === "ACTIVE" && !g.is_my_turn },
-  { title: "Waiting for players", holds: (game) => game.status === "WAITING" },
-  { title: "Finished", holds: (game) => game.status === "COMPLETE" },
-];
+/** How many of each kind of game the front page shows, and a page of all of them. */
+const [FEW, MANY] = [10, 20];
 
 export function GamesPage() {
-  const games = useQuery(gamesQuery);
+  const active = usePageOfGames("active", 1, FEW);
+  const finished = usePageOfGames("finished", 1, FEW);
+  const failed = [active, finished].find((games) => games.isError && !games.data);
   return (
     <div className={styles.page}>
       <PageTitle text="Your games" />
-      {games.data ? (
+      {failed && <Problem onRetry={failed.refetch} />}
+      {active.data && finished.data && (
         <>
           <h1>Your games</h1>
           <Start />
-          {games.data.length === 0 && <p>You are not in any games yet.</p>}
-          {GROUPS.map(({ title, holds }) => (
-            <Group key={title} title={title} games={games.data.filter(holds)} />
-          ))}
+          {active.data.total + finished.data.total === 0 && <p>You are not in any games yet.</p>}
+          <GameGroups games={active.data.games} />
+          <More which="active" shown={active.data} />
+          <GameGroups games={finished.data.games} />
+          <More which="finished" shown={finished.data} />
         </>
-      ) : (
-        games.isError && <Problem onRetry={games.refetch} />
       )}
     </div>
   );
+}
+
+function More({ which, shown }: { which: Which; shown: PageOfGames }) {
+  if (shown.total <= shown.games.length) return null;
+  return (
+    <p className={styles.more}>
+      <Link to={`/my-games/${which}`}>
+        Show all {shown.total} {which} games
+      </Link>
+    </p>
+  );
+}
+
+/** Every game of one kind, a page at a time. */
+export function AllGamesPage({ which }: { which: Which }) {
+  const [search] = useSearchParams();
+  const asked = Math.max(1, Math.trunc(Number(search.get("page"))) || 1);
+  const games = usePageOfGames(which, asked, MANY);
+  const title = `${capital(which)} games`;
+  if (!games.data) return games.isError ? <Problem onRetry={games.refetch} /> : null;
+  const { page, pages, total } = games.data;
+  return (
+    <div className={styles.page}>
+      <PageTitle text={title} />
+      <Link to="/">Your games</Link>
+      <h1>{title}</h1>
+      {total === 0 && <p>There are none.</p>}
+      <GameGroups games={games.data.games} />
+      {pages > 1 && (
+        <nav className={styles.pages} aria-label="Pages">
+          {page > 1 && (
+            <Link to={`?page=${page - 1}`} className="button quiet" rel="prev">
+              Previous
+            </Link>
+          )}
+          <span aria-current="page">
+            Page {page} of {pages}
+          </span>
+          {page < pages && (
+            <Link to={`?page=${page + 1}`} className="button quiet" rel="next">
+              Next
+            </Link>
+          )}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function usePageOfGames(which: Which, page: number, size: number) {
+  const query = pageOfGamesQuery(which, page, size);
+  usePolling(query.queryKey, () => 10_000);
+  return useQuery(query);
 }
 
 function Start() {
@@ -103,24 +155,5 @@ function Start() {
       </p>
       {create.isError && <p role="alert">Could not start a table. Try again in a moment.</p>}
     </div>
-  );
-}
-
-function Group({ title, games }: { title: string; games: GameSummary[] }) {
-  if (games.length === 0) return null;
-  return (
-    <section>
-      <h2>{title}</h2>
-      <ul className={styles.games}>
-        {games.map((game) => (
-          <li key={game.game_id}>
-            <Link to={`/games/${game.game_id}`}>
-              <span className="code">{game.game_id}</span>
-              <span>You are {SEATS[game.seat]}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

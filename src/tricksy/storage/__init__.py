@@ -48,6 +48,7 @@ from .errors import (
 )
 from .events import event_for_move, events_for_move, hand_dealt_event
 from .lobby import (
+    GamesPage,
     GameSummary,
     Lobby,
     SeatAssignment,
@@ -56,6 +57,7 @@ from .lobby import (
     join_seat,
     list_games_for_player,
     new_game_code,
+    page_of_games,
 )
 from .replay import replay
 from .repository import GameStatus, StoredGame, append, get_state, start_game
@@ -70,6 +72,7 @@ __all__ = [
     "GameNotJoinable",
     "GameStatus",
     "GameSummary",
+    "GamesPage",
     "InvalidCredentials",
     "InvalidToken",
     "Lobby",
@@ -102,6 +105,7 @@ __all__ = [
     "list_games_for_player",
     "list_tokens",
     "new_game_code",
+    "page_of_games",
     "player_for_token",
     "replay",
     "revoke_token",
