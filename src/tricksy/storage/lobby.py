@@ -25,7 +25,7 @@ useful error message, never to decide whether the write is safe.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -39,7 +39,14 @@ from tricksy.games.texas42.contracts import validate_house_rules
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import GameId, GameState, PlayerId, Seat
 
-from ._dynamo import as_text, from_dynamo, is_transaction_cancelled, transact_write
+from ._dynamo import (
+    as_text,
+    batch_get,
+    from_dynamo,
+    is_transaction_cancelled,
+    query_all,
+    transact_write,
+)
 from .codec import decode_house_rules, encode_house_rules
 from .errors import (
     AlreadySeated,
@@ -138,6 +145,9 @@ class Lobby:
     last_activity_at: str
     #: Whether players may add bots. Enforced where bots are added, not where seats are claimed.
     allow_bots: bool = True
+    #: Each side's score by its name. ``None`` until the deal, and for a game last played before
+    #: this was kept up to date.
+    scores: Mapping[str, int] | None = None
 
     @property
     def is_full(self) -> bool:
@@ -166,6 +176,20 @@ class GameSummary:
     is_my_turn: bool
     #: Of the game, as of its last move. ``None`` until it is dealt.
     version: int | None
+    #: When it was joined, dealt or last played. ``None`` if that was before this was recorded.
+    last_activity_at: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GamesPage:
+    """One page of a player's games, each with the ``Lobby`` that says who is playing and the
+    score."""
+
+    games: tuple[tuple[GameSummary, Lobby], ...]
+    #: Counted from 1, and never past the last.
+    page: int
+    pages: int
+    total: int
 
 
 def _encode_seats(seats: Mapping[int, SeatAssignment]) -> dict[str, Any]:
@@ -248,7 +272,7 @@ def create_pending_game(
                         "ConditionExpression": "attribute_not_exists(PK)",
                     }
                 },
-                _player_game_put(table, game_id, creator, seat, GameStatus.WAITING),
+                _player_game_put(table, game_id, creator, seat, timestamp),
             ],
         )
     except ClientError as exc:
@@ -271,7 +295,7 @@ def create_pending_game(
 
 
 def _player_game_put(
-    table: Table, game_id: GameId, player_id: PlayerId, seat: int, status: GameStatus
+    table: Table, game_id: GameId, player_id: PlayerId, seat: int, timestamp: str
 ) -> dict[str, Any]:
     """A ``TransactWriteItems`` ``Put`` for the ``PLAYER#/GAME#`` item (ROADMAP.md 5.0: this and the
     ``META`` write used to be two separate, non-transactional calls, which could leave a held seat
@@ -289,8 +313,9 @@ def _player_game_put(
                 "game_id": game_id,
                 "kind": GAME_KIND,
                 "seat": seat,
-                "status": status.value,
+                "status": GameStatus.WAITING.value,
                 "is_my_turn": False,
+                "last_activity_at": timestamp,
             },
             "ConditionExpression": "attribute_not_exists(PK)",
         }
@@ -329,6 +354,7 @@ def _lobby_from_item(item: Mapping[str, Any]) -> Lobby:
         created_at=as_text(normalized["created_at"]),
         last_activity_at=as_text(normalized["last_activity_at"]),
         allow_bots=bool(normalized.get("allow_bots", True)),
+        scores=normalized.get("scores"),
     )
 
 
@@ -394,6 +420,7 @@ def join_seat(
     if lobby.visibility is Visibility.INVITE_ONLY and not find_invite(table, game_id, player_id):
         raise NotInvited(game_id)
 
+    timestamp = now().isoformat()
     try:
         transact_write(
             table,
@@ -412,11 +439,11 @@ def join_seat(
                                 SeatAssignment(player_id, username, is_bot)
                             ),
                             ":waiting": GameStatus.WAITING.value,
-                            ":ts": now().isoformat(),
+                            ":ts": timestamp,
                         },
                     }
                 },
-                _player_game_put(table, game_id, player_id, seat, GameStatus.WAITING),
+                _player_game_put(table, game_id, player_id, seat, timestamp),
             ],
         )
     except ClientError as exc:
@@ -464,7 +491,7 @@ def _deal(
 def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummary, ...]:
     """Every game ``player_id`` is in, with whose-turn flags (DESIGN.md §6).
 
-    One query against the ``PLAYER#`` partition, reading fields denormalized onto those items by
+    A query against the ``PLAYER#`` partition, reading fields denormalized onto those items by
     ``join_seat`` and ``append`` - no per-game reads, so the cost does not grow with how many
     games somebody has going.
 
@@ -473,10 +500,6 @@ def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummar
     (ROADMAP.md 5.0). ``start_game``/``append`` both ``UpdateItem`` this same key and would
     otherwise resurrect such a row with only ``is_my_turn``/``status``/``version`` on it.
     """
-    response = table.query(
-        KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
-        ExpressionAttributeValues={":pk": _player_pk(player_id), ":prefix": "GAME#"},
-    )
     summaries = [
         GameSummary(
             game_id=as_text(item["game_id"]),
@@ -485,8 +508,49 @@ def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummar
             seat=int(from_dynamo(item["seat"])),
             is_my_turn=bool(item["is_my_turn"]),
             version=int(from_dynamo(item["version"])) if "version" in item else None,
+            last_activity_at=(
+                as_text(item["last_activity_at"]) if "last_activity_at" in item else None
+            ),
         )
-        for item in response.get("Items", ())
+        for item in query_all(table, _player_pk(player_id), "GAME#")
         if "game_id" in item
     ]
     return tuple(sorted(summaries, key=lambda s: s.game_id))
+
+
+def page_of_games(
+    table: Table, player_id: PlayerId, *, finished: bool, page: int, size: int
+) -> GamesPage:
+    """One page of ``player_id``'s finished games, or of all others, newest first. Of the others,
+    those waiting for the player come first and those still waiting for players come last.
+
+    Reads the small ``PLAYER#`` item of every game to put them in order, but the ``META`` items only
+    of the games on the page. A ``page`` past the end is the last one, since a list can shrink while
+    somebody is looking through it.
+    """
+
+    def rank(game: GameSummary) -> int:
+        return 0 if game.is_my_turn else 2 if game.status is GameStatus.WAITING else 1
+
+    chosen = [
+        game
+        for game in list_games_for_player(table, player_id)
+        if (game.status is GameStatus.COMPLETE) == finished
+    ]
+    chosen.sort(key=lambda game: game.last_activity_at or "", reverse=True)
+    chosen.sort(key=rank)
+    pages = max(1, -(-len(chosen) // size))
+    page = min(page, pages)
+    shown = chosen[(page - 1) * size : page * size]
+    lobbies = _lobbies(table, [game.game_id for game in shown])
+    return GamesPage(
+        games=tuple((game, lobbies[game.game_id]) for game in shown),
+        page=page,
+        pages=pages,
+        total=len(chosen),
+    )
+
+
+def _lobbies(table: Table, game_ids: Sequence[GameId]) -> dict[GameId, Lobby]:
+    items = batch_get(table, [{"PK": _game_pk(game_id), "SK": "META"} for game_id in game_ids])
+    return {lobby.game_id: lobby for lobby in map(_lobby_from_item, items)}

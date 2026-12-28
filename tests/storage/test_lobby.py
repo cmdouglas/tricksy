@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from random import Random
 
 import pytest
@@ -31,6 +31,7 @@ from tricksy.storage.lobby import (
     list_games_for_player,
     list_open_games,
     new_game_code,
+    page_of_games,
 )
 from tricksy.storage.repository import GameStatus, append, get_state, start_game
 
@@ -272,11 +273,89 @@ def test_a_finished_game_is_marked_complete(table: Table) -> None:
     )
     assert final.phase is Phase.GAME_OVER
 
-    assert get_lobby(table, "g1").status is GameStatus.COMPLETE
+    lobby = get_lobby(table, "g1")
+    assert lobby.status is GameStatus.COMPLETE
+    assert lobby.scores is not None
+    assert sorted(lobby.scores.values()) == [0, 1]
     for player_id in ("north", "east", "south", "west"):
         (summary,) = list_games_for_player(table, player_id)
         assert summary.status is GameStatus.COMPLETE
         assert summary.is_my_turn is False
+
+
+def _at(minute: int) -> Callable[[], datetime]:
+    return lambda: datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minute)
+
+
+def _set_status(table: Table, game_id: str, status: GameStatus, *, turn: bool = False) -> None:
+    """Straight to the item: playing each game to its end would take minutes."""
+    table.update_item(
+        Key={"PK": "PLAYER#north", "SK": f"GAME#{game_id}"},
+        UpdateExpression="SET #status = :status, is_my_turn = :turn",
+        ExpressionAttributeNames={"#status": "status"},
+        ExpressionAttributeValues={":status": status.value, ":turn": turn},
+    )
+
+
+def test_unfinished_games_are_in_order_of_whose_turn_it_is_then_newest(table: Table) -> None:
+    turns = {"mine": True, "theirs-old": False, "theirs-new": False}
+    for minute, game_id in enumerate(["mine", "theirs-old", "theirs-new", "waiting", "done"]):
+        _open_lobby(table, game_id, now=_at(minute))
+    for game_id, turn in turns.items():
+        _set_status(table, game_id, GameStatus.ACTIVE, turn=turn)
+    _set_status(table, "done", GameStatus.COMPLETE)
+
+    active = page_of_games(table, "north", finished=False, page=1, size=10)
+    finished = page_of_games(table, "north", finished=True, page=1, size=10)
+
+    assert [game.game_id for game, _ in active.games] == [
+        "mine",
+        "theirs-new",
+        "theirs-old",
+        "waiting",
+    ]
+    assert [game.game_id for game, _ in finished.games] == ["done"]
+
+
+def test_games_are_split_into_pages(table: Table) -> None:
+    for minute in range(5):
+        _open_lobby(table, f"g{minute}", now=_at(minute))
+
+    def page(number: int) -> tuple[list[str], int, int, int]:
+        found = page_of_games(table, "north", finished=False, page=number, size=2)
+        assert all(game.game_id == lobby.game_id for game, lobby in found.games)
+        return [game.game_id for game, _ in found.games], found.page, found.pages, found.total
+
+    assert page(1) == (["g4", "g3"], 1, 3, 5)
+    assert page(3) == (["g0"], 3, 3, 5)
+    assert page(9) == page(3), "past the end is the last page"
+    nothing = page_of_games(table, "nobody", finished=True, page=1, size=2)
+    assert (nothing.games, nothing.page, nothing.pages, nothing.total) == ((), 1, 1, 0)
+
+
+def test_a_game_last_played_before_its_time_was_recorded_is_listed_last(table: Table) -> None:
+    for minute, game_id in enumerate(["new", "old"]):
+        _open_lobby(table, game_id, now=_at(minute))
+    table.update_item(
+        Key={"PK": "PLAYER#north", "SK": "GAME#old"}, UpdateExpression="REMOVE last_activity_at"
+    )
+
+    found = page_of_games(table, "north", finished=False, page=1, size=10)
+
+    assert [game.game_id for game, _ in found.games] == ["new", "old"]
+
+
+def test_every_game_is_listed_however_many_there_are(table: Table) -> None:
+    """One query stops at 1 MB."""
+    for i in range(4):
+        _open_lobby(table, f"g{i}")
+        table.update_item(
+            Key={"PK": "PLAYER#north", "SK": f"GAME#g{i}"},
+            UpdateExpression="SET padding = :padding",
+            ExpressionAttributeValues={":padding": "x" * 390_000},
+        )
+
+    assert len(list_games_for_player(table, "north")) == 4
 
 
 def test_game_codes_avoid_confusable_characters(table: Table) -> None:

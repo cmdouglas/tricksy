@@ -58,10 +58,10 @@ Table: `Tricksy` (single-table design)
 
 | PK | SK | Item type |
 |---|---|---|
-| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` (section 6.2), `allow_bots` (section 13.4), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once complete, a `scores` map of `{label: int}` denormalized for the notifier (section 8) |
+| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` (section 6.2), `allow_bots` (section 13.4), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once dealt, a `scores` map of `{label: int}`, denormalized so that a list of games can show it without reading `STATE` |
 | `GAME#<gameId>` | `EVENT#<seq>` | One immutable event: bid, pass, trump declaration, domino play |
 | `GAME#<gameId>` | `STATE` | Materialized current full state (server-side only — includes all hands), plus `version` for optimistic locking and `kind` (so a read that decodes state needs no second item). Does not exist until the game is `ACTIVE` |
-| `PLAYER#<playerId>` | `GAME#<gameId>` | Lookup: which games a player is in, and their seat/turn/game status, plus the `version` that status reflects and the `notified_version` already emailed about (for "my games" queries and notification targeting - section 8) |
+| `PLAYER#<playerId>` | `GAME#<gameId>` | Lookup: which games a player is in, and their seat/turn/game status, plus the `version` that status reflects and the `notified_version` already emailed about, and last_activity_at, which puts the list in order (for "my games" queries and notification targeting - section 8) |
 | `GAME#<gameId>` | `REQUEST#<requestId>` | Idempotency marker for a mutating request, storing the version it produced - a duplicate submission with the same client-generated request ID is a no-op returning the recorded version (section 9) |
 | `PLAYER#<playerId>` | `PROFILE` | Username, contact channels, created_at (section 6.1), `is_bot` (section 13.4) |
 | `USERNAME#<lowercased>` | `PLAYER` | Username uniqueness reservation, claimed by conditional put |
@@ -313,6 +313,7 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `DELETE /games/{id}/invites/{playerId}` - revoke an invite (a seated player) or decline one (the invitee)
 - `GET /players/me/invites` - my pending invites
 - `GET /players/me/games` - list games I'm in, with whose-turn-is-it flags
+- `GET /players/me/games/active` and `/finished` - the same games a page at a time (`page`, `size`), newest first, each with its players and score. Active is everything unfinished: my turn first, tables still filling last. Every page reads all of the player's small `PLAYER#` items to order them, but `META` only for the games shown
 - `POST /games/{id}/moves` - submit any move, discriminated on `kind`
 
 All mutating endpoints: validate via the domain engine, append event + update materialized state transactionally, return the caller's new projected view. Idempotency: each mutating request carries a client-generated request ID in an `Idempotency-Key` header; duplicate submissions with the same ID are no-ops returning the prior result.

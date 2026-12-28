@@ -1,0 +1,45 @@
+.games {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entry {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.8rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+}
+.entry:hover {
+  background: #fff;
+}
+.top,
+.team {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.result {
+  color: var(--muted);
+  font-weight: 600;
+}
+.result[data-won="true"] {
+  color: var(--link);
+}
+/* A username can be longer than a phone is wide. */
+.names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.names i {
+  color: var(--muted);
+}
+.score {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}

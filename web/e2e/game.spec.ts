@@ -55,6 +55,15 @@ test("one person starts a table and plays a whole game against bots", async ({
     else await page.waitForTimeout(100);
   }
   await shoot("over");
+  const result =
+    (await page.getByRole("heading", { name: /^You (won|lost)$/ }).textContent()) ?? "";
+  await page.goto("/");
+  // The last bid can have been worth more than the one mark it takes.
+  const finished = page.getByRole("listitem").filter({ hasText: result });
+  await expect(finished).toContainText(
+    result === "You won" ? /[1-9] marks?.*0 marks/ : /0 marks.*[1-9] mark/,
+  );
+  await shoot("games");
   // Only the bid, if their partner bids nello and they sit the hand out.
   expect(turns).toBeGreaterThanOrEqual(1);
   expect(problems).toEqual([]);

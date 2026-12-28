@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { ALICE, NO_GAMES, open, SIGNED_OUT, serve } from "./test-app";
@@ -62,40 +62,6 @@ test("being signed out from somewhere else asks to sign in again", async () => {
   serve({ "GET /api/players/me": ALICE, "GET /api/players/me/games": SIGNED_OUT });
   open("/");
   expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
-});
-
-test("the games waiting for you come first", async () => {
-  const game = (game_id: string, status: string, is_my_turn = false) => ({
-    game_id,
-    status,
-    seat: 1,
-    is_my_turn,
-  });
-  serve({
-    "GET /api/players/me": ALICE,
-    "GET /api/players/me/games": [
-      200,
-      {
-        games: [
-          game("AAAAAA", "COMPLETE"),
-          game("BBBBBB", "WAITING"),
-          game("CCCCCC", "ACTIVE"),
-          game("DDDDDD", "ACTIVE", true),
-        ],
-      },
-    ],
-  });
-  open("/");
-  await screen.findByText("DDDDDD");
-  const groups = screen.getAllByRole("heading", { level: 2 });
-  expect(groups.map((heading) => heading.textContent)).toEqual([
-    "Your turn",
-    "Waiting for somebody else",
-    "Waiting for players",
-    "Finished",
-  ]);
-  const codes = screen.getAllByRole("listitem").map((row) => within(row).getByText(/^[A-D]{6}$/));
-  expect(codes.map((code) => code.textContent)).toEqual(["DDDDDD", "CCCCCC", "BBBBBB", "AAAAAA"]);
 });
 
 test("an unknown address says so, signed in or not", async () => {

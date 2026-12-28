@@ -21,6 +21,7 @@ may see, and it is executable.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -45,7 +46,7 @@ from tricksy.games.texas42.moves import (
 from tricksy.games.texas42.state import PlayerId, Seat
 from tricksy.games.texas42.suits import Suit
 from tricksy.storage.accounts import MAX_CONTACTS, ContactChannel, Player
-from tricksy.storage.lobby import GameSummary, Lobby
+from tricksy.storage.lobby import GamesPage, GameSummary, Lobby
 from tricksy.storage.rule_sets import PREBUILT, RuleSet
 
 from .errors import invalid_request
@@ -410,6 +411,13 @@ class SeatResponse(BaseModel):
     is_bot: bool
 
 
+def _seats(lobby: Lobby) -> list[SeatResponse]:
+    return [
+        SeatResponse(seat=seat, player_id=a.player_id, username=a.username, is_bot=a.is_bot)
+        for seat, a in sorted(lobby.seats.items())
+    ]
+
+
 class GameResponse(BaseModel):
     """A game as one player sees it.
 
@@ -444,10 +452,7 @@ class GameResponse(BaseModel):
             kind=lobby.kind,
             status=lobby.status.value,
             visibility=lobby.visibility.value,
-            seats=[
-                SeatResponse(seat=seat, player_id=a.player_id, username=a.username, is_bot=a.is_bot)
-                for seat, a in sorted(lobby.seats.items())
-            ],
+            seats=_seats(lobby),
             seat_count=lobby.seat_count,
             allow_bots=lobby.allow_bots,
             house_rules=_house_rules_json(lobby.config),
@@ -479,6 +484,48 @@ class GameSummaryResponse(BaseModel):
 
 class GameListResponse(BaseModel):
     games: list[GameSummaryResponse]
+
+
+class GameList(StrEnum):
+    """Which of a player's games to page through. ``ACTIVE`` is every game that is not finished,
+    including one still waiting for players."""
+
+    ACTIVE = "active"
+    FINISHED = "finished"
+
+
+class GameEntryResponse(GameSummaryResponse):
+    """A game with enough to recognise it by. All of it is known to everybody at the table, so none
+    of it needs to pass through :func:`tricksy.games.texas42.projection.project`."""
+
+    seats: list[SeatResponse]
+    seat_count: int
+    #: Each side's marks. ``None`` until the deal.
+    scores: dict[str, int] | None
+
+
+class GamesPageResponse(BaseModel):
+    games: list[GameEntryResponse]
+    page: int
+    pages: int
+    total: int
+
+    @classmethod
+    def of(cls, page: GamesPage) -> GamesPageResponse:
+        return cls(
+            games=[
+                GameEntryResponse(
+                    **GameSummaryResponse.of(summary).model_dump(),
+                    seats=_seats(lobby),
+                    seat_count=lobby.seat_count,
+                    scores=None if lobby.scores is None else dict(lobby.scores),
+                )
+                for summary, lobby in page.games
+            ],
+            page=page.page,
+            pages=page.pages,
+            total=page.total,
+        )
 
 
 class InviteListResponse(BaseModel):

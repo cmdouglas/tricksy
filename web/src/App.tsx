@@ -6,7 +6,7 @@ import { AccountPage } from "./pages/AccountPage";
 import { AuthPage } from "./pages/AuthPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GamePage } from "./pages/GamePage";
-import { GamesPage } from "./pages/GamesPage";
+import { AllGamesPage, GamesPage } from "./pages/GamesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RuleSetPage } from "./pages/RuleSetPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -23,6 +23,11 @@ export function App() {
         </Route>
         <Route element={<SignedInOnly />}>
           <Route index element={<GamesPage />} />
+          <Route path="my-games/active" element={<AllGamesPage key="active" which="active" />} />
+          <Route
+            path="my-games/finished"
+            element={<AllGamesPage key="finished" which="finished" />}
+          />
           <Route path="games/:id" element={<GamePage />} />
           <Route path="rules" element={<RulesPage />} />
           <Route path="rules/new" element={<RuleSetPage />} />
