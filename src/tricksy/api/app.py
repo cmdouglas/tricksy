@@ -12,6 +12,7 @@ may see. Nothing in this module reimplements any of that, and no handler reaches
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 from random import Random
 from typing import TYPE_CHECKING, Annotated
 
@@ -96,6 +97,7 @@ from .deps import (
     set_session_cookie,
 )
 from .errors import (
+    ApiError,
     install_error_handlers,
     invalid_request,
     not_a_player,
@@ -360,10 +362,26 @@ def find_players(
 
 
 @app.get("/players/me/games")
-def my_games(table: TableDep, player_id: CurrentPlayer) -> GameListResponse:
-    return GameListResponse(
-        games=[GameSummaryResponse.of(s) for s in list_games_for_player(table, player_id)]
-    )
+def my_games(
+    table: TableDep,
+    player_id: CurrentPlayer,
+    watching: GameId | None = None,
+    version: int | None = None,
+) -> GameListResponse:
+    """Every game the caller is in. A page showing one of them can ask for that one too, saying
+    which ``version`` it has, and gets it only if there is a newer one. So one small request,
+    repeated, keeps up with everything."""
+    games = list_games_for_player(table, player_id)
+    changed = None
+    if watching is not None:
+        latest = next((g.version for g in games if g.game_id == watching), None)
+        # A table that is still filling has no version, so there is no telling whether it is new.
+        if latest is None or version is None or latest > version:
+            # Refused if it filled up without them, say. The list is still wanted, and reading the
+            # game by itself says why not.
+            with suppress(ApiError, GameNotFound):
+                changed = read_game(table, player_id, watching)
+    return GameListResponse(games=[GameSummaryResponse.of(s) for s in games], changed=changed)
 
 
 @app.get("/players/me/games/{which}")

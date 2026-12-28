@@ -556,6 +556,10 @@ Phase 8 (web client) is in progress, ahead of Phase 7; see DESIGN.md §11.2 and 
   `usePlayback`, which then waits for `Announcement.tsx` to say it, unless it is the player's own turn.
   How long to wait is part of the playback's state: worked out from the news instead, it began again
   whenever the announcement finished a moment before the wait did. `Tally.tsx` draws the strokes.
+- **8.13 (cheaper polling)** is complete: `GET /players/me/games?watching=&version=` and `fetchUpdates`. It
+  came from comparing polling with WebSockets, whose cost follows moves made rather than pages open. Polling
+  stays until there are native apps, or hundreds of pages open at once. A socket would then only say that a
+  game has a new version, and leave this request to fetch it, so that `project()` stays the one gate.
 
 ## Multi-game hedges
 

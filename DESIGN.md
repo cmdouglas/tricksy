@@ -317,7 +317,7 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `GET /games/{id}/invites` - who is currently invited to this table; seated players only
 - `DELETE /games/{id}/invites/{playerId}` - revoke an invite (a seated player) or decline one (the invitee)
 - `GET /players/me/invites` - my pending invites
-- `GET /players/me/games` - list games I'm in, with whose-turn-is-it flags
+- `GET /players/me/games` - list games I'm in, with whose-turn-is-it flags. With `watching=<id>&version=<n>`, also that game as `changed`, if it is newer than version `n`: the one request that an open page repeats
 - `GET /players/me/games/active` and `/finished` - the same games a page at a time (`page`, `size`), newest first, each with its players and score. Active is everything unfinished: my turn first, tables still filling last. Every page reads all of the player's small `PLAYER#` items to order them, but `META` only for the games shown
 - `POST /games/{id}/moves` - submit any move, discriminated on `kind`
 
@@ -723,7 +723,8 @@ or people, on a phone or a desktop. Its decisions:
   Compose and Vite in development. No CORS policy is needed.
 - **Sign-in is an `HttpOnly`, `SameSite=Strict` cookie** holding the same bearer token a CLI has. Page
   scripts cannot read it, and it never appears in a response body.
-- **It polls**, every couple of seconds while a game is open. WebSockets would need a second API and a
+- **It polls**, every couple of seconds while a game is open. One request asks for the list of games and for
+  the open game if it has changed, so a quiet game is not read at all. WebSockets would need a second API and a
   table of connections to save a second or two in a game played over hours.
 - **Moves are shown one at a time.** Three bots can move between two polls, so the page works out what
   happened between two views and plays it back. That needs the finished hand to be in the view, since a

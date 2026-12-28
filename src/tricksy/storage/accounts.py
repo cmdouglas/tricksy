@@ -99,6 +99,8 @@ _DIRECTORY_PK: Final = "USERNAMES"
 #: registration body at the same number rather than restating it as a second literal.
 MAX_CONTACTS: Final = 10
 _MAX_DEVICES: Final = 32
+#: How far behind a device's ``last_used_at`` may be.
+_LAST_USED_PRECISION: Final = timedelta(hours=1)
 #: How long a mailed verification token stays redeemable (ROADMAP.md 4.2).
 _VERIFICATION_TTL: Final = timedelta(hours=24)
 #: How long a mailed password-reset token stays redeemable (ROADMAP.md 4.3). Shorter than
@@ -501,9 +503,8 @@ def player_for_token(
     """Resolves a bearer token to a player in one ``GetItem``, and stamps ``last_used_at`` so a
     player can tell their devices apart when reviewing them.
 
-    That stamp makes every authenticated request a write as well as a read. At this scale that is
-    the honest trade for keeping the code obvious; if it ever matters, the fix is to skip the
-    update when the stored value is recent.
+    The stamp is left alone while it is recent (``_LAST_USED_PRECISION``). An open page asks for
+    news every few seconds, and writing each time would cost more than everything it reads.
 
     Raises :class:`~tricksy.storage.errors.InvalidToken` if the token was never issued or has since
     been revoked.
@@ -517,7 +518,10 @@ def player_for_token(
         raise InvalidToken
     player_id: PlayerId = as_text(item["player_id"])
 
-    timestamp = now().isoformat()
+    current = now()
+    if current - datetime.fromisoformat(as_text(item["last_used_at"])) < _LAST_USED_PRECISION:
+        return player_id
+    timestamp = current.isoformat()
     table.update_item(
         Key={"PK": _token_pk(digest), "SK": "TOKEN"},
         UpdateExpression="SET last_used_at = :ts",

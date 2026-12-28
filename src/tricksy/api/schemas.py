@@ -523,6 +523,8 @@ class GameSummaryResponse(BaseModel):
 
 class GameListResponse(BaseModel):
     games: list[GameSummaryResponse]
+    #: The game that was asked after, if it is newer than the caller's.
+    changed: GameResponse | None = None
 
 
 class GameList(StrEnum):

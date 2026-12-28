@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMatch } from "react-router";
 import type { Game, GameSummary } from "../api";
-import { gamesKey, gamesQuery } from "../game/queries";
+import { fetchUpdates, gameQuery, gamesKey, gamesQuery } from "../game/queries";
 import { dingFor, wakeOnFirstPress } from "./ding";
 import { usePolling } from "./polling";
 import { useTick } from "./ticker";
@@ -21,11 +21,29 @@ export function useDingOnTurn(gameId: string, mine: boolean | undefined, version
   }, [mine]);
 }
 
-/** Keeps "my games" fresh on every page, and dings for the games that are not on it. */
+/** Often while things are happening, less so once they have not for a while. */
+function useMaxAge(game: Game | undefined) {
+  const [seen, setSeen] = useState({ game, at: Date.now() });
+  // The query keeps the same object for as long as the answer is the same.
+  if (seen.game !== game) setSeen({ game, at: Date.now() });
+  return () => (Date.now() - seen.at < 2 * 60_000 ? 2_000 : 10_000);
+}
+
+/** Keeps "my games" fresh on every page, with any game on show, and dings for the others. */
 export function TurnWatcher() {
   const open = useMatch("/games/:id")?.params.id;
   const games = useQuery(gamesQuery).data;
-  usePolling(gamesKey, () => 10_000);
+  const shown = useQuery({ ...gameQuery(open ?? ""), enabled: false }).data;
+  const maxAge = useMaxAge(shown);
+  const client = useQueryClient();
+  // A finished game does not change. One that could not be read says so on its page, which asks again.
+  const isLive = open !== undefined && shown !== undefined && shown.status !== "COMPLETE";
+  usePolling(
+    gamesKey,
+    isLive ? maxAge : () => 10_000,
+    // A failure is kept with the list, and the next time is soon.
+    isLive ? () => fetchUpdates(client, open).catch(() => {}) : undefined,
+  );
   useEffect(wakeOnFirstPress, []);
 
   const before = useRef<GameSummary[] | undefined>(undefined);
