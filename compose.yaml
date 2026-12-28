@@ -31,10 +31,11 @@ services:
       retries: 30
     restart: unless-stopped
 
-  # Creates the table and the bot accounts, or finds them already there, and exits.
+  # Creates the table and the bot accounts, or finds them already there, and exits. In between it lists
+  # the usernames of anybody who registered before they could be searched for.
   setup:
     <<: *app
-    command: sh -c "python -m tricksy.storage.schema && python -m tricksy.storage.bots"
+    command: sh -c "python -m tricksy.storage.schema && python -m tricksy.storage.accounts && python -m tricksy.storage.bots"
     depends_on:
       dynamodb:
         condition: service_healthy

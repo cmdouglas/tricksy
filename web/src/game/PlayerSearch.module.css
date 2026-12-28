@@ -1,0 +1,72 @@
+.search {
+  position: relative;
+}
+.search small:empty {
+  display: none;
+}
+.invited {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.invited li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+}
+.invited span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invited button {
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+}
+.found {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  list-style: none;
+}
+.found li + li {
+  border-top: 1px solid rgb(0 0 0 / 0.1);
+}
+.found button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.found button:hover {
+  background: rgb(0 0 0 / 0.05);
+}
+.found button:focus-visible {
+  outline-offset: -3px;
+}
+.found span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.found span:last-child {
+  color: var(--link);
+  font-weight: 600;
+}

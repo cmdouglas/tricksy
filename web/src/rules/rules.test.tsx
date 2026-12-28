@@ -159,22 +159,3 @@ test("deleting asks first", async () => {
   await expect.poll(() => screen.queryByRole("heading", { name: "Thursdays" })).toBeNull();
   expect(sent.some((s) => s.call.startsWith("DELETE"))).toBe(true);
 });
-
-const refused: Answer = [500, {}];
-
-test.each([
-  ["the default", listed(MINE), null, { seat: 0, rule_set_id: "default" }],
-  ["one's own", listed(MINE), "Thursdays", { seat: 0, rule_set_id: "r1" }],
-  ["whatever the server's are, if the list never comes", refused, null, { seat: 0 }],
-])("a table starts with %s rules", async (_, sets, choice, body) => {
-  const { user, sent } = visit("/", {
-    "GET /api/players/me/rule-sets": sets,
-    "POST /api/games": [500, {}],
-  });
-  const rules = await screen.findByLabelText("Rules for the table");
-  if (sets !== refused) await screen.findByRole("option", { name: "Tournament rules" });
-  if (choice) await user.selectOptions(rules, choice);
-  await user.click(screen.getByRole("button", { name: "Start a table" }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(sent.find((s) => s.call === "POST /api/games")?.body).toEqual(body);
-});

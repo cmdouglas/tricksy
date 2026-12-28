@@ -21,6 +21,16 @@ export const gameQuery = (id: string) =>
     queryFn: () => api.game(id),
   });
 
+export const invitationsKey = ["invitations"] as const;
+
+export const invitationsQuery = queryOptions({
+  queryKey: invitationsKey,
+  queryFn: api.invitations,
+});
+
+export const invitedQuery = (id: string) =>
+  queryOptions({ queryKey: ["invited", id], queryFn: () => api.invited(id) });
+
 /** It is over, so this never changes. */
 export const reviewQuery = (id: string) =>
   queryOptions({

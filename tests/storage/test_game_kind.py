@@ -19,6 +19,7 @@ from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import Seat
 from tricksy.storage.lobby import (
     Lobby,
+    ReviewVisibility,
     SeatAssignment,
     Visibility,
     create_pending_game,
@@ -165,6 +166,7 @@ def _lobby_with(seat_count: int, filled: int) -> Lobby:
         kind=GAME_KIND,
         status=GameStatus.WAITING,
         visibility=Visibility.PUBLIC,
+        review_visibility=ReviewVisibility.PUBLIC,
         config=HouseRules(),
         seats={
             seat: SeatAssignment(player_id=f"p{seat}", username=f"p{seat}")

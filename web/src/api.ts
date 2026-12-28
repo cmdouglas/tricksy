@@ -69,9 +69,32 @@ export interface ContractChoice {
   options: Record<string, { default: number; minimum: number; maximum: number }>;
 }
 
+/** Who may sit down: anybody with the code, or only people who are invited. */
+export type Visibility = "public" | "invite_only";
+
+/** Who may look back through the game once it is finished: anybody, or only those who played. */
+export type ReviewVisibility = "public" | "private";
+
+/** Somebody, but not a bot, who can be invited to a table. */
+export interface Person {
+  player_id: string;
+  username: string;
+}
+
+export interface NewGame {
+  /** Without one, the server's own default. */
+  rule_set_id: string | undefined;
+  visibility: Visibility;
+  review_visibility: ReviewVisibility;
+  /** Usernames. */
+  invites: string[];
+}
+
 export interface Game {
   game_id: string;
   status: "WAITING" | "ACTIVE" | "COMPLETE";
+  visibility: Visibility;
+  review_visibility: ReviewVisibility;
   seats: Seated[];
   seat_count: number;
   allow_bots: boolean;
@@ -141,6 +164,11 @@ export interface ReviewedHand extends FinishedHand {
   /** Each side's, before this hand. */
   marks: Marks;
   declined_bids: Bid[];
+}
+
+/** A table that the player has been asked to join. */
+export interface Invitation extends Game {
+  invited_by: string;
 }
 
 /** A finished game, for anybody to look back through. */
@@ -242,9 +270,21 @@ export const api = {
   myGames: () => request<{ games: GameSummary[] }>("GET", "/players/me/games").then((r) => r.games),
   pageOfGames: (which: Which, page: number, size: number) =>
     request<PageOfGames>("GET", `/players/me/games/${which}?page=${page}&size=${size}`),
-  /** Without a rule set, the server's own default. */
-  createGame: (seat: number, rule_set_id?: string) =>
-    request<Game>("POST", "/games", { seat, rule_set_id }),
+  /** In the first seat. They are all the same until somebody else sits down. */
+  createGame: (game: NewGame) => request<Game>("POST", "/games", { seat: 0, ...game }),
+  searchPlayers: (search: string) =>
+    request<{ players: Person[] }>("GET", `/players?search=${encodeURIComponent(search)}`).then(
+      (r) => r.players,
+    ),
+  invitations: () =>
+    request<{ games: Invitation[] }>("GET", "/players/me/invites").then((r) => r.games),
+  invited: (id: string) =>
+    request<{ invites: Person[] }>("GET", `${gamePath(id)}/invites`).then((r) => r.invites),
+  invite: (id: string, username: string) =>
+    request<Person>("POST", `${gamePath(id)}/invites`, { username }),
+  /** By somebody at the table, or by the person invited, to decline. */
+  removeInvite: (id: string, playerId: string) =>
+    request<void>("DELETE", `${gamePath(id)}/invites/${encodeURIComponent(playerId)}`),
   ruleChoices: () => request<RuleChoices>("GET", "/house-rules"),
   ruleSets: () =>
     request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) => r.rule_sets),

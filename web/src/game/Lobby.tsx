@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Game } from "../api";
+import { api, type Game, type Person } from "../api";
 import { RulesSummary } from "../rules/RulesSummary";
 import { meQuery } from "../session";
 import styles from "./Lobby.module.css";
-import { useChange } from "./queries";
+import { Invited, PlayerSearch } from "./PlayerSearch";
+import { invitedQuery, useChange } from "./queries";
 import { explainRefusal, SEATS } from "./words";
 
 /** A table still filling up. The seat that fills it deals. */
@@ -72,22 +73,68 @@ export function Lobby({ game }: { game: Game }) {
           Fill the empty seats with bots
         </button>
       )}
-      {seated && <Share />}
+      {seated && <Ask game={game} />}
       <section>
         <h2>This table's rules</h2>
         <RulesSummary rules={game.house_rules} />
+        <p>
+          {game.review_visibility === "private"
+            ? "Once the game is finished, only its players can review it."
+            : "Once the game is finished, anybody with its link can review it."}
+        </p>
       </section>
     </div>
   );
 }
 
-function Share() {
+/** By name or by link, for somebody sitting down. */
+function Ask({ game }: { game: Game }) {
+  const id = game.game_id;
+  const client = useQueryClient();
+  const query = invitedQuery(id);
+  const invited = useQuery(query).data ?? [];
+  const settle = { onSettled: () => client.invalidateQueries({ queryKey: query.queryKey }) };
+  const invite = useMutation({
+    mutationFn: (person: Person) => api.invite(id, person.username),
+    ...settle,
+  });
+  const remove = useMutation({
+    mutationFn: (person: Person) => api.removeInvite(id, person.player_id),
+    ...settle,
+  });
+  const busy = invite.isPending || remove.isPending;
+  const sitting = game.seats.map((seat) => seat.player_id);
+  const refusal = invite.error ?? remove.error;
+  return (
+    <section className={styles.ask}>
+      <h2>Ask people to join</h2>
+      <Invited
+        // Sitting down uses up an invitation, which this list may not have heard of yet.
+        people={invited.filter((person) => !sitting.includes(person.player_id))}
+        busy={busy}
+        onRemove={remove.mutate}
+      />
+      <PlayerSearch
+        chosen={[...sitting, ...invited.map((person) => person.player_id)]}
+        busy={busy}
+        onChoose={invite.mutate}
+      />
+      {refusal && <p role="alert">{explainRefusal(refusal)}</p>}
+      <Share isOpen={game.visibility === "public"} />
+    </section>
+  );
+}
+
+function Share({ isOpen }: { isOpen: boolean }) {
   const [copied, setCopied] = useState(false);
   const link = window.location.href;
   return (
-    <section className={styles.share}>
-      <h2>Ask people to join</h2>
-      <p>Send them this link. Anybody who has it can take a seat.</p>
+    <div className={styles.share}>
+      <p>
+        {isOpen
+          ? "Or send this link. Anybody who has it can take a seat."
+          : "This link works only for people you have invited."}
+      </p>
       <div>
         <input
           readOnly
@@ -103,6 +150,6 @@ function Share() {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-    </section>
+    </div>
   );
 }

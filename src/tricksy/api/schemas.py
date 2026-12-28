@@ -291,6 +291,10 @@ class CreateGameRequest(_Strict):
     house_rules: HouseRulesRequest = Field(default_factory=HouseRulesRequest)
     rule_set_id: str | None = None
     visibility: Literal["public", "invite_only"] = "public"
+    #: Without one, an invite-only table's review is private and any other's is public.
+    review_visibility: Literal["public", "private"] | None = None
+    #: Usernames of people to invite as soon as there is a table.
+    invites: list[_Username] = Field(default_factory=list, max_length=10)
     allow_bots: bool = True
 
 
@@ -302,6 +306,15 @@ class AddBotRequest(_Strict):
     """Which seat to put a bot in (DESIGN.md §13.4). Which bot is the server's choice."""
 
     seat: Seat
+
+
+class FoundPlayerResponse(BaseModel):
+    player_id: PlayerId
+    username: str
+
+
+class PlayerSearchResponse(BaseModel):
+    players: list[FoundPlayerResponse]
 
 
 class InviteRequest(_Strict):
@@ -460,6 +473,7 @@ class GameResponse(BaseModel):
     kind: str
     status: str
     visibility: str
+    review_visibility: str
     seats: list[SeatResponse]
     seat_count: int
     allow_bots: bool
@@ -476,6 +490,7 @@ class GameResponse(BaseModel):
             kind=lobby.kind,
             status=lobby.status.value,
             visibility=lobby.visibility.value,
+            review_visibility=lobby.review_visibility.value,
             seats=_seats(lobby),
             seat_count=lobby.seat_count,
             allow_bots=lobby.allow_bots,
@@ -552,12 +567,16 @@ class GamesPageResponse(BaseModel):
         )
 
 
+class InvitedGameResponse(GameResponse):
+    invited_by: str
+
+
 class InviteListResponse(BaseModel):
     """ "My pending invites" (DESIGN.md §6). Reuses ``GameResponse`` rather than a parallel shape -
     every listed invite is exactly a lobby the caller isn't seated in yet, so ``view`` is always
     ``None`` on each entry."""
 
-    games: list[GameResponse]
+    games: list[InvitedGameResponse]
 
 
 class OpenGamesResponse(BaseModel):

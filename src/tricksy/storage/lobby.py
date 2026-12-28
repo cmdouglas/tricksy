@@ -110,6 +110,19 @@ class Visibility(StrEnum):
     INVITE_ONLY = "invite_only"
 
 
+class ReviewVisibility(StrEnum):
+    """Who may look back through the game once it is finished: any player, or only those who were in
+    it. Chosen with the table and never changed, so that everybody who sits down knows which."""
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+    @classmethod
+    def usual(cls, visibility: Visibility) -> ReviewVisibility:
+        """For a table that did not say, including every one from before it could."""
+        return cls.PRIVATE if visibility is Visibility.INVITE_ONLY else cls.PUBLIC
+
+
 @dataclass(frozen=True, slots=True)
 class SeatAssignment:
     """Who is in a seat. Carries the username alongside the id so rendering a lobby or a game
@@ -138,6 +151,7 @@ class Lobby:
     kind: str
     status: GameStatus
     visibility: Visibility
+    review_visibility: ReviewVisibility
     config: HouseRules
     seats: Mapping[int, SeatAssignment]
     seat_count: int
@@ -224,6 +238,7 @@ def create_pending_game(
     config: HouseRules,
     *,
     visibility: Visibility = Visibility.PUBLIC,
+    review_visibility: ReviewVisibility | None = None,
     allow_bots: bool = True,
     now: Callable[[], datetime] = _utcnow,
 ) -> Lobby:
@@ -239,6 +254,7 @@ def create_pending_game(
     Raises :class:`~tricksy.storage.errors.GameAlreadyExists` if the code is in use.
     """
     validate_house_rules(config)
+    review_visibility = review_visibility or ReviewVisibility.usual(visibility)
     timestamp = now().isoformat()
     seats = {seat: SeatAssignment(player_id=creator, username=username)}
 
@@ -248,6 +264,7 @@ def create_pending_game(
         "kind": GAME_KIND,
         "status": GameStatus.WAITING.value,
         "visibility": visibility.value,
+        "review_visibility": review_visibility.value,
         "allow_bots": allow_bots,
         "seats": _encode_seats(seats),
         "seat_count": len(Seat),
@@ -285,6 +302,7 @@ def create_pending_game(
         kind=GAME_KIND,
         status=GameStatus.WAITING,
         visibility=visibility,
+        review_visibility=review_visibility,
         config=config,
         seats=seats,
         seat_count=len(Seat),
@@ -343,11 +361,15 @@ def _lobby_from_item(item: Mapping[str, Any]) -> Lobby:
     before either existed still decodes. A missing ``kind`` can only mean the one game there was.
     """
     normalized = from_dynamo(item)
+    visibility = Visibility(normalized["visibility"])
     return Lobby(
         game_id=as_text(normalized["PK"]).removeprefix("GAME#"),
         kind=as_text(normalized.get("kind", GAME_KIND)),
         status=GameStatus(normalized["status"]),
-        visibility=Visibility(normalized["visibility"]),
+        visibility=visibility,
+        review_visibility=ReviewVisibility(
+            normalized.get("review_visibility", ReviewVisibility.usual(visibility))
+        ),
         config=decode_house_rules(normalized["config"]),
         seats=_decode_seats(normalized["seats"]),
         seat_count=int(from_dynamo(normalized.get("seat_count", len(Seat)))),

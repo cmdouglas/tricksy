@@ -58,13 +58,14 @@ Table: `Tricksy` (single-table design)
 
 | PK | SK | Item type |
 |---|---|---|
-| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` (section 6.2), `allow_bots` (section 13.4), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once dealt, a `scores` map of `{label: int}`, denormalized so that a list of games can show it without reading `STATE` |
+| `GAME#<gameId>` | `META` | Game metadata: `kind` (which game this is - section 11.1), seats (each with player id and username), `seat_count`, `status` of `WAITING`/`ACTIVE`/`COMPLETE`, `visibility` of `public`/`invite_only` and `review_visibility` of `public`/`private` (section 6.2), `allow_bots` (section 13.4), created_at, last_activity_at, the game's house rules (enabled contracts, per-contract options, doubles-as-own-suit flag, marks-to-win, default 7 - see section 5.1), and, once dealt, a `scores` map of `{label: int}`, denormalized so that a list of games can show it without reading `STATE` |
 | `GAME#<gameId>` | `EVENT#<seq>` | One immutable event: bid, pass, trump declaration, domino play |
 | `GAME#<gameId>` | `STATE` | Materialized current full state (server-side only — includes all hands), plus `version` for optimistic locking and `kind` (so a read that decodes state needs no second item). Does not exist until the game is `ACTIVE` |
 | `PLAYER#<playerId>` | `GAME#<gameId>` | Lookup: which games a player is in, and their seat/turn/game status, plus the `version` that status reflects and the `notified_version` already emailed about, and last_activity_at, which puts the list in order (for "my games" queries and notification targeting - section 8) |
 | `GAME#<gameId>` | `REQUEST#<requestId>` | Idempotency marker for a mutating request, storing the version it produced - a duplicate submission with the same client-generated request ID is a no-op returning the recorded version (section 9) |
 | `PLAYER#<playerId>` | `PROFILE` | Username, contact channels, created_at (section 6.1), `is_bot` (section 13.4) |
 | `USERNAME#<lowercased>` | `PLAYER` | Username uniqueness reservation, claimed by conditional put |
+| `USERNAMES` | `<lowercased>` | One item per person, not bots, with their player id and username: everybody in one partition, in order, so that a search is one Query (section 6.2) |
 | `TOKEN#<sha256(token)>` | `TOKEN` | Auth token: player id, device label, created_at, last_used_at, expires_at |
 | `PLAYER#<playerId>` | `TOKEN#<sha256>` | Reverse lookup, so a player can list and revoke their devices |
 | `VERIFY#<sha256(token)>` | `TOKEN` | A pending contact-channel verification: player id, address, expires_at (section 6.1) |
@@ -305,12 +306,13 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `PUT /players/me/rule-sets/{ruleSetId}` - replace its name and rules
 - `DELETE /players/me/rule-sets/{ruleSetId}` - delete it
 - `GET /house-rules` - which contracts and options a rule set may name, and each option's limits
-- `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, and `allow_bots` (default true)
+- `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, a `review_visibility` of `public` or `private`, `allow_bots` (default true), and up to ten usernames to invite
 - `POST /games/{id}/join` - join with a seat
 - `POST /games/{id}/bots` - put a bot in a seat; any seated player may (section 13.4)
 - `GET /games/{id}` - get my current player-projected view
-- `GET /games/{id}/review` - every hand of a finished game, everybody's tiles included; for any player, and 409 until it is over (section 4.2)
+- `GET /games/{id}/review` - every hand of a finished game, everybody's tiles included; for any player, or only its own if the table is private, and 409 until it is over (sections 4.2, 6.2)
 - `GET /games/open` - browse public tables with seats free, newest first
+- `GET /players?search=` - up to eight people whose username starts with this, to invite (section 6.2)
 - `POST /games/{id}/invites` - invite a player by username; any seated player may
 - `GET /games/{id}/invites` - who is currently invited to this table; seated players only
 - `DELETE /games/{id}/invites/{playerId}` - revoke an invite (a seated player) or decline one (the invitee)
@@ -442,6 +444,20 @@ current test of whether the game has been dealt. A non-seated caller never reach
 all, which keeps section 4.2's single gate exactly as narrow as it was while widening what the lobby
 around it will show.
 
+**Who may review the finished game** is a second choice, `review_visibility`, because who may sit down
+and who may look back are different wishes. A `public` review is open to any player with the code; a
+`private` one only to the four who played, and anybody else gets `403 REVIEW_PRIVATE`. A table that does
+not say is private if it is invite-only and public otherwise, and so is every table from before there was
+a choice. It is fixed at creation, there being no host to change it, and the table shows it before
+anybody sits down. It hides the review alone: it is no part of the rules, so the engine never hears of it.
+
+**Finding somebody to invite.** `GET /players?search=` matches the start of a username, from two letters,
+and answers with at most eight. It tells any signed-in player who has an account, which inviting by exact
+name already did one guess at a time; it never shows an address. Everybody's name is in one partition,
+which is one Query to search and costs one more item at registration. A single partition takes around a
+thousand writes a second, far beyond how fast people will register. Bots are left out, being seated
+rather than invited. People who registered before this are added by `python -m tricksy.storage.accounts`.
+
 ## 7. CLI Client (MVP)
 
 A thin client with no game logic of its own - it renders the projected view and posts moves.
@@ -485,7 +501,7 @@ Every endpoint in section 6 is reachable from a command:
 | `tricksy rules show <id>` | `GET /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules replace <id> <name> [rule flags]` | `PUT /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules delete <id>` | `DELETE /players/me/rule-sets/{ruleSetId}` |
-| `tricksy create-game [rule flags] [--visibility] [--no-bots] [--rule-set <id>]` | `POST /games` |
+| `tricksy create-game [rule flags] [--visibility] [--review-visibility] [--no-bots] [--rule-set <id>]` | `POST /games` |
 | `tricksy join <code> --seat <seat>` | `POST /games/{id}/join` |
 | `tricksy add-bot <code> --seat <seat>` | `POST /games/{id}/bots` |
 | `tricksy open` | `GET /games/open` |

@@ -279,6 +279,13 @@ the table:
 TRICKSY_TABLE_NAME=Tricksy uv run python -m tricksy.storage.bots
 ```
 
+On a table that people registered on before players could be searched for, list their names once in the
+same way. It is safe to run again:
+
+```bash
+TRICKSY_TABLE_NAME=Tricksy uv run python -m tricksy.storage.accounts
+```
+
 If a bot ever gets stuck, the `BotRunner` alarms will say so. Once the cause is fixed, take the turns
 that are waiting with:
 

@@ -1,0 +1,50 @@
+.page {
+  max-width: 34rem;
+}
+.page fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.page legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-weight: 600;
+}
+.page ul {
+  margin-block: 0.25rem;
+}
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.choice input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--link);
+}
+.choice small {
+  display: block;
+  margin-left: 1.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.invites {
+  display: grid;
+  gap: 0.5rem;
+}
+.invites label {
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}

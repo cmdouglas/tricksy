@@ -103,3 +103,8 @@ test("somebody else's game is still not theirs to see while it is being played",
   review("", NOT_OVER, "");
   expect(await screen.findByRole("heading", { name: "Not your table" })).toBeTruthy();
 });
+
+test("somebody who did not play is told that a private game is private", async () => {
+  review("", [403, { error: { code: "REVIEW_PRIVATE", message: "x" } }]);
+  expect(await screen.findByText(/^This game is private/)).toBeTruthy();
+});

@@ -13,6 +13,8 @@ const at = (index: number): Game => {
   return {
     game_id: "7F3AKM",
     status: "ACTIVE",
+    visibility: "public",
+    review_visibility: "public",
     seats: ["bob", "alice", "carol", "dave"].map((username, seat) => ({
       seat,
       player_id: `p${seat}`,

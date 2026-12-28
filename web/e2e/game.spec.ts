@@ -36,7 +36,8 @@ test("one person starts a table and plays a whole game against bots", async ({
   };
   await register(page);
 
-  await page.getByRole("button", { name: "Start a table" }).click();
+  await page.getByRole("link", { name: "New table" }).click();
+  await page.getByRole("button", { name: "Start the table" }).click();
   await expect(page.getByRole("heading", { name: /^Table / })).toBeVisible();
   await shoot("lobby");
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();

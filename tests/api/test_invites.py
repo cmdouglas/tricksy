@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
+from mypy_boto3_dynamodb.service_resource import Table
 
-from ._helpers import Client, seated_game
+from tricksy.storage.bots import BOT_USERNAMES, create_bots
+
+from ._helpers import Client, play_until, seated_game
 
 
 def test_visibility_round_trips_and_defaults_to_public(alice: Client) -> None:
@@ -221,3 +225,81 @@ def test_a_stranger_cannot_revoke_someone_elses_invite(
 
     assert response.status_code == 403
     assert [g["game_id"] for g in bob.my_invites()["games"]] == [game_id]
+
+
+def test_people_can_be_invited_as_the_table_is_made(
+    alice: Client, bob: Client, carol: Client
+) -> None:
+    body = {"visibility": "invite_only", "invites": [bob.username.upper(), carol.username]}
+    created = alice.post("/games", body)
+
+    assert created.status_code == 201
+    game_id = created.json()["game_id"]
+    invited = alice.list_invites(game_id).json()["invites"]
+    assert {i["username"] for i in invited} == {bob.username, carol.username}
+    (invite,) = bob.my_invites()["games"]
+    assert (invite["game_id"], invite["invited_by"]) == (game_id, alice.username)
+    assert bob.join(game_id, 1).status_code == 200
+
+
+def test_a_table_is_not_made_if_somebody_cannot_be_invited(alice: Client, table: Table) -> None:
+    create_bots(table)
+    for name, status in (("nobody", 404), (BOT_USERNAMES[0], 400), (alice.username, 400)):
+        assert alice.post("/games", {"invites": [name]}).status_code == status
+    assert alice.get("/players/me/games").json()["games"] == []
+
+
+@pytest.mark.parametrize(
+    ("asked", "expected"),
+    [
+        ({}, "public"),
+        ({"visibility": "invite_only"}, "private"),
+        ({"review_visibility": "private"}, "private"),
+        ({"visibility": "invite_only", "review_visibility": "public"}, "public"),
+    ],
+)
+def test_a_table_says_who_may_review_it(
+    alice: Client, asked: dict[str, str], expected: str
+) -> None:
+    assert alice.post("/games", asked).json()["review_visibility"] == expected
+
+
+def test_a_private_game_is_reviewed_only_by_its_players(
+    alice: Client, bob: Client, carol: Client, dave: Client, client: TestClient
+) -> None:
+    players = [alice, bob, carol, dave]
+    body = {"review_visibility": "private", "house_rules": {"marks_to_win": 1}}
+    game_id = alice.post("/games", body).json()["game_id"]
+    for seat, player in enumerate(players[1:], start=1):
+        player.join(game_id, seat)
+    play_until(players, game_id)
+
+    assert [p.get(f"/games/{game_id}/review").status_code for p in players] == [200] * 4
+    refused = Client.register(client, "stranger").get(f"/games/{game_id}/review")
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "REVIEW_PRIVATE"
+
+
+def test_players_are_found_by_how_their_name_starts(
+    alice: Client, client: TestClient, table: Table
+) -> None:
+    create_bots(table)
+    for name in ("Alan", "alastair", "albert", "zed"):
+        Client.register(client, name)
+
+    def search(text: str) -> list[str]:
+        found = alice.get(f"/players?search={text}").json()["players"]
+        return [player["username"] for player in found]
+
+    assert search("AL") == ["Alan", "alastair", "albert"], "not alice, who is asking"
+    assert search("ala") == ["Alan", "alastair"]
+    assert search("ace") == [], "a bot is given a seat, not invited"
+    assert alice.get("/players?search=a").status_code == 422
+    assert client.get("/players?search=al").status_code == 401
+
+
+def test_a_search_offers_only_a_few(alice: Client, client: TestClient) -> None:
+    for i in range(10):
+        Client.register(client, f"alx{i}")
+    found = alice.get("/players?search=al").json()["players"]
+    assert [player["username"] for player in found] == [f"alx{i}" for i in range(8)]

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, type ContractChoice, type HouseRules, type RuleChoices, type RuleSet } from "../api";
 import { Field } from "../components/Field";
 import { Problem } from "../components/Problem";
@@ -8,6 +8,7 @@ import { explain } from "../errors";
 import { PageTitle } from "../live/turns";
 import { ruleChoicesQuery, ruleSetsKey, ruleSetsQuery } from "../rules/queries";
 import { CONTRACT_HELP, contractTitle, DECLARED_LEADS, DOUBLES, optionLabel } from "../rules/words";
+import type { Draft } from "./NewGamePage";
 import styles from "./RuleSetPage.module.css";
 
 /** Changes the set in the path, or else starts a new one from the set that `?from=` names. */
@@ -87,6 +88,8 @@ function RuleSetForm(props: {
   const [name, setName] = useState(props.name);
   const client = useQueryClient();
   const navigate = useNavigate();
+  // Somebody who came from setting up a table goes back to it, with these rules chosen.
+  const draft: Draft | undefined = useLocation().state?.draft;
   const save = useMutation({
     mutationFn: (given: HouseRules) =>
       editing
@@ -99,7 +102,10 @@ function RuleSetForm(props: {
     event.preventDefault();
     save.mutate(readRules(new FormData(event.currentTarget), choices), {
       // Not called if they have already gone somewhere else.
-      onSuccess: () => navigate("/rules"),
+      onSuccess: ({ rule_set_id: rules }) =>
+        draft
+          ? navigate("/games/new", { replace: true, state: { draft: { ...draft, rules } } })
+          : navigate("/rules"),
     });
   }
 
@@ -160,7 +166,13 @@ function RuleSetForm(props: {
           <button type="submit" disabled={save.isPending}>
             Save
           </button>
-          <Link to="/rules">Cancel</Link>
+          {draft ? (
+            <Link to="/games/new" replace state={{ draft }}>
+              Cancel
+            </Link>
+          ) : (
+            <Link to="/rules">Cancel</Link>
+          )}
         </div>
       </form>
     </div>
