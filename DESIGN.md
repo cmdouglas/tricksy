@@ -1071,7 +1071,7 @@ a structured-logging framework.
 ## 15. Spades, the second game (planned)
 
 Not built. ROADMAP.md Phase 9 has the steps. Four players in two partnerships, seated as in 42, so the lobby,
-invitations, emails and review work as they are.
+invitations and emails work as they are.
 
 ### 15.1 The rules
 
