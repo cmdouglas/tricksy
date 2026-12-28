@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { ApiError, type Game } from "../api";
 import { Problem } from "../components/Problem";
 import { Lobby } from "../game/Lobby";
 import { usePlayback } from "../game/playback";
-import { gameKey, gameQuery } from "../game/queries";
+import { gameKey, gameQuery, reviewQuery } from "../game/queries";
 import { Table } from "../game/Table";
 import { usePolling } from "../live/polling";
 import { isMyTurn, PageTitle, useDingOnTurn } from "../live/turns";
@@ -47,6 +47,10 @@ function useMaxAge(game: Game | undefined) {
 
 function NoGame({ id, error, onRetry }: { id: string; error: Error; onRetry: () => unknown }) {
   const status = error instanceof ApiError ? error.status : 0;
+  // Somebody else's game can still be looked back through once it is over.
+  const review = useQuery({ ...reviewQuery(id), enabled: status === 403 });
+  if (review.data) return <Navigate to={`/games/${id}/review`} replace />;
+  if (review.isLoading) return null;
   if (status !== 404 && status !== 403) return <Problem onRetry={onRetry} />;
   return (
     <div className="panel">

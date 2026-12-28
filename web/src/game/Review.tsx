@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useEffectEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import type { Game, Marks, ReviewedHand, View } from "../api";
+import type { GameReview, Marks, ReviewedHand, View } from "../api";
 import { DominoBack } from "../components/Domino";
 import styles from "./Review.module.css";
 import { Felt, Score } from "./Table";
@@ -9,14 +9,16 @@ import { bidName, namer, resultOf, sideOf } from "./words";
 
 /**
  * A finished game, a trick at a time, from any seat. The address says what is being looked at, so it
- * can be reloaded or sent to somebody else who played.
+ * can be reloaded or sent to somebody else.
  */
-export function Review({ game, hands }: { game: Game; hands: ReviewedHand[] }) {
+export function Review({ game, playerId }: { game: GameReview; playerId: string | undefined }) {
+  const { hands } = game;
   const [search, setSearch] = useSearchParams();
   const asked = (key: string, most: number) =>
     Math.min(Math.max(0, Math.trunc(Number(search.get(key))) || 0), most);
-  const mine = game.view?.seat ?? 0;
-  const seat = search.has("seat") ? asked("seat", game.seat_count - 1) : mine;
+  /** Nobody's, for somebody who did not play. */
+  const mine = game.seats.find((each) => each.player_id === playerId)?.seat;
+  const seat = search.has("seat") ? asked("seat", game.seat_count - 1) : (mine ?? 0);
   const index = Math.max(1, asked("hand", hands.length)) - 1;
   const hand = hands[index] as ReviewedHand;
   const last = hand.completed_tricks.length;
@@ -58,7 +60,11 @@ export function Review({ game, hands }: { game: Game; hands: ReviewedHand[] }) {
           <h1>
             Review of <span className="code">{game.game_id}</span>
           </h1>
-          <Link to={`/games/${game.game_id}`}>Back to the game</Link>
+          {mine === undefined ? (
+            <Link to="/">Your games</Link>
+          ) : (
+            <Link to={`/games/${game.game_id}`}>Back to the game</Link>
+          )}
         </div>
         <div className={styles.controls}>
           <Pager

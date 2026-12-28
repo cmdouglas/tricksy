@@ -61,7 +61,7 @@ def test_a_review_agrees_with_the_game_as_it_was_played(contract: str | None, se
     ]
     deals = [event for event in events if isinstance(event, HandDealt)]
 
-    hands = review(states[-1], "north", events)
+    hands = review(states[-1], events)
 
     assert len(hands) == len(shown) == len(deals)
     marks = {"north_south": 0, "east_west": 0}
@@ -79,7 +79,7 @@ def test_a_refused_plunge_is_not_a_bid() -> None:
         refused = [bid for state in states if state.hand for bid in state.hand.declined_bids]
         if refused:
             break
-    declined = [bid for hand in review(states[-1], "east", events) for bid in hand["declined_bids"]]
+    declined = [bid for hand in review(states[-1], events) for bid in hand["declined_bids"]]
     assert {(bid["seat"], bid["contract"], bid["marks"]) for bid in declined} == {
         (bid.bidder, bid.contract, bid.marks) for bid in refused
     }
@@ -89,14 +89,8 @@ def test_nobody_can_review_a_game_that_is_not_over() -> None:
     events, states = _play("standard")
     for state in states[:-1]:
         with pytest.raises(GameNotOver):
-            review(state, "north", events)
+            review(state, events)
     assert states[-1].phase is Phase.GAME_OVER
-
-
-def test_only_a_player_can_review_a_game() -> None:
-    events, states = _play("standard")
-    with pytest.raises(KeyError):
-        review(states[-1], "stranger", events)
 
 
 def test_a_game_can_be_reviewed_after_the_rules_change() -> None:
@@ -116,5 +110,5 @@ def test_a_game_can_be_reviewed_after_the_rules_change() -> None:
     with pytest.raises(IllegalMove):
         replay("g", PLAYERS, RULES, events)
     # A log cut after that trick would not be decided, so the rest of the hand is as it was.
-    hand = review(states[-1], "north", events)[0]
+    hand = review(states[-1], events)[0]
     assert hand["completed_tricks"][0]["plays"][0]["domino"] == str(furthest)

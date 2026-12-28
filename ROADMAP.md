@@ -1423,7 +1423,7 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 
 - A finished game can be gone through a trick or a hand at a time, from any player's seat, with the other
   hands face down or all of them shown
-- Only the people who played can, and only once it is over. A game played under rules that have since
+- Any player with its code can, whether they played or not, but only once it is over. A game played under rules that have since
   changed can still be reviewed
 
 ### Exit criteria

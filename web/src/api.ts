@@ -143,6 +143,11 @@ export interface ReviewedHand extends FinishedHand {
   declined_bids: Bid[];
 }
 
+/** A finished game, for anybody to look back through. */
+export interface GameReview extends Pick<Game, "game_id" | "seats" | "seat_count" | "house_rules"> {
+  hands: ReviewedHand[];
+}
+
 /** Only ever one the server offered in `legal_moves`, sent back as it came. */
 export type Move =
   | { kind: "BID"; contract: string | null; points: number | null; marks: number | null }
@@ -250,8 +255,7 @@ export const api = {
   deleteRuleSet: (id: string) => request<void>("DELETE", ruleSetPath(id)),
   game: (id: string) => request<Game>("GET", gamePath(id)),
   /** Everybody's hands, which the server gives only once the game is over. */
-  review: (id: string) =>
-    request<{ hands: ReviewedHand[] }>("GET", `${gamePath(id)}/review`).then((r) => r.hands),
+  review: (id: string) => request<GameReview>("GET", `${gamePath(id)}/review`),
   join: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/join`, { seat }),
   addBot: (id: string, seat: number) => request<Game>("POST", `${gamePath(id)}/bots`, { seat }),
   /** `version` is the one the move was chosen at, so that pressing twice counts once. */

@@ -30,7 +30,7 @@ export const otherSide = (side: keyof Marks): keyof Marks =>
   side === "north_south" ? "east_west" : "north_south";
 
 /** Names a seat's player as the one reading would: `you` for themselves. */
-export function namer(game: Game, mySeat: number) {
+export function namer(game: Pick<Game, "seats">, mySeat: number) {
   return (seat: number) =>
     seat === mySeat
       ? "you"

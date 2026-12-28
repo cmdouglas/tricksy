@@ -413,11 +413,26 @@ class SeatResponse(BaseModel):
 
 class ReviewResponse(BaseModel):
     """A finished game, hand by hand. As with ``GameResponse.view``, the shape of a hand belongs to
-    :func:`tricksy.games.texas42.projection.review` and is not repeated here."""
+    :func:`tricksy.games.texas42.projection.review` and is not repeated here. Says who played and by
+    what rules too, since somebody who was not in the game cannot read those anywhere else."""
 
     game_id: str
     kind: str
+    seats: list[SeatResponse]
+    seat_count: int
+    house_rules: dict[str, Any]
     hands: list[dict[str, Any]]
+
+    @classmethod
+    def of(cls, lobby: Lobby, hands: list[dict[str, Any]]) -> ReviewResponse:
+        return cls(
+            game_id=lobby.game_id,
+            kind=lobby.kind,
+            seats=_seats(lobby),
+            seat_count=lobby.seat_count,
+            house_rules=_house_rules_json(lobby.config),
+            hands=hands,
+        )
 
 
 def _seats(lobby: Lobby) -> list[SeatResponse]:

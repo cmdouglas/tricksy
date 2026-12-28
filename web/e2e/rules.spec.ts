@@ -63,6 +63,7 @@ test("write a set of house rules, play by it, change it and delete it", async ({
   await page.getByRole("button", { name: "Start a table" }).click();
   await expect(page.getByText("Special bids: none")).toBeVisible();
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
-  await expect(page.getByRole("status")).toBeVisible();
+  // Three bots sit down, one request after another.
+  await expect(page.getByRole("status")).toBeVisible({ timeout: 15_000 });
   expect(problems).toEqual([]);
 });

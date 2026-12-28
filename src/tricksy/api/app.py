@@ -504,14 +504,13 @@ def read_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> Gam
 
 @app.get("/games/{game_id}/review")
 def review_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> ReviewResponse:
-    """Everybody's hands, once the game is over. ``review`` is what refuses before then."""
+    """Everybody's hands, once the game is over, for any signed-in player who has its code.
+    ``review`` is what refuses before then."""
     lobby = get_lobby(table, game_id)
-    _require_seat(lobby, player_id)
     if lobby.status is GameStatus.WAITING:
         raise not_started(game_id)
     state = get_state(table, game_id).state
-    hands = review(state, player_id, list_events(table, game_id))
-    return ReviewResponse(game_id=game_id, kind=lobby.kind, hands=hands)
+    return ReviewResponse.of(lobby, review(state, list_events(table, game_id)))
 
 
 # -------------------------------------------------------------------------------------- invites

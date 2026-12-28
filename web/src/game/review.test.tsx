@@ -3,22 +3,27 @@ import { expect, test } from "vitest";
 import type { ReviewedHand } from "../api";
 import { ALICE, type Answer, NO_GAMES, open, serve } from "../test-app";
 import recorded from "./recorded-review.json";
-import { GAME, VIEW } from "./test-table";
+import { GAME } from "./test-table";
 
 const HANDS = recorded as ReviewedHand[];
 const [FIRST, SECOND] = HANDS as [ReviewedHand, ReviewedHand];
 
-function review(query = "", answer: Answer = [200, { hands: HANDS }]) {
+const REVIEW: Answer = [200, { ...GAME, hands: HANDS }];
+/** The same, with nobody in it whom alice is. */
+const THEIRS: Answer = [
+  200,
+  { ...GAME, hands: HANDS, seats: GAME.seats.map((s) => ({ ...s, player_id: `x${s.seat}` })) },
+];
+const NOT_OVER: Answer = [409, { error: { code: "GAME_NOT_OVER", message: "x" } }];
+
+function review(query = "", answer = REVIEW, page = "/review") {
   serve({
     "GET /api/players/me": ALICE,
     "GET /api/players/me/games": NO_GAMES,
-    "GET /api/games/7F3AKM": [
-      200,
-      { ...GAME, status: "COMPLETE", view: { ...VIEW, phase: "GAME_OVER" } },
-    ],
+    "GET /api/games/7F3AKM": [403, { error: { code: "NOT_A_PLAYER", message: "x" } }],
     "GET /api/games/7F3AKM/review": answer,
   });
-  return open(`/games/7F3AKM/review${query}`);
+  return open(`/games/7F3AKM${page}${query}`);
 }
 
 const tilesOf = (name: string) =>
@@ -82,6 +87,19 @@ test("an address that asks for too much shows the nearest there is", async () =>
 });
 
 test("a game still being played has nothing to review", async () => {
-  review("", [409, { error: { code: "GAME_NOT_OVER", message: "x" } }]);
+  review("", NOT_OVER);
   expect(await screen.findByRole("heading", { name: "Nothing to review" })).toBeTruthy();
+});
+
+test("somebody who did not play can review it, and its code takes them there", async () => {
+  review("", THEIRS, "");
+  await screen.findByText("Bidding");
+  expect(tilesOf("bob")).toEqual(FIRST.hands[0]);
+  expect(screen.queryByRole("link", { name: "Back to the game" })).toBeNull();
+  expect(screen.queryByRole("option", { name: /\(you\)/ })).toBeNull();
+});
+
+test("somebody else's game is still not theirs to see while it is being played", async () => {
+  review("", NOT_OVER, "");
+  expect(await screen.findByRole("heading", { name: "Not your table" })).toBeTruthy();
 });

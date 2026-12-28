@@ -43,7 +43,7 @@ def record_review() -> str:
         events.extend(events_for_move(before, move, after))
 
     final = drive_to_game_over(state, prefer_contract("standard"), rng, on_transition=log)
-    return json.dumps(review(final, player_of(Seat.EAST), events), separators=(",", ":")) + "\n"
+    return json.dumps(review(final, events), separators=(",", ":")) + "\n"
 
 
 def _record(contract: str) -> list[dict[str, Any]]:

@@ -198,18 +198,17 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
     }
 
 
-def review(state: GameState, player_id: PlayerId, events: Sequence[Event]) -> list[dict[str, Any]]:
-    """Every hand of a finished game, for a player who was in it to look back through. ``events`` is
-    the game's whole log.
+def review(state: GameState, events: Sequence[Event]) -> list[dict[str, Any]]:
+    """Every hand of a finished game, for anybody to look back through, whether they played in it or
+    not. ``events`` is the game's whole log.
 
     This is the only thing that shows anybody another player's hand, so it checks for itself that
     there is nothing left to spoil: it raises :class:`~tricksy.games.texas42.errors.GameNotOver`
-    before ``GAME_OVER``, and ``KeyError`` for somebody not seated, as :func:`project` does.
+    before ``GAME_OVER``.
 
     A hand has what ``last_hand`` has, and ``hands``, the seven tiles dealt to each seat in order;
     ``marks``, each side's total before it was played; and ``declined_bids``.
     """
-    seat_of(state, player_id)
     if state.phase is not Phase.GAME_OVER:
         raise GameNotOver(f"game {state.game_id!r} is not finished")
     marks = dict.fromkeys(Team, 0)

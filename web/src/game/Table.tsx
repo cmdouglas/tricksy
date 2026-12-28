@@ -101,7 +101,11 @@ export function Score({
   view,
   name,
   side: sideName = (side) => (side === sideOf(view.seat) ? "Us" : "Them"),
-}: { game: Game; view: View; side?: (side: keyof Marks) => ReactNode } & Named) {
+}: {
+  game: Pick<Game, "house_rules">;
+  view: View;
+  side?: (side: keyof Marks) => ReactNode;
+} & Named) {
   const us = sideOf(view.seat);
   const them = otherSide(us);
   const tricks = (side: string) =>
@@ -172,7 +176,7 @@ const PLACES = ["bottom", "left", "top", "right"] as const;
 const placeOf = (seat: number, view: View) => PLACES[(seat - view.seat + 4) % 4] ?? "bottom";
 
 interface FeltProps extends Named {
-  game: Game;
+  game: Pick<Game, "seats">;
   view: View;
   middle?: RefObject<HTMLDivElement | null>;
   aim?: Aim;
