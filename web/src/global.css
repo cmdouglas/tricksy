@@ -102,7 +102,7 @@ a.button.quiet {
 .panel > :last-child {
   margin-bottom: 0;
 }
-.panel a {
+.panel a:not(.button) {
   color: var(--link);
 }
 .panel :focus-visible {

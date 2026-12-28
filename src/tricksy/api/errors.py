@@ -26,7 +26,13 @@ from typing import Final
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from tricksy.games.texas42.errors import IllegalMove, OutOfTurn, RulesError, UnknownContract
+from tricksy.games.texas42.errors import (
+    GameNotOver,
+    IllegalMove,
+    OutOfTurn,
+    RulesError,
+    UnknownContract,
+)
 from tricksy.notifications import EmailRefused
 from tricksy.storage.errors import (
     AlreadySeated,
@@ -115,6 +121,7 @@ _MAPPING: Final[tuple[tuple[type[Exception], int, str], ...]] = (
     (RuleSetReadOnly, status.HTTP_403_FORBIDDEN, "RULE_SET_READ_ONLY"),
     # 409 - the world is not in the state this request assumed
     (OutOfTurn, status.HTTP_409_CONFLICT, "OUT_OF_TURN"),
+    (GameNotOver, status.HTTP_409_CONFLICT, "GAME_NOT_OVER"),
     (VersionConflict, status.HTTP_409_CONFLICT, "VERSION_CONFLICT"),
     (SeatTaken, status.HTTP_409_CONFLICT, "SEAT_TAKEN"),
     (AlreadySeated, status.HTTP_409_CONFLICT, "ALREADY_SEATED"),

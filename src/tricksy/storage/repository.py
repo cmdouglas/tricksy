@@ -28,8 +28,8 @@ from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import GameId, GameState, Phase, PlayerId, Seat, Team
 
-from ._dynamo import from_dynamo, is_transaction_cancelled, transact_write
-from .codec import decode_game_state, encode_event, encode_game_state
+from ._dynamo import from_dynamo, is_transaction_cancelled, query_all, transact_write
+from .codec import decode_event, decode_game_state, encode_event, encode_game_state
 from .errors import GameAlreadyStarted, GameNotFound, VersionConflict
 from .events import hand_dealt_event
 
@@ -224,6 +224,13 @@ def get_state(table: Table, game_id: GameId) -> StoredGame:
         version=normalized["version"],
         kind=str(normalized.get("kind", GAME_KIND)),
     )
+
+
+def list_events(table: Table, game_id: GameId) -> tuple[Event, ...]:
+    """The game's whole log, in order. Strongly consistent, or a game that has just ended could come
+    back without its last move."""
+    items = query_all(table, _game_pk(game_id), "EVENT#", consistent=True)
+    return tuple(decode_event(from_dynamo(item)) for item in items)
 
 
 def find_request(table: Table, game_id: GameId, request_id: str) -> int | None:

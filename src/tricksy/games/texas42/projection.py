@@ -16,20 +16,24 @@ clients.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .bidding import highest_bid
 from .contracts import get as get_contract
 from .dominoes import Domino
+from .errors import GameNotOver
+from .events import Event
 from .game import legal_moves as _legal_moves
 from .moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid, PlayDomino
+from .review import reviewed_hands
 from .scoring import needed_to_set
 from .state import (
     Bid,
     FinishedHand,
     GameState,
     PendingBid,
+    Phase,
     PlayerId,
     Seat,
     Team,
@@ -192,3 +196,32 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
         ),
         "legal_moves": [_encode_move(move) for move in _legal_moves(state, player_id)],
     }
+
+
+def review(state: GameState, events: Sequence[Event]) -> list[dict[str, Any]]:
+    """Every hand of a finished game, for anybody to look back through, whether they played in it or
+    not. ``events`` is the game's whole log.
+
+    This is the only thing that shows anybody another player's hand, so it checks for itself that
+    there is nothing left to spoil: it raises :class:`~tricksy.games.texas42.errors.GameNotOver`
+    before ``GAME_OVER``.
+
+    A hand has what ``last_hand`` has, and ``hands``, the seven tiles dealt to each seat in order;
+    ``marks``, each side's total before it was played; and ``declined_bids``.
+    """
+    if state.phase is not Phase.GAME_OVER:
+        raise GameNotOver(f"game {state.game_id!r} is not finished")
+    marks = dict.fromkeys(Team, 0)
+    hands = []
+    for reviewed in reviewed_hands(state, events):
+        hands.append(
+            {
+                **_encode_finished_hand(reviewed.hand),
+                "declined_bids": [_encode_bid(bid) for bid in reviewed.declined_bids],
+                "hands": [[_encode_domino(tile) for tile in reviewed.dealt[seat]] for seat in Seat],
+                "marks": _encode_by_side(marks),
+            }
+        )
+        for team, won in reviewed.hand.marks_won.items():
+            marks[team] += won
+    return hands

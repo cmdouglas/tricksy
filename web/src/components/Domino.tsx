@@ -43,6 +43,15 @@ export function Domino({
   );
 }
 
+/** A tile lying face down. */
+export function DominoBack() {
+  return (
+    <svg viewBox="0 0 50 100" className={styles.domino} aria-hidden="true">
+      <rect x="1" y="1" width="48" height="98" rx="8" className={styles.back} />
+    </svg>
+  );
+}
+
 function Half({ pips, y }: { pips: number; y: number }) {
   return PIPS[pips]?.map((place) => (
     <circle

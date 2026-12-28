@@ -23,6 +23,7 @@ async function openShortTable(page: Page) {
 
 test("one person starts a table and plays a whole game against bots", async ({
   page,
+  browser,
 }, testInfo) => {
   test.setTimeout(180_000);
   const problems = complaints(page, /401/);
@@ -39,10 +40,11 @@ test("one person starts a table and plays a whole game against bots", async ({
   await expect(page.getByRole("heading", { name: /^Table / })).toBeVisible();
   await shoot("lobby");
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
-  await expect(page.getByRole("status")).toBeVisible();
+  // Three bots sit down, one request after another.
+  await expect(page.getByRole("status")).toBeVisible({ timeout: 15_000 });
   await shoot("dealt");
 
-  await openShortTable(page);
+  const id = await openShortTable(page);
   await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
   let turns = 0;
   while (!(await isOver(page))) {
@@ -57,6 +59,30 @@ test("one person starts a table and plays a whole game against bots", async ({
   await shoot("over");
   const result =
     (await page.getByRole("heading", { name: /^You (won|lost)$/ }).textContent()) ?? "";
+  await page.getByRole("link", { name: "Review the game" }).click();
+  await expect(page.getByText("Bidding", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: /'s tiles$/ }).getByRole("listitem")).toHaveCount(7);
+  await shoot("review-bidding");
+  await page.getByRole("button", { name: "Next trick" }).click();
+  await page.getByRole("switch", { name: "Show all hands" }).click();
+  await expect(page.getByRole("list", { name: /'s tiles$/ })).toHaveCount(4);
+  await page.getByLabel("Seen by").selectOption({ index: 1 });
+  await shoot("review-open");
+  const next = page.getByRole("button", { name: "Next trick" });
+  const [, last] = (await page.getByText(/^Trick 1 of \d$/).textContent())?.split(" of ") ?? [];
+  for (let trick = 2; trick <= Number(last); trick += 1) {
+    await next.click();
+    await expect(page.getByText(`Trick ${trick} of ${last}`)).toBeVisible();
+  }
+  await expect(next).toBeDisabled();
+  await expect(page.getByText(/ take [1-9] marks?\.$/)).toBeVisible();
+  await shoot("review-end");
+
+  const stranger = await anotherPlayer(browser, testInfo);
+  await register(stranger);
+  await stranger.goto(`/games/${id}`);
+  await expect(stranger.getByRole("heading", { name: `Review of ${id}` })).toBeVisible();
+  await expect(stranger.getByRole("list", { name: /'s tiles$/ })).toHaveCount(1);
   await page.goto("/");
   // The last bid can have been worth more than the one mark it takes.
   const finished = page.getByRole("listitem").filter({ hasText: result });

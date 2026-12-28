@@ -18,5 +18,9 @@ class OutOfTurn(IllegalMove):
     """The actor is not the player to move."""
 
 
+class GameNotOver(RulesError):
+    """Everybody's hands can be looked through only once the game is finished."""
+
+
 class UnknownContract(RulesError):
     """No contract is registered under that name, or it is disabled for this game."""

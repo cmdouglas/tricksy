@@ -6,7 +6,8 @@
       "!dist",
       "!test-results",
       "!playwright-report",
-      "!src/game/recorded-games.json"
+      "!src/game/recorded-games.json",
+      "!src/game/recorded-review.json"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
