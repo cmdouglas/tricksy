@@ -1,0 +1,75 @@
+.announcement {
+  position: fixed;
+  z-index: 10;
+  inset: 42% 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 2.25rem 1rem;
+  background: linear-gradient(
+    transparent,
+    rgb(0 0 0 / 0.94) 25%,
+    rgb(0 0 0 / 0.94) 75%,
+    transparent
+  );
+  text-align: center;
+  translate: 0 -50%;
+  pointer-events: none;
+  animation: appear var(--lasts) ease-out both;
+}
+.announcement strong {
+  font: 600 clamp(1.6rem, 7vw, 3rem) / 1.1 var(--display);
+  letter-spacing: 0.12em;
+  /* The space after the last letter would push the words off centre. */
+  margin-right: -0.12em;
+  text-transform: uppercase;
+  animation: swell var(--lasts) linear both;
+}
+.announcement[data-tone="good"] strong {
+  color: var(--trump);
+}
+.announcement[data-tone="bad"] strong {
+  color: #e5483a;
+}
+/* Nothing else matters just then. */
+.announcement[data-result] {
+  inset: 0;
+  align-content: center;
+  translate: none;
+  background: linear-gradient(
+    rgb(0 0 0 / 0.6),
+    rgb(0 0 0 / 0.97) 30%,
+    rgb(0 0 0 / 0.97) 70%,
+    rgb(0 0 0 / 0.6)
+  );
+}
+.announcement[data-result] strong {
+  font-size: clamp(2.8rem, 13vw, 6.5rem);
+}
+.announcement[data-result] span {
+  font-size: 1.25rem;
+}
+@keyframes appear {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+}
+@keyframes swell {
+  from {
+    scale: 0.94;
+  }
+  to {
+    scale: 1.04;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .announcement,
+  .announcement strong {
+    animation: none;
+  }
+}

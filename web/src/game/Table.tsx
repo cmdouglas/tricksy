@@ -13,6 +13,7 @@ import { animate } from "./animate";
 import type { Aim } from "./Hand";
 import { useChange } from "./queries";
 import styles from "./Table.module.css";
+import { Tally, TallySwitch } from "./Tally";
 import { HighlightSwitches, isTrump, Tile, Trumps } from "./Tile";
 import { Turn } from "./Turn";
 import {
@@ -81,7 +82,7 @@ export function Table({ game, view }: { game: Game; view: View }) {
             }
           />
         )}
-        <HighlightSwitches />
+        <Switches />
         {view.completed_tricks.length > 0 && (
           <details className={styles.tricks}>
             <summary>Tricks so far</summary>
@@ -90,6 +91,16 @@ export function Table({ game, view }: { game: Game; view: View }) {
         )}
       </div>
     </Trumps>
+  );
+}
+
+/** How this player likes a game to look. */
+export function Switches() {
+  return (
+    <div className={styles.switches}>
+      <HighlightSwitches />
+      <TallySwitch />
+    </div>
   );
 }
 
@@ -132,7 +143,9 @@ export function Score({
           {([us, them] as const).map((side) => (
             <tr key={side}>
               <th scope="row">{sideName(side)}</th>
-              <td>{view.marks[side]}</td>
+              <td>
+                <Tally count={view.marks[side]} goal={game.house_rules.marks_to_win} />
+              </td>
               {playing && <td>{tricks(side)}</td>}
               {needed && (
                 <td>

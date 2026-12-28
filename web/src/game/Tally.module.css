@@ -1,0 +1,35 @@
+.marks {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.tally {
+  flex: none;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.faint {
+  opacity: 0.28;
+}
+/* A new mark is drawn as it is won. */
+.stroke {
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    stroke-dashoffset 600ms ease-in-out,
+    opacity 1ms;
+}
+[data-written] > .stroke {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stroke {
+    transition: none;
+  }
+}
