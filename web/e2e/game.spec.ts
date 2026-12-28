@@ -155,10 +155,15 @@ test("a tile can be played by dropping it on the table", async ({ page }, testIn
   test.setTimeout(60_000);
   const isPhone = testInfo.project.name === "phone";
   await register(page);
-  await openShortTable(page);
-  await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  const start = async () => {
+    await openShortTable(page);
+    await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  };
+  await start();
   const status = page.getByRole("status");
   while (!/Your turn to (lead|play)/.test(await statusOf(page))) {
+    // A bot's bid of a mark can be settled, and the game with it, before this player has a turn.
+    if (await isOver(page)) await start();
     // If a partner bids nello there is nothing to play, so this wins the bid itself.
     const thirtyOneOrMore = page.getByRole("button", { name: /^3\d$/ }).first();
     if ((await statusOf(page)).includes("to bid")) {
