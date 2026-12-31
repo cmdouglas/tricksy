@@ -5,6 +5,8 @@ import { api, type NewGame, type Person, type ReviewVisibility, type Visibility 
 import { explain } from "../errors";
 import { Invited, PlayerSearch } from "../game/PlayerSearch";
 import { gameKey, gamesKey } from "../game/queries";
+import { DEFAULT_KIND, kindNamed } from "../games";
+import { useOffered } from "../games/offered";
 import { PageTitle } from "../live/turns";
 import { ruleSetsKey, ruleSetsQuery } from "../rules/queries";
 import { RulesSummary } from "../rules/RulesSummary";
@@ -12,6 +14,7 @@ import styles from "./NewGamePage.module.css";
 
 /** What has been filled in, which goes along to writing a rule set and comes back again. */
 export interface Draft {
+  game: string;
   /** Empty for the default. */
   rules: string;
   visibility: Visibility;
@@ -20,7 +23,13 @@ export interface Draft {
   invites: Person[];
 }
 
-const EMPTY: Draft = { rules: "", visibility: "public", reviews: null, invites: [] };
+const EMPTY: Draft = {
+  game: DEFAULT_KIND,
+  rules: "",
+  visibility: "public",
+  reviews: null,
+  invites: [],
+};
 
 /** The most that the server takes with a new table. More can be invited from the table itself. */
 const MOST_INVITES = 10;
@@ -29,12 +38,15 @@ export function NewGamePage() {
   const { state } = useLocation();
   const [draft, setDraft] = useState<Draft>(state?.draft ?? EMPTY);
   const change = (part: Partial<Draft>) => setDraft((now) => ({ ...now, ...part }));
+  const offered = useOffered();
+  // One that is no longer offered may have been chosen before.
+  const game = offered.includes(draft.game) ? draft.game : DEFAULT_KIND;
   const { rules, visibility, invites } = draft;
   const reviews = draft.reviews ?? (visibility === "invite_only" ? "private" : "public");
 
   const navigate = useNavigate();
   const client = useQueryClient();
-  const ruleSets = useQuery(ruleSetsQuery).data;
+  const ruleSets = useQuery(ruleSetsQuery).data?.filter((set) => set.kind === game);
   // The first is the default. A set may have been deleted since it was chosen.
   const chosen = ruleSets?.find((set) => set.rule_set_id === rules) ?? ruleSets?.[0];
   const create = useMutation({
@@ -51,6 +63,7 @@ export function NewGamePage() {
   function submit(event: FormEvent) {
     event.preventDefault();
     create.mutate({
+      kind: game,
       rule_set_id: chosen?.rule_set_id,
       visibility,
       review_visibility: reviews,
@@ -63,6 +76,19 @@ export function NewGamePage() {
       <PageTitle text="New table" />
       <h1>New table</h1>
       <form onSubmit={submit}>
+        {offered.length > 1 && (
+          <Choice
+            title="Game"
+            name="game"
+            value={game}
+            options={offered.map((kind) => {
+              const { name = kind, about = "" } = kindNamed(kind) ?? {};
+              return [kind, name, about];
+            })}
+            // Rules are for one game only.
+            onChange={(value) => change({ game: value, rules: "" })}
+          />
+        )}
         <div className="field">
           <label htmlFor="rules">House rules</label>
           <select
@@ -79,7 +105,7 @@ export function NewGamePage() {
           </select>
           {chosen && <RulesSummary of={chosen} />}
           <Link
-            to="/rules/new"
+            to={`/rules/new?game=${game}`}
             state={{ draft }}
             // So that the browser's own way back also finds it as it was.
             onClick={() => navigate(".", { replace: true, state: { draft } })}

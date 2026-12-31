@@ -42,6 +42,36 @@
   cursor: grabbing;
   transition: none;
 }
+/* Each card but the last shows only its left side, and with more than one row, only its top. */
+.hand[data-layout="fan"] {
+  --card: clamp(3.9rem, 11cqw, 4.9rem);
+  --columns: var(--held);
+  --step: min(
+    calc(var(--card) + 0.25rem),
+    calc((100cqw - var(--card)) / max(var(--columns) - 1, 1))
+  );
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--step));
+  gap: 0;
+  align-content: start;
+  /* Room for what the last card has over its own column. */
+  padding-right: calc(var(--card) - var(--step));
+}
+.hand[data-layout="fan"] .piece {
+  width: var(--card);
+}
+.hand[data-layout="fan"] .piece[data-unplayable] {
+  /* Not see-through, or the card beneath would show. */
+  opacity: 1;
+  filter: brightness(0.62);
+}
+@container (max-width: 36rem) {
+  .hand[data-layout="fan"][data-many] {
+    --columns: round(up, var(--held) / 2, 1);
+    grid-auto-rows: calc(var(--card) * 0.95);
+    padding-bottom: calc(var(--card) * 0.45);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .piece,
   .hand[data-dragging] .piece {

@@ -64,6 +64,7 @@ export interface Person {
 }
 
 export interface NewGame {
+  kind: string;
   /** Without one, the server's own default. */
   rule_set_id: string | undefined;
   visibility: Visibility;
@@ -89,7 +90,7 @@ export interface Game<Shown extends View = View, Rules = unknown> {
 }
 
 /** Partners sit opposite, so a side goes by its seats. */
-export type BySide = Record<"north_south" | "east_west", number>;
+export type BySide<Each = number> = Record<"north_south" | "east_west", Each>;
 
 /** What one player may see of a game: the output of `project()` in its engine. */
 export interface View {
@@ -225,11 +226,11 @@ export const api = {
   /** By somebody at the table, or by the person invited, to decline. */
   removeInvite: (id: string, playerId: string) =>
     request<void>("DELETE", `${gamePath(id)}/invites/${encodeURIComponent(playerId)}`),
-  ruleChoices: () => request<unknown>("GET", "/house-rules"),
+  ruleChoices: (kind: string) => request<unknown>("GET", `/house-rules?kind=${kind}`),
   ruleSets: () =>
     request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) => r.rule_sets),
-  createRuleSet: (name: string, house_rules: unknown) =>
-    request<RuleSet>("POST", "/players/me/rule-sets", { name, house_rules }),
+  createRuleSet: (kind: string, name: string, house_rules: unknown) =>
+    request<RuleSet>("POST", "/players/me/rule-sets", { kind, name, house_rules }),
   replaceRuleSet: (id: string, name: string, house_rules: unknown) =>
     request<RuleSet>("PUT", ruleSetPath(id), { name, house_rules }),
   deleteRuleSet: (id: string) => request<void>("DELETE", ruleSetPath(id)),

@@ -19,8 +19,8 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, DESIGN.md §15), which can be played through the API and the CLI, but not yet on
-the website, nor by bots. The AWS stack in `infra/`, website included, is written but has never been deployed.
+game, spades (Phase 9, DESIGN.md §15), which people can play but bots cannot, and which the
+website offers only after `?spades=on`. The AWS stack in `infra/`, website included, is written but has never been deployed.
 
 ## Layout
 
@@ -122,10 +122,13 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - In the CLI, what differs between games is in `cli/kinds/`, one more table by `kind`. All their house-rule flags
   share a parser, so no two games may use the same flag.
 - Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/games/texas42/Tile.tsx`
-  works out which tiles are trumps and count, but only to colour them.) The CLI may not import
+  works out which tiles are trumps and count, but only to colour them, and `spades/cards.ts` which cards are spades,
+  but only to sort them.) The CLI may not import
   the engine, storage or boto3, so its small name tables are deliberate copies.
 - On the website, what differs between games is in `web/src/games/<kind>/`, found with `kindNamed()`. Everything else, `web/src/game/`
   included, serves any game: it is given what to draw and say, and a lint rule stops it importing from one.
+- Which games the website offers is up to `web/src/games/offered.ts` alone. Do not check it where a game is shown: a
+  link or an invitation to a table of spades must work with the switch off.
 - The website calls itself "The Tricks Parlor" (`tricksparlor.com`). Tricksy is the project, the CLI and the
   AWS stack, so do not show that name on a page.
 - An open game is refreshed by `fetchUpdates` in `queries.ts`, together with the list of games. Do not poll it by

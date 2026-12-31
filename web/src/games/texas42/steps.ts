@@ -1,17 +1,9 @@
-/**
- * What happened between two views of a game, one move at a time.
- *
- * Several players can move between two polls. Every move is still in the later view, or in its
- * `last_hand` if the hand has ended since, so the views in between can be put back together. They are
- * for looking at only: none but the last has any legal moves.
- */
+/** What happened between two views of a game of 42. See `game/steps.ts`. */
 
+import { cutShort, stepsBetween as stepsOf } from "../../game/steps";
 import type { Bid, Trick, View } from "./types";
 
-/** More than this and the player has been away. Show them where the game is now. */
-const MOST = 12;
-
-/** A hand as a list of things that happened, in order: bids, then trump, then plays. */
+/** A hand: bids, then trump, then plays. */
 interface Hand {
   dealer: number | null;
   bids: Bid[];
@@ -26,36 +18,8 @@ interface Hand {
   to_act: number | null;
 }
 
-/** The views to show after `before`, in turn. The last is always `after` itself. */
-export function stepsBetween(before: View, after: View): View[] {
-  const steps = [...between(before, after), after];
-  return steps.length > MOST ? [after] : steps;
-}
-
-function between(before: View, after: View): View[] {
-  const seen = handIn(before);
-  if (!seen) return [];
-  const now = handIn(after);
-
-  if (same(before.last_hand, after.last_hand)) {
-    if (!now || !continues(seen, now)) return [];
-    return range(lengthOf(seen) + 1, lengthOf(now)).map((count) => viewAt(now, count, before));
-  }
-
-  // The hand has ended, so its last moves come first. If this is not that hand, a whole one has
-  // been missed.
-  const last = after.last_hand && {
-    ...after.last_hand,
-    tricks: after.last_hand.completed_tricks,
-    to_act: null,
-    named: true,
-  };
-  if (!last || !continues(seen, last)) return [];
-  return [
-    ...range(lengthOf(seen) + 1, lengthOf(last) + 1).map((count) => viewAt(last, count, before)),
-    ...(now ? range(0, lengthOf(now)).map((count) => viewAt(now, count, dealt(after, now))) : []),
-  ];
-}
+export const stepsBetween = (before: View, after: View): View[] =>
+  stepsOf(before, after, { current: handIn, last: lastIn, events: eventsIn, viewAt, dealt });
 
 function handIn(view: View): Hand | null {
   if (!view.hand) return null;
@@ -67,18 +31,17 @@ function handIn(view: View): Hand | null {
   };
 }
 
+const lastIn = ({ last_hand: last }: View): Hand | null =>
+  last && { ...last, tricks: last.completed_tricks, to_act: null, named: true };
+
 const playsOf = (hand: Hand) => hand.tricks.flatMap((trick) => trick.plays);
 
-const lengthOf = (hand: Hand) => hand.bids.length + (hand.named ? 1 : 0) + playsOf(hand).length;
-
-function continues(earlier: Hand, later: Hand): boolean {
-  const plays = playsOf(earlier);
-  return (
-    earlier.dealer === later.dealer &&
-    same(earlier.bids, later.bids.slice(0, earlier.bids.length)) &&
-    same(plays, playsOf(later).slice(0, plays.length))
-  );
-}
+const eventsIn = (hand: Hand) => [
+  hand.dealer,
+  ...hand.bids,
+  ...(hand.named ? ["named"] : []),
+  ...playsOf(hand),
+];
 
 /** `view` before anything was played in its hand, with the tiles the player has played put back. */
 function dealt(view: View, hand: Hand): View {
@@ -97,18 +60,7 @@ function viewAt(hand: Hand, count: number, base: View): View {
   const naming = auctionOver && hand.named && count === hand.bids.length;
   const played = auctionOver && !naming ? count - hand.bids.length - 1 : 0;
 
-  const tricks: Trick[] = [];
-  let left = played;
-  for (const trick of hand.tricks) {
-    if (left <= 0) break;
-    const whole = trick.winner !== null && left >= trick.plays.length;
-    tricks.push(
-      whole ? trick : { ...trick, plays: trick.plays.slice(0, left), winner: null, points: null },
-    );
-    left -= trick.plays.length;
-  }
-  const current = tricks.at(-1)?.winner === null ? tricks.pop() : undefined;
-
+  const { completed, current } = cutShort(hand.tricks, played);
   const plays = playsOf(hand);
   const gone = new Set(plays.slice(0, played).map((play) => play.domino));
   const next = auctionOver ? plays[played] : hand.bids[count];
@@ -130,13 +82,13 @@ function viewAt(hand: Hand, count: number, base: View): View {
     points_needed: auctionOver && !unsaid ? hand.points_needed : null,
     trump: naming || !auctionOver ? null : hand.trump,
     hand: base.hand?.filter((domino) => !gone.has(domino)) ?? null,
-    current_trick: current ?? { plays: [], declared_suit: null, winner: null, points: null },
-    completed_tricks: tricks,
+    current_trick: (current && { ...current, points: null }) ?? {
+      plays: [],
+      declared_suit: null,
+      winner: null,
+      points: null,
+    },
+    completed_tricks: completed,
     legal_moves: [],
   };
 }
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-const range = (from: number, to: number) =>
-  Array.from({ length: Math.max(0, to - from) }, (_, index) => from + index);

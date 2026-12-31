@@ -70,19 +70,20 @@
   outline-color: var(--brass);
 }
 .trick {
+  --place: calc(var(--piece, 2.7rem) + 0.15rem);
   position: relative;
   display: grid;
   grid-template:
     ". top ." 2.85rem
     "left top right" 2.85rem
     "left bottom right" 2.85rem
-    ". bottom ." 2.85rem / 2.85rem 2.85rem 2.85rem;
+    ". bottom ." 2.85rem / var(--place) var(--place) var(--place);
   gap: 0 0.5rem;
   justify-items: center;
   align-items: center;
 }
 .trick > div {
-  width: 2.7rem;
+  width: var(--piece, 2.7rem);
   animation: land 180ms ease-out;
 }
 @keyframes land {

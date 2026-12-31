@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -41,15 +42,19 @@ interface Drag {
 /** Whether a tile that can be played is being dragged, and whether letting go now would play it. */
 export type Aim = "ready" | "over" | null;
 
-interface Props {
+export interface HandProps {
   /** Tells this hand from those in the player's other games. */
   game: string;
   hand: readonly string[];
   /** What one of the pieces in it is called: "tile". */
   noun: string;
   draw: (piece: string) => ReactNode;
+  /** Names a piece for a screen reader, if not by the name that the server has for it. */
+  say?: ((piece: string) => string) | undefined;
   /** If a piece can be turned round. */
-  turned?: Turned;
+  turned?: Turned | undefined;
+  /** A "fan" is for many cards: they overlap, and take two rows where there is little room. */
+  layout?: "row" | "fan" | undefined;
   playable: ReadonlySet<string>;
   picked: string | undefined;
   busy: boolean;
@@ -62,12 +67,12 @@ interface Props {
 }
 
 /**
- * The player's tiles, or cards: "piece" is either. Pressing one picks it, if it can be played, and dragging it to the middle of the
- * table plays it. At any time they can be dragged into another order, and turned round with a
- * double-click.
+ * The player's tiles, or cards: "piece" is either. Pressing one picks it, if it can be played, and
+ * dragging it to the middle of the table plays it. At any time they can be dragged into another
+ * order, and tiles turned round with a double-click.
  */
-export function Hand(props: Props) {
-  const { game, hand, noun, draw, turned, playable, picked, busy } = props;
+export function Hand(props: HandProps) {
+  const { game, hand, noun, draw, say, turned, layout = "row", playable, picked, busy } = props;
   const { onPick, middle, onAim, onDrop } = props;
   const [shown, save] = useArrangement(game, hand, turned);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -76,8 +81,8 @@ export function Hand(props: Props) {
   const wasDragged = useRef(false);
   const lastPress = useRef({ piece: "", at: 0 });
 
-  const layout = shown.join(" ");
-  const live = drag?.hand === layout ? drag : null;
+  const order = shown.join(" ");
+  const live = drag?.hand === order ? drag : null;
   /** The server's name for a piece, whichever way round the player has it. */
   const nameOf = (piece: string) => (hand.includes(piece) || !turned ? piece : turned(piece));
   const tileAt = (index: number) => row.current?.children[index] as HTMLElement | undefined;
@@ -125,7 +130,7 @@ export function Hand(props: Props) {
     const from = live?.from ?? index;
     const isOverMiddle = isInside(middle.current, event);
     const to = isOverMiddle ? from : nearest(places, from, by);
-    setDrag({ hand: layout, from, to, by, places, isOverMiddle, isPlayed: false });
+    setDrag({ hand: order, from, to, by, places, isOverMiddle, isPlayed: false });
   }
 
   function onPointerUp() {
@@ -182,6 +187,10 @@ export function Hand(props: Props) {
         aria-label={`${capital(noun)}s`}
         aria-describedby="arranging"
         className={styles.hand}
+        data-layout={layout}
+        // More than fit in one row of a phone with room to press each.
+        data-many={shown.length > 7 || undefined}
+        style={{ "--held": shown.length } as CSSProperties}
         data-dragging={live !== null || undefined}
       >
         {shown.map((held, index) => {
@@ -193,7 +202,7 @@ export function Hand(props: Props) {
               type="button"
               className={styles.piece}
               style={live ? { translate: `${x}px ${y}px` } : undefined}
-              aria-label={piece}
+              aria-label={say?.(piece) ?? piece}
               aria-pressed={piece === picked}
               aria-disabled={!canPlay(piece)}
               data-unplayable={(playable.size > 0 && !playable.has(piece)) || undefined}

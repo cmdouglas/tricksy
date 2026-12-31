@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Game, type Person } from "../api";
+import { labelOf } from "../games";
 import { RulesSummary } from "../rules/RulesSummary";
 import { meQuery } from "../session";
 import styles from "./Lobby.module.css";
@@ -12,6 +13,7 @@ import { explainRefusal, SEATS } from "./words";
 export function Lobby({ game }: { game: Game }) {
   const me = useQuery(meQuery).data;
   const id = game.game_id;
+  const label = labelOf(game.kind);
   const join = useChange(id, (seat: number) => api.join(id, seat));
   const addBots = useChange(id, async (seats: number[]) => {
     let latest = game;
@@ -28,7 +30,7 @@ export function Lobby({ game }: { game: Game }) {
   return (
     <div className={styles.page}>
       <h1>
-        Table <span className="code">{game.game_id}</span>
+        {label ? `${label} table` : "Table"} <span className="code">{game.game_id}</span>
       </h1>
       <p>
         {seated

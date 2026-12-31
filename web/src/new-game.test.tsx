@@ -24,7 +24,7 @@ function visit(path: string, answers: Record<string, Answer> = {}) {
     "GET /api/players/me": ALICE,
     "GET /api/players/me/games": NO_GAMES,
     "GET /api/players/me/rule-sets": listed(MINE),
-    "GET /api/house-rules": [200, { most_marks_to_win: 99, contracts: [] }],
+    "GET /api/house-rules?kind=texas42": [200, { most_marks_to_win: 99, contracts: [] }],
     "POST /api/games": [500, {}],
     [SEARCH]: [200, { players: [BOB, BOBBY] }],
     ...answers,
@@ -32,7 +32,13 @@ function visit(path: string, answers: Record<string, Answer> = {}) {
   return { user: open(path), ...server };
 }
 
-const USUAL = { seat: 0, visibility: "public", review_visibility: "public", invites: [] };
+const USUAL = {
+  kind: "texas42",
+  seat: 0,
+  visibility: "public",
+  review_visibility: "public",
+  invites: [],
+};
 const refused: Answer = [500, {}];
 
 test.each([

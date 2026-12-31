@@ -26,6 +26,8 @@ export interface FeltProps {
   /** Whether everybody has played to `trick`. */
   isOver: boolean;
   draw: (piece: string) => ReactNode;
+  /** Names a piece, if not by the name that the server has for it. */
+  say?: ((piece: string) => string) | undefined;
   /** Something to say beside the trick. */
   note?: ReactNode;
   middle?: RefObject<HTMLDivElement | null>;
@@ -83,6 +85,7 @@ function TrickOnTable({
   view,
   name,
   draw,
+  say = (piece) => piece,
   note,
 }: Omit<FeltProps, "trick" | "game"> & { trick: ShownTrick }) {
   const pieces = useRef<HTMLDivElement>(null);
@@ -116,7 +119,7 @@ function TrickOnTable({
           data-place={placeOf(seat, view)}
           data-won={(isOver && seat === trick.winner) || undefined}
           role="img"
-          aria-label={`${atStart(name(seat))} played ${piece}`}
+          aria-label={`${atStart(name(seat))} played ${say(piece)}`}
         >
           {draw(piece)}
         </div>

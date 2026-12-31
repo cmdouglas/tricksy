@@ -1,4 +1,6 @@
 .turn {
+  /* So that a hand of cards can be laid out to fit. */
+  container-type: inline-size;
   display: grid;
   gap: 1rem;
   justify-items: center;

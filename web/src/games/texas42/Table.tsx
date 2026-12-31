@@ -1,16 +1,14 @@
-import { type ReactNode, useRef, useState } from "react";
-import { Link } from "react-router";
-import { api, type BySide } from "../../api";
+import type { ReactNode } from "react";
+import type { BySide } from "../../api";
 import { Felt, type FeltProps, type ShownTrick } from "../../game/Felt";
-import type { Aim } from "../../game/Hand";
-import { useChange } from "../../game/queries";
+import styles from "../../game/Table.module.css";
+import { GameOver, TablePage } from "../../game/TablePage";
 import { Tricks } from "../../game/Tricks";
-import { atStart, explainRefusal, namer, otherSide, sideOf } from "../../game/words";
-import styles from "./Table.module.css";
+import { atStart, namer, otherSide, sideOf } from "../../game/words";
 import { Tally, TallySwitch } from "./Tally";
 import { HighlightSwitches, isTrump, Tile, Trumps } from "./Tile";
 import { Turn } from "./Turn";
-import type { FinishedHand, Game, Move, Trick, View } from "./types";
+import type { FinishedHand, Game, Trick, View } from "./types";
 import {
   bidName,
   contractName,
@@ -23,63 +21,31 @@ import {
 
 /** A game in play, or just over, as the player in `view.seat` sees it. */
 export function Table({ game, view }: { game: Game; view: View }) {
-  const id = game.game_id;
-  const move = useChange(id, (input: { version: number; move: Move }) =>
-    api.move(id, input.version, input.move),
-  );
-  const middle = useRef<HTMLDivElement>(null);
-  const [aim, setAim] = useState<Aim>(null);
   const name = namer(game, view.seat);
-  const version = game.version ?? 0;
   const trumpsWhen = (trump: number | null) => (domino: string) =>
     isTrump(domino, trump, game.house_rules);
-
+  const [us, them] = [sideOf(view.seat), otherSide(sideOf(view.seat))];
   return (
     <Trumps value={trumpsWhen(view.trump)}>
-      <div className={styles.page}>
-        <h1 className="visually-hidden">Game {id}</h1>
-        <Score game={game} view={view} name={name} />
-        {view.phase === "GAME_OVER" ? (
-          <GameOver view={view} />
-        ) : (
-          <HandOnFelt game={game} view={view} name={name} middle={middle} aim={aim} />
-        )}
-        {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
-          <Trumps value={trumpsWhen(view.last_hand.trump)}>
-            <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
-          </Trumps>
-        )}
-        {move.error && (
-          <p role="alert" className={styles.refusal}>
-            {explainRefusal(move.error)}
-          </p>
-        )}
-        {view.phase !== "GAME_OVER" && (
-          <Turn
-            key={id}
-            game={id}
-            version={version}
-            view={view}
-            name={name}
-            busy={move.isPending}
-            middle={middle}
-            onAim={setAim}
-            onMove={(chosen) =>
-              move.mutateAsync({ version, move: chosen }).then(
-                () => true,
-                () => false,
-              )
-            }
-          />
-        )}
-        <Switches />
-        {view.completed_tricks.length > 0 && (
-          <details className={styles.tricks}>
-            <summary>Tricks so far</summary>
-            <Tricks tricks={view.completed_tricks.map(shownTrick)} name={name} draw={drawTile} />
-          </details>
-        )}
-      </div>
+      <TablePage
+        game={game}
+        view={view}
+        score={<Score game={game} view={view} name={name} />}
+        felt={(at) => <HandOnFelt game={game} view={view} name={name} {...at} />}
+        ending={<GameOver ours={view.marks[us]} theirs={view.marks[them]} scoreName={marks} />}
+        lastHand={
+          view.last_hand && (
+            <Trumps value={trumpsWhen(view.last_hand.trump)}>
+              <LastHand hand={view.last_hand} mySeat={view.seat} name={name} />
+            </Trumps>
+          )
+        }
+        turn={(props) => <Turn key={game.game_id} {...props} view={view} name={name} />}
+        switches={<Switches />}
+        tricks={
+          <Tricks tricks={view.completed_tricks.map(shownTrick)} name={name} draw={drawTile} />
+        }
+      />
     </Trumps>
   );
 }
@@ -234,26 +200,5 @@ function LastHand({ hand, mySeat, name }: { hand: FinishedHand; mySeat: number }
       <summary>Last hand: {resultOf(hand, name, takes)}</summary>
       <Tricks tricks={hand.completed_tricks.map(shownTrick)} name={name} draw={drawTile} />
     </details>
-  );
-}
-
-function GameOver({ view }: { view: View }) {
-  const us = sideOf(view.seat);
-  const [ours, theirs] = [view.marks[us], view.marks[otherSide(us)]];
-  return (
-    <div className={`panel ${styles.over}`}>
-      <h2>{ours > theirs ? "You won" : "You lost"}</h2>
-      <p>
-        {marks(ours)} to {theirs}.
-      </p>
-      <p>
-        <Link to="review" className="button">
-          Review the game
-        </Link>
-      </p>
-      <p>
-        <Link to="/">Go to your games</Link>
-      </p>
-    </div>
   );
 }

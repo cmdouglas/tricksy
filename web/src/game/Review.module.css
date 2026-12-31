@@ -66,11 +66,11 @@
 }
 .own .held {
   gap: clamp(0.25rem, 1.5vw, 0.6rem);
-  min-height: 7.2rem;
+  min-height: var(--own-height, 7.2rem);
   margin: 0;
 }
 .own .held > * {
-  width: clamp(2.6rem, 11.5vw, 3.6rem);
+  width: var(--own-piece, clamp(2.6rem, 11.5vw, 3.6rem));
 }
 .own .held > [data-played] {
   border-radius: 0.5rem;
@@ -78,7 +78,7 @@
 }
 .sideName {
   display: inline-block;
-  max-width: 8rem;
+  max-width: var(--side-name, 8rem);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;

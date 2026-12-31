@@ -32,7 +32,7 @@ const MINE: RuleSet = {
   house_rules: { ...RULES, contract_options: { plunge: { minimum_marks: 5 } }, marks_to_win: 3 },
   prebuilt: false,
 };
-/** For a game that the site does not show yet, so in no list on it. */
+/** For a game that is only offered to those who ask for it. */
 const SPADES = { ...DEFAULT, rule_set_id: "spades-default", name: "Spades", kind: "spades" };
 const marks = { default: 1, minimum: 1, maximum: 7 };
 const doubles = { default: 4, minimum: 0, maximum: 7 };
@@ -62,7 +62,7 @@ function visit(path: string, answers: Parameters<typeof serve>[0] = {}) {
     "GET /api/players/me": ALICE,
     "GET /api/players/me/games": NO_GAMES,
     "GET /api/players/me/rule-sets": listed(MINE),
-    "GET /api/house-rules": CHOICES,
+    "GET /api/house-rules?kind=texas42": CHOICES,
     ...answers,
   });
   return { user: open(path), ...server };
@@ -106,6 +106,7 @@ test("a new rule set starts as the default, and says only what differs from it",
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("heading", { name: "M" })).toBeTruthy();
   expect(sent.find((s) => s.call.startsWith("POST"))?.body).toEqual({
+    kind: "texas42",
     name: "Mondays",
     house_rules: {
       enabled_contracts: ["plunge", "sevens", "standard"],

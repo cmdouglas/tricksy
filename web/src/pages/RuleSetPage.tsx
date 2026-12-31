@@ -5,7 +5,7 @@ import { api, type RuleSet } from "../api";
 import { Field } from "../components/Field";
 import { Problem } from "../components/Problem";
 import { explain } from "../errors";
-import { kindNamed } from "../games";
+import { DEFAULT_KIND, kindNamed, labelOf } from "../games";
 import type { Kind } from "../games/kind";
 import { PageTitle } from "../live/turns";
 import { ruleChoicesQuery, ruleSetsKey, ruleSetsQuery } from "../rules/queries";
@@ -17,17 +17,21 @@ export function RuleSetPage() {
   const { id } = useParams();
   const [search] = useSearchParams();
   const sets = useQuery(ruleSetsQuery);
-  const choices = useQuery(ruleChoicesQuery);
-  if (!sets.data || !choices.data) {
+  const from = id ?? search.get("from");
+  const game = search.get("game") ?? DEFAULT_KIND;
+  // The first is the default.
+  const start = sets.data?.find((set) => (from ? set.rule_set_id === from : set.kind === game));
+  const choices = useQuery({
+    ...ruleChoicesQuery(start?.kind ?? game),
+    enabled: start !== undefined,
+  });
+  if (!sets.data || (start && !choices.data)) {
     const failed = [sets, choices].filter((query) => query.isError);
     return failed.length > 0 ? (
       <Problem onRetry={() => failed.map((query) => query.refetch())} />
     ) : null;
   }
 
-  const from = id ?? search.get("from");
-  // The first is the default.
-  const start = from ? sets.data.find((set) => set.rule_set_id === from) : sets.data[0];
   const kind = start && kindNamed(start.kind);
   if (!kind) {
     return (
@@ -48,7 +52,7 @@ export function RuleSetPage() {
       start={start}
       editing={id !== undefined}
       name={id ? start.name : from ? `Copy of ${start.name}`.slice(0, NAME_LENGTH) : ""}
-      others={sets.data.filter((set) => set.rule_set_id !== id)}
+      others={sets.data.filter((set) => set.kind === start.kind && set.rule_set_id !== id)}
       choices={choices.data}
       kind={kind}
     />
@@ -75,7 +79,7 @@ function RuleSetForm(props: {
     mutationFn: (given: unknown) =>
       editing
         ? api.replaceRuleSet(start.rule_set_id, name.trim(), given)
-        : api.createRuleSet(name.trim(), given),
+        : api.createRuleSet(start.kind, name.trim(), given),
     onSuccess: () => client.invalidateQueries({ queryKey: ruleSetsKey }),
   });
 
@@ -90,7 +94,8 @@ function RuleSetForm(props: {
     });
   }
 
-  const title = editing ? "Change a rule set" : "New rule set";
+  const label = labelOf(start.kind);
+  const title = `${editing ? "Change a" : "New"} rule set${label ? ` for ${label}` : ""}`;
   const isTaken = others.some((set) => set.name.toLowerCase() === name.trim().toLowerCase());
   return (
     <div className={`panel ${styles.page}`}>

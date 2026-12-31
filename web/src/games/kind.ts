@@ -9,6 +9,9 @@ import type { News } from "../game/news";
  * These are methods rather than properties because only then may a game ask for its own types.
  */
 export interface Kind {
+  name: string;
+  /** For somebody choosing what to play. */
+  about: string;
   /** A game in play, or just over. */
   Table(props: { game: Game; view: View }): ReactNode;
   /** A finished game, to look back through. */
@@ -19,7 +22,7 @@ export interface Kind {
   /** The house rules that those fields say. */
   readRules(form: FormData, choices: unknown): unknown;
   /** The views to show after `before`, in turn, ending with `after`: one for each move between. */
-  stepsBetween(before: View, after: View): View[];
+  stepsBetween(before: View, after: View, game: Pick<Game, "house_rules">): View[];
   /** What is worth announcing as one of those steps becomes the next. */
   newsBetween(before: View, after: View, game: Pick<Game, "seats">): News | null;
   /** A side's score with its unit: "3 marks". */

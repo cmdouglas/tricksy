@@ -1,0 +1,52 @@
+.card {
+  display: block;
+  color: var(--ink);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+}
+.card[data-red] {
+  color: var(--red-suit);
+}
+.face {
+  fill: var(--tile);
+  stroke: var(--tile-edge);
+}
+.back {
+  fill: var(--link);
+}
+.shape {
+  fill: currentColor;
+}
+.shape[data-outline] {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.rank {
+  fill: currentColor;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 600;
+}
+.rank[data-wide] {
+  letter-spacing: -0.1em;
+}
+.card[data-small] .rank {
+  font-size: 34px;
+}
+.word {
+  fill: currentColor;
+  font-family: var(--display);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.card[data-small] .word {
+  font-size: 19px;
+}
+.wild circle {
+  fill: var(--trump);
+  stroke: var(--trump-edge);
+}
+.wild {
+  color: var(--ink);
+}

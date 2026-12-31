@@ -2,6 +2,7 @@ import {
   type Browser,
   type BrowserContextOptions,
   expect,
+  type Locator,
   type Page,
   type TestInfo,
 } from "@playwright/test";
@@ -112,4 +113,35 @@ export async function expectTrickToBeMine(page: Page) {
 export async function expectToFit(page: Page) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(over, "nothing runs off the side").toBeLessThanOrEqual(0);
+}
+
+export async function middleOf(tile: Locator) {
+  const box = await tile.boundingBox();
+  if (!box) throw new Error("the tile is not on the page");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** A finger that works like Playwright's mouse, which has no touch that drags. */
+export async function touch(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  let [x, y, isDown] = [0, 0, false];
+  const send = (type: "touchStart" | "touchMove" | "touchEnd") =>
+    browser.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+  return {
+    move: async (toX: number, toY: number) => {
+      [x, y] = [toX, toY];
+      if (isDown) await send("touchMove");
+    },
+    down: async () => {
+      isDown = true;
+      await send("touchStart");
+    },
+    up: async () => {
+      isDown = false;
+      await send("touchEnd");
+    },
+  };
 }

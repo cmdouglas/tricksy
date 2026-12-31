@@ -30,6 +30,11 @@ def test_a_game_the_server_can_play_is_in_every_table(table: Mapping[str, Any]) 
     assert table.keys() == ENGINES.keys()
 
 
+def test_the_website_shows_every_game_the_server_can_play() -> None:
+    games = _ROOT.parents[1] / "web/src/games"
+    assert {path.parent.name for path in games.glob("*/index.ts")} == ENGINES.keys()
+
+
 def test_only_the_games_named_here_have_no_bots() -> None:
     """Their tables refuse them. Nothing else would say that a game had been forgotten."""
     assert ENGINES.keys() - BOTS.keys() == {"spades"}  # until ROADMAP.md 9.7

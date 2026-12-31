@@ -10,8 +10,9 @@ export const ruleSetsQuery = queryOptions({
   queryFn: async () => (await api.ruleSets()).filter((set) => kindNamed(set.kind)),
 });
 
-export const ruleChoicesQuery = queryOptions({
-  queryKey: ["rule-choices"],
-  queryFn: api.ruleChoices,
-  staleTime: Number.POSITIVE_INFINITY,
-});
+export const ruleChoicesQuery = (kind: string) =>
+  queryOptions({
+    queryKey: ["rule-choices", kind],
+    queryFn: () => api.ruleChoices(kind),
+    staleTime: Number.POSITIVE_INFINITY,
+  });

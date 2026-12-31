@@ -63,7 +63,9 @@ function reduce(kind: Kind, state: Playback, event: Event): Playback {
       const { game } = event;
       if (!latest.view || !game.view) return { shown: game, next: [], held: 0, news: null };
       if ((game.version ?? 0) <= (latest.version ?? 0)) return state;
-      const steps = kind.stepsBetween(latest.view, game.view).map((view) => ({ ...game, view }));
+      const steps = kind
+        .stepsBetween(latest.view, game.view, game)
+        .map((view) => ({ ...game, view }));
       const [first, ...rest] = steps;
       return state.held || state.next.length || !first
         ? { ...state, next: [...state.next, ...steps] }
