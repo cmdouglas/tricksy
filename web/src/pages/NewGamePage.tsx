@@ -77,7 +77,7 @@ export function NewGamePage() {
               </option>
             )) ?? <option value="">Default rules</option>}
           </select>
-          {chosen && <RulesSummary rules={chosen.house_rules} />}
+          {chosen && <RulesSummary of={chosen} />}
           <Link
             to="/rules/new"
             state={{ draft }}

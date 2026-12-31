@@ -76,7 +76,7 @@ export function Lobby({ game }: { game: Game }) {
       {seated && <Ask game={game} />}
       <section>
         <h2>This table's rules</h2>
-        <RulesSummary rules={game.house_rules} />
+        <RulesSummary of={game} />
         <p>
           {game.review_visibility === "private"
             ? "Once the game is finished, only its players can review it."

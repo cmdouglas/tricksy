@@ -139,7 +139,10 @@ test("two people join by link and each sees the other's moves", async ({
         name: new RegExp(`${person.name} .*${domino}`, "i"),
         includeHidden: true,
       });
-      await expect(theirs.or(person.other.getByText(/^You (won|lost)$/)).first()).toBeAttached();
+      // Their page asks every few seconds, and a busy server can be slow to answer.
+      await expect(theirs.or(person.other.getByText(/^You (won|lost)$/)).first()).toBeAttached({
+        timeout: 15_000,
+      });
       seen += 1;
     }
     await page.waitForTimeout(100);

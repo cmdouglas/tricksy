@@ -1,34 +1,19 @@
-/** Names for what the API numbers. The CLI keeps its own copy too (DESIGN.md §7). */
+/** Names for what the API numbers, the same in every game. The CLI has its own copy (DESIGN.md §7). */
 
-import type { Bid, FinishedHand, Game, Marks } from "../api";
+import type { BySide, Game } from "../api";
 import { capital, explain } from "../errors";
 
 export { capital };
 
 export const SEATS = ["North", "East", "South", "West"] as const;
 
-const SUITS = ["blanks", "aces", "deuces", "treys", "fours", "fives", "sixes", "doubles"];
-
-export const suitName = (suit: number) => SUITS[suit] ?? String(suit);
-
-export const trumpName = (trump: number | null) => (trump === null ? "no trump" : suitName(trump));
-
-export const contractName = (contract: string) => contract.replaceAll("_", " ");
-
-export const marks = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
-
 export const points = (count: number) => `${count} ${count === 1 ? "point" : "points"}`;
 
-/** "pass", "32", "2 marks", or "plunge, 4 marks", which had to be named to be agreed. */
-export function bidName(bid: Omit<Bid, "seat">): string {
-  if (bid.marks === null) return bid.points === null ? "pass" : String(bid.points);
-  return bid.contract ? `${contractName(bid.contract)}, ${marks(bid.marks)}` : marks(bid.marks);
-}
-
 /** Partners sit opposite. */
-export const sideOf = (seat: number): keyof Marks => (seat % 2 === 0 ? "north_south" : "east_west");
+export const sideOf = (seat: number): keyof BySide =>
+  seat % 2 === 0 ? "north_south" : "east_west";
 
-export const otherSide = (side: keyof Marks): keyof Marks =>
+export const otherSide = (side: keyof BySide): keyof BySide =>
   side === "north_south" ? "east_west" : "north_south";
 
 /** Names a seat's player as the one reading would: `you` for themselves. */
@@ -41,32 +26,6 @@ export function namer(game: Pick<Game, "seats">, mySeat: number) {
 
 /** For a name that starts a sentence. A username is left as its owner wrote it. */
 export const atStart = (name: string) => (name === "you" ? "You" : name);
-
-/** The contract being played, if it is a special one that the bid did not name. */
-export const unnamedContract = (bid: Bid, contract: string | null) =>
-  contract === null || contract === "standard" || bid.contract ? null : contractName(contract);
-
-/** "fives trump", "nello", or "splash, fives trump". */
-function playedAs({ high_bid, contract, trump }: FinishedHand): string {
-  const parts = [unnamedContract(high_bid, contract), trump !== null && `${suitName(trump)} trump`];
-  return parts.filter(Boolean).join(", ") || "no trump";
-}
-
-/** "You bid 32 with fives trump and made it. Your side takes 1 mark." */
-export function resultOf(
-  hand: FinishedHand,
-  name: (seat: number) => string,
-  /** The side with its verb: "Your side takes". */
-  takes: (side: keyof Marks) => string,
-) {
-  const declaring = sideOf(hand.declarer);
-  const winner = hand.marks_won[declaring] > 0 ? declaring : otherSide(declaring);
-  const outcome = winner === declaring ? "made it" : "went set";
-  return (
-    `${atStart(name(hand.declarer))} bid ${bidName(hand.high_bid)} with ${playedAs(hand)} and ${outcome}. ` +
-    `${takes(winner)} ${marks(hand.marks_won[winner])}.`
-  );
-}
 
 export const explainRefusal = (error: Error) =>
   explain(error, {

@@ -1,21 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useParams } from "react-router";
-import { ApiError, type Game, TEXAS42 } from "../api";
+import { ApiError, type Game } from "../api";
 import { Problem } from "../components/Problem";
 import { Announcement } from "../game/Announcement";
 import { Lobby } from "../game/Lobby";
 import { NotShown } from "../game/NotShown";
 import { usePlayback } from "../game/playback";
 import { gameQuery, reviewQuery } from "../game/queries";
-import { Table } from "../game/Table";
+import { kindNamed } from "../games";
+import type { Kind } from "../games/kind";
 import { isMyTurn, PageTitle, useDingOnTurn } from "../live/turns";
 
 export function GamePage() {
   const { id = "" } = useParams();
   const game = useQuery(gameQuery(id));
-  if (game.data && game.data.kind !== TEXAS42) return <NotShown game={game.data} />;
-  return game.data ? (
-    <OpenGame key={id} game={game.data} />
+  const kind = game.data && kindNamed(game.data.kind);
+  if (game.data && !kind) return <NotShown game={game.data} />;
+  return game.data && kind ? (
+    <OpenGame key={id} game={game.data} kind={kind} />
   ) : (
     <>
       <PageTitle text={id} />
@@ -24,15 +26,15 @@ export function GamePage() {
   );
 }
 
-function OpenGame({ game }: { game: Game }) {
-  const { shown, news, onSaid } = usePlayback(game);
+function OpenGame({ game, kind }: { game: Game; kind: Kind }) {
+  const { shown, news, onSaid } = usePlayback(game, kind);
   const id = shown.game_id;
   const mine = isMyTurn(shown);
   useDingOnTurn(id, mine, shown.version);
   return (
     <>
       <PageTitle text={id} game={{ id, mine }} />
-      {shown.view ? <Table game={shown} view={shown.view} /> : <Lobby game={shown} />}
+      {shown.view ? <kind.Table game={shown} view={shown.view} /> : <Lobby game={shown} />}
       {news && <Announcement key={news.title} news={news} onDone={onSaid} />}
     </>
   );

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Game, View } from "../api";
-import recorded from "../game/recorded-games.json";
+import recorded from "../games/texas42/recorded-games.json";
+import type { Game, View } from "../games/texas42/types";
 import { ALICE, type Answer, open, serve } from "../test-app";
 import { FakeWorker } from "../test-worker";
 

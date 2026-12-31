@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, type ContractChoice, type HouseRules, type RuleChoices, type RuleSet } from "../api";
+import { api, type RuleSet } from "../api";
 import { Field } from "../components/Field";
 import { Problem } from "../components/Problem";
 import { explain } from "../errors";
+import { kindNamed } from "../games";
+import type { Kind } from "../games/kind";
 import { PageTitle } from "../live/turns";
 import { ruleChoicesQuery, ruleSetsKey, ruleSetsQuery } from "../rules/queries";
-import { CONTRACT_HELP, contractTitle, DECLARED_LEADS, DOUBLES, optionLabel } from "../rules/words";
 import type { Draft } from "./NewGamePage";
 import styles from "./RuleSetPage.module.css";
 
@@ -27,7 +28,8 @@ export function RuleSetPage() {
   const from = id ?? search.get("from");
   // The first is the default.
   const start = from ? sets.data.find((set) => set.rule_set_id === from) : sets.data[0];
-  if (!start) {
+  const kind = start && kindNamed(start.kind);
+  if (!kind) {
     return (
       <div className="panel">
         <PageTitle text="House rules" />
@@ -48,50 +50,29 @@ export function RuleSetPage() {
       name={id ? start.name : from ? `Copy of ${start.name}`.slice(0, NAME_LENGTH) : ""}
       others={sets.data.filter((set) => set.rule_set_id !== id)}
       choices={choices.data}
+      kind={kind}
     />
   );
 }
 
 const NAME_LENGTH = 64;
 
-/** An option's field. No contract's name has a dot in it. */
-const optionField = (contract: string, option: string) => `${contract}.${option}`;
-
-function readRules(form: FormData, { contracts }: RuleChoices): HouseRules {
-  const enabled = contracts.filter((it) => it.required || form.has(it.name));
-  const changed = enabled.map(({ name, options }) => {
-    const values = Object.entries(options)
-      .map(([key, limits]) => [key, Number(form.get(optionField(name, key))), limits.default])
-      .filter(([, value, usual]) => value !== usual);
-    return [name, Object.fromEntries(values)] as const;
-  });
-  return {
-    enabled_contracts: enabled.map((it) => it.name),
-    contract_options: Object.fromEntries(
-      changed.filter(([, options]) => Object.keys(options).length > 0),
-    ),
-    doubles_are_own_suit: form.get("doubles") === "own",
-    allow_declared_lead: form.get("lead") as HouseRules["allow_declared_lead"],
-    marks_to_win: Number(form.get("marks_to_win")),
-  };
-}
-
 function RuleSetForm(props: {
   start: RuleSet;
   editing: boolean;
   name: string;
   others: RuleSet[];
-  choices: RuleChoices;
+  choices: unknown;
+  kind: Kind;
 }) {
-  const { start, editing, others, choices } = props;
-  const rules = start.house_rules;
+  const { start, editing, others, choices, kind } = props;
   const [name, setName] = useState(props.name);
   const client = useQueryClient();
   const navigate = useNavigate();
   // Somebody who came from setting up a table goes back to it, with these rules chosen.
   const draft: Draft | undefined = useLocation().state?.draft;
   const save = useMutation({
-    mutationFn: (given: HouseRules) =>
+    mutationFn: (given: unknown) =>
       editing
         ? api.replaceRuleSet(start.rule_set_id, name.trim(), given)
         : api.createRuleSet(name.trim(), given),
@@ -100,7 +81,7 @@ function RuleSetForm(props: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save.mutate(readRules(new FormData(event.currentTarget), choices), {
+    save.mutate(kind.readRules(new FormData(event.currentTarget), choices), {
       // Not called if they have already gone somewhere else.
       onSuccess: ({ rule_set_id: rules }) =>
         draft
@@ -127,34 +108,7 @@ function RuleSetForm(props: {
           maxLength={NAME_LENGTH}
           autoComplete="off"
         />
-        <Field
-          label="Marks to win"
-          name="marks_to_win"
-          type="number"
-          min={1}
-          max={choices.most_marks_to_win}
-          defaultValue={rules.marks_to_win}
-        />
-        <fieldset className={styles.contracts}>
-          <legend>Special bids</legend>
-          {choices.contracts
-            .filter((contract) => !contract.required)
-            .map((contract) => (
-              <Contract key={contract.name} contract={contract} rules={rules} />
-            ))}
-        </fieldset>
-        <Choice
-          label="Doubles"
-          name="doubles"
-          options={DOUBLES}
-          value={rules.doubles_are_own_suit ? "own" : "high"}
-        />
-        <Choice
-          label="Leading"
-          name="lead"
-          options={DECLARED_LEADS}
-          value={rules.allow_declared_lead}
-        />
+        <kind.RulesFields rules={start.house_rules} choices={choices} />
         {save.error && (
           <p role="alert" className="error">
             {explain(save.error, {
@@ -175,62 +129,6 @@ function RuleSetForm(props: {
           )}
         </div>
       </form>
-    </div>
-  );
-}
-
-function Contract({ contract, rules }: { contract: ContractChoice; rules: HouseRules }) {
-  const { name, options } = contract;
-  const help = useId();
-  const [on, setOn] = useState(rules.enabled_contracts.includes(name));
-  return (
-    <div className={styles.contract}>
-      <label>
-        <input
-          type="checkbox"
-          name={name}
-          checked={on}
-          aria-describedby={help}
-          onChange={(event) => setOn(event.target.checked)}
-        />
-        {contractTitle(name)}
-      </label>
-      <p id={help}>{CONTRACT_HELP[name]}</p>
-      {/* Kept while the contract is off, in case it is turned on again, but not sent. */}
-      <fieldset disabled={!on} hidden={!on} aria-label={contractTitle(name)}>
-        {Object.entries(options).map(([key, limits]) => (
-          <Field
-            key={key}
-            label={optionLabel(key)}
-            name={optionField(name, key)}
-            type="number"
-            min={limits.minimum}
-            max={limits.maximum}
-            defaultValue={rules.contract_options[name]?.[key] ?? limits.default}
-          />
-        ))}
-      </fieldset>
-    </div>
-  );
-}
-
-function Choice(props: {
-  label: string;
-  name: string;
-  options: Record<string, string>;
-  value: string;
-}) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{props.label}</label>
-      <select id={id} name={props.name} defaultValue={props.value}>
-        {Object.entries(props.options).map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

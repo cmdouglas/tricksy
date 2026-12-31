@@ -1,10 +1,11 @@
 /** Tiles in a game, with the count and the trumps highlighted for a player who wants that. */
 
-import { createContext, type ReactNode, useContext } from "react";
-import type { HouseRules } from "../api";
-import { Domino } from "../components/Domino";
-import { type Setting, setting } from "../setting";
+import { createContext, useContext } from "react";
+import { Domino } from "../../components/Domino";
+import { Switch } from "../../game/Switch";
+import { setting } from "../../setting";
 import styles from "./Tile.module.css";
+import type { HouseRules } from "./types";
 
 const COUNT = setting("tricksy.highlight-count", true);
 const TRUMPS = setting("tricksy.highlight-trumps", true);
@@ -13,6 +14,9 @@ const TRUMPS = setting("tricksy.highlight-trumps", true);
 const DOUBLES = 7;
 
 const endsOf = (domino: string) => domino.split("-").map(Number) as [number, number];
+
+/** The same tile the other way round: "4-6" for "6-4". */
+export const turned = (domino: string) => domino.split("-").reverse().join("-");
 
 /** Whether a tile is worth points to whoever takes it: its pips come to five or ten. */
 export function isCount(domino: string): boolean {
@@ -62,33 +66,5 @@ export function HighlightSwitches() {
         <Domino top={3} bottom={2} isTrump={TRUMPS.use()} className={styles.sample} />
       </Switch>
     </div>
-  );
-}
-
-/** Its children show what it is for. */
-export function Switch({
-  of,
-  label,
-  children,
-}: {
-  of: Setting;
-  label: string;
-  children: ReactNode;
-}) {
-  const on = of.use();
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      className={`quiet ${styles.switch}`}
-      onClick={() => of.set(!on)}
-    >
-      {children}
-      {label}
-      <span aria-hidden="true" className={styles.state}>
-        {on ? "on" : "off"}
-      </span>
-    </button>
   );
 }

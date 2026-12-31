@@ -44,7 +44,7 @@ A move's path: `POST /games/{id}/moves` -> `_submit` in `api/app.py` -> the engi
 the bot runner. Every client reads the game through the engine's `project()`.
 
 Each layer has a table of games by `kind`: `ENGINES` (`games/registry.py`), `CODECS` (`storage/codecs/`),
-`KINDS` (`api/kinds/`, and another in `cli/kinds/`) and `BOTS` (`bots/`). What differs between games goes behind those.
+`KINDS` (`api/kinds/`, and others in `cli/kinds/` and `web/src/games/`) and `BOTS` (`bots/`). What differs between games goes behind those.
 
 ## Invariants
 
@@ -121,9 +121,11 @@ By area. Each of these has caught somebody out, or would fail quietly.
 **CLI and website**
 - In the CLI, what differs between games is in `cli/kinds/`, one more table by `kind`. All their house-rule flags
   share a parser, so no two games may use the same flag.
-- Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/game/Tile.tsx`
+- Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/games/texas42/Tile.tsx`
   works out which tiles are trumps and count, but only to colour them.) The CLI may not import
   the engine, storage or boto3, so its small name tables are deliberate copies.
+- On the website, what differs between games is in `web/src/games/<kind>/`, found with `kindNamed()`. Everything else, `web/src/game/`
+  included, serves any game: it is given what to draw and say, and a lint rule stops it importing from one.
 - The website calls itself "The Tricks Parlor" (`tricksparlor.com`). Tricksy is the project, the CLI and the
   AWS stack, so do not show that name on a page.
 - An open game is refreshed by `fetchUpdates` in `queries.ts`, together with the list of games. Do not poll it by
@@ -136,7 +138,7 @@ By area. Each of these has caught somebody out, or would fail quietly.
   must not be remounted by a new version, which would drop a tile being dragged.
 - `infra/website.py` serves the site on AWS and `web/nginx.conf` everywhere else. Change one and the other
   probably needs it too; a test compares only their headers.
-- The rule set form offers what `GET /house-rules` lists. `web/src/rules/words.ts` only names things, and
+- The rule set form offers what `GET /house-rules` lists. `web/src/games/texas42/rule-words.ts` only names things, and
   the page still works for a contract it does not name.
 - A page that an email links to must not use its token until something is pressed: mail scanners open links.
 

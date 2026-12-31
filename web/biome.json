@@ -6,10 +6,40 @@
       "!dist",
       "!test-results",
       "!playwright-report",
-      "!src/game/recorded-games.json",
-      "!src/game/recorded-review.json"
+      "!src/games/texas42/recorded-games.json",
+      "!src/games/texas42/recorded-review.json"
     ]
   },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "linter": { "domains": { "react": "recommended", "test": "recommended" } }
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "linter": {
+    "domains": {
+      "react": "recommended",
+      "test": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/**", "!src/games/**", "!src/**/*.test.ts", "!src/**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/games/*", "**/games/*/**", "!**/games/kind"],
+                    "message": "Ask kindNamed() for what differs between games."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

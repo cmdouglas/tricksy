@@ -6,7 +6,7 @@
  * for looking at only: none but the last has any legal moves.
  */
 
-import type { Bid, Trick, View } from "../api";
+import type { Bid, Trick, View } from "./types";
 
 /** More than this and the player has been away. Show them where the game is now. */
 const MOST = 12;

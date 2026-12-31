@@ -1,31 +1,21 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  api,
-  type FinishedHand,
-  type Game,
-  type Marks,
-  type Move,
-  type Trick,
-  type View,
-} from "../api";
-import { animate } from "./animate";
-import type { Aim } from "./Hand";
-import { useChange } from "./queries";
+import { api, type BySide } from "../../api";
+import { Felt, type FeltProps, type ShownTrick } from "../../game/Felt";
+import type { Aim } from "../../game/Hand";
+import { useChange } from "../../game/queries";
+import { Tricks } from "../../game/Tricks";
+import { atStart, explainRefusal, namer, otherSide, sideOf } from "../../game/words";
 import styles from "./Table.module.css";
 import { Tally, TallySwitch } from "./Tally";
 import { HighlightSwitches, isTrump, Tile, Trumps } from "./Tile";
 import { Turn } from "./Turn";
+import type { FinishedHand, Game, Move, Trick, View } from "./types";
 import {
-  atStart,
   bidName,
   contractName,
-  explainRefusal,
   marks,
-  namer,
-  otherSide,
   resultOf,
-  sideOf,
   suitName,
   trumpName,
   unnamedContract,
@@ -52,7 +42,7 @@ export function Table({ game, view }: { game: Game; view: View }) {
         {view.phase === "GAME_OVER" ? (
           <GameOver view={view} />
         ) : (
-          <Felt game={game} view={view} name={name} middle={middle} aim={aim} />
+          <HandOnFelt game={game} view={view} name={name} middle={middle} aim={aim} />
         )}
         {view.last_hand && (view.phase === "BIDDING" || view.phase === "GAME_OVER") && (
           <Trumps value={trumpsWhen(view.last_hand.trump)}>
@@ -86,7 +76,7 @@ export function Table({ game, view }: { game: Game; view: View }) {
         {view.completed_tricks.length > 0 && (
           <details className={styles.tricks}>
             <summary>Tricks so far</summary>
-            <Tricks tricks={view.completed_tricks} name={name} />
+            <Tricks tricks={view.completed_tricks.map(shownTrick)} name={name} draw={drawTile} />
           </details>
         )}
       </div>
@@ -115,7 +105,7 @@ export function Score({
 }: {
   game: Pick<Game, "house_rules">;
   view: View;
-  side?: (side: keyof Marks) => ReactNode;
+  side?: (side: keyof BySide) => ReactNode;
 } & Named) {
   const us = sideOf(view.seat);
   const them = otherSide(us);
@@ -183,65 +173,45 @@ export function Score({
   );
 }
 
-const PLACES = ["bottom", "left", "top", "right"] as const;
+const drawTile = (domino: string) => <Tile domino={domino} />;
 
-/** Play passes to the left, so each seat after the player's own is one place further round. */
-const placeOf = (seat: number, view: View) => PLACES[(seat - view.seat + 4) % 4] ?? "bottom";
+export const shownTrick = ({ plays, winner }: Trick): ShownTrick => ({
+  plays: plays.map(({ seat, domino }) => ({ seat, piece: domino })),
+  winner,
+});
 
-interface FeltProps extends Named {
-  game: Pick<Game, "seats">;
+interface HandOnFeltProps extends Omit<FeltProps, "view" | "trick" | "isOver" | "draw" | "note"> {
   view: View;
-  middle?: RefObject<HTMLDivElement | null>;
-  aim?: Aim;
-  /** Leaves a finished trick where it is, and does not have its winner gather it in. */
-  stays?: boolean;
-  /** Something to show with a seat. */
-  under?: (seat: number) => ReactNode;
 }
 
-export function Felt({ game, view, name, middle, aim, stays = false, under }: FeltProps) {
+/** The felt with this hand's bids, or its trick, on it. */
+export function HandOnFelt({ under, ...props }: HandOnFeltProps) {
+  const { view, name } = props;
   const current = view.current_trick?.plays.length ? view.current_trick : null;
   // Until somebody leads, leave the last trick where everybody can see it.
-  const trick = current ?? view.completed_tricks.at(-1);
+  const trick = view.phase === "PLAYING" ? (current ?? view.completed_tricks.at(-1)) : undefined;
   return (
-    <div className={styles.felt}>
-      {game.seats.map(({ seat, is_bot }) => (
-        <div
-          key={seat}
-          className={styles.seat}
-          data-place={placeOf(seat, view)}
-          data-to-act={seat === view.to_act || undefined}
-        >
-          <strong>{atStart(name(seat))}</strong>
-          <span className={styles.notes}>
-            {placeOf(seat, view) === "top" && <span>partner</span>}
-            {is_bot && <span>bot</span>}
-            {seat === view.dealer && <span>dealer</span>}
-          </span>
+    <Felt
+      {...props}
+      trick={trick && shownTrick(trick)}
+      isOver={!current}
+      draw={drawTile}
+      note={trick && trick.declared_suit !== null && `led as ${suitName(trick.declared_suit)}`}
+      under={(seat) => (
+        <>
           {view.phase === "BIDDING" && <SeatBid view={view} seat={seat} />}
           {under?.(seat)}
-        </div>
-      ))}
-      <div ref={middle} className={styles.middle} data-aim={aim ?? undefined}>
-        {trick && view.phase === "PLAYING" && (
-          <TrickOnTable
-            key={trick.plays[0]?.domino}
-            trick={trick}
-            over={!current}
-            stays={stays}
-            view={view}
-            name={name}
-          />
-        )}
-        {view.phase !== "PLAYING" && view.high_bid && (
-          <p className={styles.highBid}>
-            <span>{view.phase === "BIDDING" ? "High bid" : "Winning bid"}</span>
-            <strong>{bidName(view.high_bid)}</strong>
-            <span>{name(view.high_bid.seat)}</span>
-          </p>
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    >
+      {view.phase !== "PLAYING" && view.high_bid && (
+        <p className={styles.highBid}>
+          <span>{view.phase === "BIDDING" ? "High bid" : "Winning bid"}</span>
+          <strong>{bidName(view.high_bid)}</strong>
+          <span>{name(view.high_bid.seat)}</span>
+        </p>
+      )}
+    </Felt>
   );
 }
 
@@ -256,96 +226,13 @@ function SeatBid({ view, seat }: { view: View; seat: number }) {
   return null;
 }
 
-/** How long, in milliseconds, a tile takes to land, as in the CSS, and then a finished trick is left. */
-const LANDING = 180;
-const LOOK = 300;
-
-function middleOf(element: Element) {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x: x + width / 2, y: y + height / 2 };
-}
-
-function TrickOnTable({
-  trick,
-  over,
-  stays,
-  view,
-  name,
-}: { trick: Trick; over: boolean; stays: boolean; view: View } & Named) {
-  const tiles = useRef<HTMLDivElement>(null);
-  const winner = over && !stays && trick.winner !== null ? placeOf(trick.winner, view) : null;
-
-  // Once everybody has seen the last tile, whoever took the trick gathers it in.
-  useEffect(() => {
-    if (!winner) return;
-    const seat = tiles.current
-      ?.closest(`.${styles.felt}`)
-      ?.querySelector(`.${styles.seat}[data-place="${winner}"]`);
-    if (!tiles.current || !seat) return;
-    const [from, to] = [middleOf(tiles.current), middleOf(seat)];
-    const gathering = animate(
-      tiles.current,
-      {
-        translate: ["0px 0px", `${to.x - from.x}px ${to.y - from.y}px`],
-        scale: [1, 0.3],
-        opacity: [1, 1, 0],
-      },
-      { delay: LANDING + LOOK, duration: 400, easing: "ease-in", fill: "forwards" },
-    );
-    return () => gathering?.cancel();
-  }, [winner]);
-
-  return (
-    <div ref={tiles} className={styles.trick} data-over={over || undefined}>
-      {trick.plays.map(({ seat, domino }) => (
-        <div
-          key={seat}
-          data-place={placeOf(seat, view)}
-          data-won={(over && seat === trick.winner) || undefined}
-          role="img"
-          aria-label={`${atStart(name(seat))} played ${domino}`}
-        >
-          <Tile domino={domino} />
-        </div>
-      ))}
-      {trick.declared_suit !== null && (
-        <span className={styles.led}>led as {suitName(trick.declared_suit)}</span>
-      )}
-    </div>
-  );
-}
-
-function Tricks({ tricks, name }: { tricks: Trick[] } & Named) {
-  return (
-    <ol className={styles.trickList}>
-      {tricks.map((trick) => (
-        <li key={trick.plays[0]?.domino}>
-          <span className={styles.row}>
-            {trick.plays.map(({ seat, domino }) => (
-              <span
-                key={domino}
-                role="img"
-                aria-label={`${name(seat)} ${domino}`}
-                data-won={seat === trick.winner || undefined}
-              >
-                <Tile domino={domino} />
-              </span>
-            ))}
-          </span>
-          {trick.winner !== null && <span>{atStart(name(trick.winner))}</span>}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function LastHand({ hand, mySeat, name }: { hand: FinishedHand; mySeat: number } & Named) {
-  const takes = (side: keyof Marks) =>
+  const takes = (side: keyof BySide) =>
     side === sideOf(mySeat) ? "Your side takes" : "The other side takes";
   return (
     <details className={styles.tricks}>
       <summary>Last hand: {resultOf(hand, name, takes)}</summary>
-      <Tricks tricks={hand.completed_tricks} name={name} />
+      <Tricks tricks={hand.completed_tricks.map(shownTrick)} name={name} draw={drawTile} />
     </details>
   );
 }

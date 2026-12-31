@@ -1,0 +1,31 @@
+.tricks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.9rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tricks li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.tricks li > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+.row > span {
+  width: 1.4rem;
+  opacity: 0.6;
+}
+.row > [data-won] {
+  opacity: 1;
+}

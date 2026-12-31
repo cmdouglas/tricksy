@@ -9,19 +9,18 @@ const STORED = "tricksy.hands";
 /** Games whose layout is remembered. Older ones are forgotten. */
 const MOST = 20;
 
-/** Tiles in the order shown, each written as it stands: "4-6" is the 6-4 turned round. */
+/** Tiles or cards in the order shown, each as it stands: a domino's "4-6" is the 6-4 turned round. */
 type Layout = readonly string[];
 
-export const turned = (tile: string) => tile.split("-").reverse().join("-");
-
-const isSame = (a: string, b: string) => a === b || a === turned(b);
+/** Names a piece as it is the other way round, in a game where that is another name. */
+export type Turned = (piece: string) => string;
 
 /**
- * `hand` as the player last laid it out. Tiles only ever leave a hand, so one that the layout does not
- * have means a new deal, which starts afresh.
+ * `hand` as the player last laid it out. Nothing is ever added to a hand, so a piece that the layout does
+ * not have means a new deal, which starts afresh.
  */
-export function arrange(hand: Layout, layout: Layout): Layout {
-  const shown = layout.filter((tile) => hand.some((held) => isSame(held, tile)));
+export function arrange(hand: Layout, layout: Layout, turned: Turned = (piece) => piece): Layout {
+  const shown = layout.filter((piece) => hand.includes(piece) || hand.includes(turned(piece)));
   return shown.length === hand.length ? shown : hand;
 }
 
@@ -33,7 +32,7 @@ function readAll(): [game: string, layout: Layout][] {
   }
 }
 
-export function useArrangement(game: string, hand: Layout) {
+export function useArrangement(game: string, hand: Layout, turned?: Turned) {
   const [layout, setLayout] = useState<Layout>(
     () => readAll().find(([stored]) => stored === game)?.[1] ?? [],
   );
@@ -42,5 +41,5 @@ export function useArrangement(game: string, hand: Layout) {
     const others = readAll().filter(([stored]) => stored !== game);
     localStorage.setItem(STORED, JSON.stringify([...others, [game, next]].slice(-MOST)));
   };
-  return [arrange(hand, layout), save] as const;
+  return [arrange(hand, layout, turned), save] as const;
 }
