@@ -114,6 +114,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/game/Tile.tsx`
   works out which tiles are trumps and count, but only to colour them.) The CLI may not import
   the engine, storage or boto3, so its small name tables are deliberate copies.
+- The website calls itself "The Tricks Parlor" (`tricksparlor.com`). Tricksy is the project, the CLI and the
+  AWS stack, so do not show that name on a page.
 - An open game is refreshed by `fetchUpdates` in `queries.ts`, together with the list of games. Do not poll it by
   itself as well: what polling costs grows with every open page.
 - Website requests go through `api.ts`, and changes to a game through `useChange` in `queries.ts`, which

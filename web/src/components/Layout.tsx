@@ -14,7 +14,7 @@ export function Layout() {
       <header className={styles.header}>
         <Link to="/" className={styles.name}>
           <Domino top={4} bottom={2} className={styles.logo} />
-          Tricksy
+          <span>The&nbsp;Tricks Parlor</span>
         </Link>
         {me.data && (
           <div className={styles.player}>

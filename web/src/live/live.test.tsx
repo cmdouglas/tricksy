@@ -157,7 +157,7 @@ test("another game's turn dings and shows in the title", async () => {
   const { answers } = show(at(early), LIST(false, 4));
   await screen.findByRole("status");
   await wait(3_000);
-  expect(document.title).toBe("7F3AKM - Tricksy");
+  expect(document.title).toBe("7F3AKM - The Tricks Parlor");
   answers["GET /api/players/me/games"] = LIST(true, 5);
   await wait(12_000);
   expect(dings()).toBe(1);
@@ -166,7 +166,7 @@ test("another game's turn dings and shows in the title", async () => {
     titles.add(document.title);
     await wait(1_000);
   }
-  expect([...titles].sort()).toEqual(["7F3AKM - Tricksy", "● Your turn"]);
+  expect([...titles].sort()).toEqual(["7F3AKM - The Tricks Parlor", "● Your turn"]);
 });
 
 test("a turn that another tab has dinged for is not dinged for again", async () => {

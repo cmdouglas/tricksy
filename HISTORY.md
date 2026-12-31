@@ -560,6 +560,9 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   came from comparing polling with WebSockets, whose cost follows moves made rather than pages open. Polling
   stays until there are native apps, or hundreds of pages open at once. A socket would then only say that a
   game has a new version, and leave this request to fetch it, so that `project()` stays the one gate.
+- **The site's name** is "The Tricks Parlor", after the domain registered for it, `tricksparlor.com`. The
+  project, the package, the CLI and the AWS stack are still Tricksy. On a phone the header sets the name on
+  two lines, since on one it left no room for the player's own.
 
 ## Multi-game hedges
 

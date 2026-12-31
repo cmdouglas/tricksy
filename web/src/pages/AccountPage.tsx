@@ -10,7 +10,7 @@ import styles from "./AccountPage.module.css";
 
 const REASONS = {
   EMAIL_REFUSED:
-    "Tricksy cannot send email to that address. Check that it is right, or ask whoever runs this site.",
+    "The Tricks Parlor cannot send email to that address. Check that it is right, or ask whoever runs this site.",
   CONTACT_ALREADY_EXISTS: "You have already added that address.",
   TOO_MANY_CONTACTS: "That is as many addresses as you can have. Remove one first.",
 };
@@ -34,8 +34,8 @@ export function AccountPage() {
       <PageTitle text="Your email" />
       <h1>Your email</h1>
       <p>
-        Tricksy writes to you when your turn has waited ten minutes, when you are invited to a
-        table, and when you forget your password.
+        The Tricks Parlor writes to you when your turn has waited ten minutes, when you are invited
+        to a table, and when you forget your password.
       </p>
       {emails.length > 0 && (
         <ul className={styles.addresses}>
