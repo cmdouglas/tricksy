@@ -64,7 +64,9 @@ def test_replay_reproduces_a_random_multi_hand_game() -> None:
 
 @pytest.mark.parametrize("deck", DECK_NAMES)
 def test_replay_reproduces_a_game_of_spades(deck: DeckName) -> None:
-    config = spades.HouseRules(points_to_win=200, losing_score=-200, deck=deck)
+    config = spades.HouseRules(
+        points_to_win=200, losing_score=-200, deck=deck, lowest_club_leads=True
+    )
     states, log = spades_helpers.random_game(config, seed=6)
 
     # Seats as storage has them, which are plain numbers.

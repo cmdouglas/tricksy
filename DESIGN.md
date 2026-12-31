@@ -1103,12 +1103,25 @@ is a house rule of ours.
 | `bags_per_penalty`, `bag_penalty` | 10, 100 | 5 to 20 bags, and 0 to 200 points; a penalty of 0 turns it off |
 | `losing_score` | none | none, or -100 to -1000 |
 | `deck` | `standard` | `jokers`: big, little, 2♠, A♠ and down. `jokers_and_deuces`: big, little, 2♦, 2♠, A♠ and down |
+| `lowest_club_leads` | off | on: whoever holds the 2♣, or the 3♣ in a deck without it, leads it to the first trick |
 
 Both decks with jokers leave out 2♣ and 2♥, to stay at 52 cards. The jokers, and 2♦ in the last, are spades in
 every way, including for following suit. The prebuilt rule sets are `spades-default` and `spades-jokers`.
 
-**Left for later**: blind nil, which means hiding a player's own hand until they choose (the view already allows
-`hand: null`); solo play; and tables of other sizes. Playing a forced card automatically would shorten a hand
+With `lowest_club_leads` the bidding still starts at the dealer's left, and the rest of the first trick is an ordinary
+one: somebody without a club may play a spade, which wins it and breaks spades.
+
+**Being added** (ROADMAP.md Phase 10), both off by default:
+
+- **Blind nil**, a nil bid by a player who has not seen their hand, is worth 200, won or lost. A house rule says how far
+  behind a side must be, from 0 to 500, with 100 usual. A player who may bid it gets no hand in their view until they
+  have either bid it or chosen to look.
+- **Passing cards** to a partner is off, `nil` or `every_hand`. With `nil`, two cards are exchanged after the bidding:
+  whoever bid nil gives first, and their partner has seen those before giving two back. With `every_hand`, all four pass
+  three before the bidding, and nobody sees what they were given until their partner has passed too. Somebody bidding
+  blind nil then has to say so before the passing, since choosing what to pass means looking.
+
+**Left for later**: solo play, and tables of other sizes. Playing a forced card automatically would shorten a hand
 of 56 turns, but could reveal what somebody holds, so it needs its own decision.
 
 ### 15.2 How the code takes a second game

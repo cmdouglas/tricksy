@@ -136,7 +136,8 @@ def test_a_bid_from_the_other_game(token: str, contract: str | None) -> None:
 def test_every_house_rule_has_a_flag() -> None:
     parser = argparse.ArgumentParser()
     spades.add_house_rule_flags(parser)
-    typed = "--points 300 --no-nil --bags 5 --bag-penalty 0 --losing-score -200 --deck jokers"
+    typed = "--points 300 --no-nil --bags 5 --bag-penalty 0 --losing-score -200 --deck jokers "
+    typed += "--lowest-club-leads"
 
     assert spades.house_rules_body(parser.parse_args([])) == {}
     assert spades.house_rules_body(parser.parse_args(typed.split())) == {
@@ -146,6 +147,7 @@ def test_every_house_rule_has_a_flag() -> None:
         "bag_penalty": 0,
         "losing_score": -200,
         "deck": "jokers",
+        "lowest_club_leads": True,
     }
 
 

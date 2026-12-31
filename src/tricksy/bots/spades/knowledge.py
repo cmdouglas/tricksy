@@ -33,10 +33,17 @@ def read_view(view: Mapping[str, Any], config: HouseRules) -> tuple[Table, Knowl
     for bid in view["bids"]:
         bids[bid["seat"]] = bid["tricks"]
 
-    # Whoever bids first leads first.
-    table = Table(deck, (view["dealer"] + 1) % SEATS, bids)
+    tricks = (*view["completed_tricks"], view["current_trick"])
+    if tricks[0]["plays"]:
+        leader = tricks[0]["plays"][0]["seat"]
+    elif view["phase"] == "PLAYING":
+        leader = view["to_act"]
+    else:
+        # Nobody knows yet who holds the lowest club, if that is what leads.
+        leader = (view["dealer"] + 1) % SEATS
+    table = Table(deck, leader, bids, deck.lowest_club if config.lowest_club_leads else 0)
     played_by, ruled_out = [0] * SEATS, [0] * SEATS
-    for trick in (*view["completed_tricks"], view["current_trick"]):
+    for trick in tricks:
         for play in trick["plays"]:
             card, seat = deck.number_of(play["card"]), play["seat"]
             assert seat == table.to_act, "the table fell out of step with the view"

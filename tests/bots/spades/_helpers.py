@@ -14,9 +14,12 @@ from tricksy.games.spades.state import GameState, Phase, Seat
 from ...games.spades._helpers import PLAYERS, bid_all
 
 
-def random_hand(deck: DeckName, rng: Random) -> Iterator[GameState]:
+def random_hand(
+    deck: DeckName, rng: Random, *, lowest_club_leads: bool = False
+) -> Iterator[GameState]:
     """Every state of one hand at which somebody has a card to play."""
-    state = new_game("g-bots", PLAYERS, HouseRules(deck=deck), rng=rng)
+    config = HouseRules(deck=deck, lowest_club_leads=lowest_club_leads)
+    state = new_game("g-bots", PLAYERS, config, rng=rng)
     state = bid_all(state, *(rng.randrange(5) for _ in Seat))
     while state.last_hand is None:
         assert state.phase is Phase.PLAYING and state.to_act is not None

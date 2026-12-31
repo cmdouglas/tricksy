@@ -77,6 +77,13 @@ def test_a_bid_is_what_the_hand_is_worth(hand: str, least: int, most: int) -> No
         assert least <= bid <= most
 
 
+def test_a_whole_hand_where_the_lowest_club_leads() -> None:
+    state, rng = started(HouseRules(lowest_club_leads=True)), Random(0)
+    while state.last_hand is None:
+        state = take_turn(state, sampled(4), rng)
+    assert str(state.last_hand.tricks[0].plays[0].card) == "2C"
+
+
 def test_no_nil_where_the_rules_have_none() -> None:
     state = dealt(HouseRules(nil=False), east="2S 3S 2H 3H 4H 6H 2D 3D 5D 2C 3C 4C 7C")
     assert choose(_view(state), state.config, Random(0))["tricks"] == 1

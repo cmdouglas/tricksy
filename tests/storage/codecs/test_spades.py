@@ -49,11 +49,18 @@ def test_a_whole_game_round_trips(deck: DeckName) -> None:
             bag_penalty=0,
             losing_score=-100,
             deck="jokers_and_deuces",
+            lowest_club_leads=True,
         ),
     ],
 )
 def test_house_rules_round_trip(rules: HouseRules) -> None:
     assert decode_house_rules(_stored(encode_house_rules(rules))) == rules
+
+
+def test_rules_stored_before_a_rule_was_added_have_it_off() -> None:
+    stored = _stored(encode_house_rules(HouseRules()))
+    del stored["lowest_club_leads"]
+    assert decode_house_rules(stored) == HouseRules()
 
 
 def test_an_unknown_event_is_refused() -> None:

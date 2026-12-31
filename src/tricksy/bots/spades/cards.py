@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from typing import Final
 
-from tricksy.games.spades.cards import DECKS, DeckName, Suit, parse, strength, suit_of
+from tricksy.games.spades.cards import DECKS, DeckName, Suit, lowest_club, parse, strength, suit_of
 
 from .. import sampler
 
@@ -35,6 +35,8 @@ class Deck:
             for suit in _SUITS
         )
         self.spades = self.suits[-1]
+        #: The card that leads the first trick, if the house rules say that one does.
+        self.lowest_club = 1 << self.number_of(str(lowest_club(name)))
         #: Every card of the same suit, by number.
         self.suit_of = tuple(next(s for s in self.suits if s >> n & 1) for n in range(52))
         #: The higher cards of the same suit, by number.

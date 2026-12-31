@@ -18,11 +18,12 @@ from ...games.spades._helpers import PLAYERS
 from ._helpers import hands_of, random_hand
 
 
+@pytest.mark.parametrize("club", [False, True], ids=["any-lead", "club-leads"])
 @pytest.mark.parametrize("deck", DECK_NAMES)
-def test_random_hands_play_identically(deck: DeckName) -> None:
+def test_random_hands_play_identically(deck: DeckName, club: bool) -> None:
     rng = Random(f"{deck}-equivalence")
-    for _ in range(40):
-        for state in random_hand(deck, rng):
+    for _ in range(20):
+        for state in random_hand(deck, rng, lowest_club_leads=club):
             assert state.hand is not None and state.to_act is not None
             view = project(state, PLAYERS[state.to_act])
             table, knowledge, _ = read_view(view, state.config)

@@ -116,6 +116,7 @@ test("four people play a game of spades, set up in the browser", async ({
   await page.getByRole("textbox", { name: "Name" }).fill("Short");
   await page.getByLabel("Points to win").fill("100");
   await page.getByLabel("Losing score").fill("-100");
+  await page.getByLabel("First lead").selectOption("The lowest club, whoever has it");
   await shoot("rules");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByLabel("House rules").locator("option:checked")).toHaveText("Short");

@@ -106,6 +106,12 @@ _ABOVE_THE_ACE: Final[Mapping[DeckName, tuple[Card, ...]]] = {
 }
 
 
+def lowest_club(deck: DeckName) -> Card:
+    """The 2 of clubs, or the 3 in a deck without it."""
+    clubs = [card for card in DECKS[deck] if card.suit is Suit.CLUBS]
+    return min(clubs, key=lambda card: card.rank)
+
+
 def suit_of(card: Card, deck: DeckName) -> Suit:
     """The suit ``card`` plays as, for following as much as for winning."""
     return Suit.SPADES if card in _ABOVE_THE_ACE[deck] else card.suit

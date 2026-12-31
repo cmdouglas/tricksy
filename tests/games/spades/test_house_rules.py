@@ -15,6 +15,7 @@ def test_the_defaults() -> None:
         bag_penalty=100,
         losing_score=None,
         deck="standard",
+        lowest_club_leads=False,
     )
 
 

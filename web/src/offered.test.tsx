@@ -12,6 +12,7 @@ const SPADES_RULES = {
   bag_penalty: 100,
   losing_score: null,
   deck: "standard",
+  lowest_club_leads: false,
 };
 const set = (rule_set_id: string, name: string, kind: string, house_rules: unknown) => ({
   rule_set_id,
@@ -100,8 +101,15 @@ test("rules for spades can be written, with or without a losing score", async ()
   await user.type(screen.getByLabelText("Points to win"), "300");
   await user.selectOptions(screen.getByLabelText("Deck"), "Jokers, 2♠ high");
   await user.selectOptions(screen.getByLabelText("Nil"), "Everybody must bid at least 1");
+  await user.selectOptions(screen.getByLabelText("First lead"), "The lowest club, whoever has it");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  const rules = { ...SPADES_RULES, points_to_win: 300, deck: "jokers", nil: false };
+  const rules = {
+    ...SPADES_RULES,
+    points_to_win: 300,
+    deck: "jokers",
+    nil: false,
+    lowest_club_leads: true,
+  };
   expect(posted("/players/me/rule-sets")).toEqual({
     kind: "spades",
     name: "Fridays",

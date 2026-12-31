@@ -124,6 +124,7 @@ def encode_house_rules(rules: HouseRules) -> AttributeMap:
         "bag_penalty": rules.bag_penalty,
         "losing_score": rules.losing_score,
         "deck": rules.deck,
+        "lowest_club_leads": rules.lowest_club_leads,
     }
 
 
@@ -135,6 +136,7 @@ def decode_house_rules(data: Mapping[str, Any]) -> HouseRules:
         bag_penalty=data["bag_penalty"],
         losing_score=data["losing_score"],
         deck=data["deck"],
+        lowest_club_leads=data.get("lowest_club_leads", False),
     )
 
 

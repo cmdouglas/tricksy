@@ -1,5 +1,5 @@
 import { Field, Select } from "../../components/Field";
-import { DECKS, NIL } from "./rule-words";
+import { DECKS, FIRST_LEAD, NIL } from "./rule-words";
 import type { HouseRules, RuleChoices } from "./types";
 
 type Numbers = "points_to_win" | "bags_per_penalty" | "bag_penalty" | "losing_score";
@@ -45,6 +45,12 @@ export function RulesFields({ rules, choices }: { rules: HouseRules; choices: Ru
         options={Object.fromEntries(choices.decks.map((deck) => [deck, DECKS[deck]?.name ?? deck]))}
         value={rules.deck}
       />
+      <Select
+        label="First lead"
+        name="lowest_club_leads"
+        options={FIRST_LEAD}
+        value={rules.lowest_club_leads ? "on" : "off"}
+      />
     </>
   );
 }
@@ -58,5 +64,6 @@ export function readRules(form: FormData): HouseRules {
     bag_penalty: number("bag_penalty"),
     losing_score: form.get("losing_score") ? number("losing_score") : null,
     deck: form.get("deck") as HouseRules["deck"],
+    lowest_club_leads: form.get("lowest_club_leads") === "on",
   };
 }
