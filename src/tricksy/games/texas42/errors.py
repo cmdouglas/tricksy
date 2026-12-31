@@ -1,25 +1,10 @@
-"""Errors raised by the engine.
-
-The engine signals rejection by raising; handlers map these to HTTP responses (DESIGN.md §6).
-"""
+"""Errors raised by the engine: the ones every game has, and 42's own."""
 
 from __future__ import annotations
 
+from tricksy.games.errors import GameNotOver, IllegalMove, OutOfTurn, RulesError
 
-class RulesError(Exception):
-    """Base class for every rejection the engine can produce."""
-
-
-class IllegalMove(RulesError):
-    """The move is well-formed but not permitted by the rules or the current state."""
-
-
-class OutOfTurn(IllegalMove):
-    """The actor is not the player to move."""
-
-
-class GameNotOver(RulesError):
-    """Everybody's hands can be looked through only once the game is finished."""
+__all__ = ["GameNotOver", "IllegalMove", "OutOfTurn", "RulesError", "UnknownContract"]
 
 
 class UnknownContract(RulesError):

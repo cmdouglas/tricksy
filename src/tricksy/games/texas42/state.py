@@ -12,13 +12,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 
+from tricksy.games.ids import GameId as GameId
+from tricksy.games.ids import PlayerId as PlayerId
+
 from .dominoes import Domino
 from .house_rules import HouseRules
 from .scoring import POINT_PER_TRICK, count_of
 from .suits import Suit, Trump
-
-type PlayerId = str
-type GameId = str
 
 
 class Seat(IntEnum):

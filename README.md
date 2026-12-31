@@ -37,7 +37,8 @@ driven off the table's stream.
 - **Phase 8, a website.** It goes by "The Tricks Parlor". Make an account, start a table, play a whole
   game against bots or people, and look back through it afterwards.
 
-Still to come: **Phase 7**, hardening, and **Phase 9**, spades as a second game.
+Still to come: **Phase 7**, hardening, and **Phase 9**, spades as a second game,
+of which the rules engine is done.
 
 ## Layout
 

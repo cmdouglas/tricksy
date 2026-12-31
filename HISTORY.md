@@ -564,6 +564,15 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   project, the package, the CLI and the AWS stack are still Tricksy. On a phone the header sets the name on
   two lines, since on one it left no room for the player's own.
 
+## Phase 9: Spades
+
+- **9.1 (the engine)** is complete: `games/spades/`, which nothing uses yet. `PlayerId`, `GameId` and the errors
+  every game shares moved up into `games/ids.py` and `games/errors.py`; `texas42` still offers them under their old
+  names. Unlike 42's, the engine turns its own moves into events and back (`events.py`), which is where the registry
+  of 9.2 wants it. A finished hand keeps each side's result in parts (bid, nil, bags, penalty), so that no client
+  has to work out why a score changed. `tests/games/test_layering.py` checks that engines import neither the rest
+  of `tricksy` nor each other.
+
 ## Multi-game hedges
 
 *Since then a second game has become a goal: spades, Phase 9. This is the record of what was done before that.*

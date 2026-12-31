@@ -7,8 +7,8 @@ changing something. What was built, when and why goes in [HISTORY.md](HISTORY.md
 
 Tricksy is a server-authoritative, asynchronous server for trick-taking games, played over minutes or
 hours rather than in real time. One game ships, **Texas 42**, the partnership domino game, with six
-contracts: standard, nello, nello_low, sevens, plunge and splash. People play from a CLI or a website,
-against each other or bots.
+contracts: standard, nello, nello_low, sevens, plunge and splash. A second, spades, is being added. People
+play from a CLI or a website, against each other or bots.
 
 Design priorities, in order: correct rules, no leakage of hidden information (hands, undealt tiles) to
 the wrong player, and support for long-running asynchronous play. Real-time speed is not a concern.
@@ -19,14 +19,15 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, planned in DESIGN.md §15 and not started). The AWS stack in `infra/`,
-website included, is written but has never been deployed.
+game, spades (Phase 9, DESIGN.md §15), of which only the engine is done and nothing uses it. The AWS stack in
+`infra/`, website included, is written but has never been deployed.
 
 ## Layout
 
 ```
 src/tricksy/
     games/texas42/   the rules engine: pure, and the only place rules live
+    games/spades/    the same for spades. The two may not import each other
     storage/         DynamoDB: event log, materialized state, lobby, accounts, invites, rule sets
     api/             FastAPI app, run on Lambda through Mangum
     cli/             command-line client of the API

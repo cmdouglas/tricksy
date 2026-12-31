@@ -1,7 +1,9 @@
-"""Where a game's rules engine lives.
+"""Where each game's rules engine lives.
 
-One game ships today, :mod:`tricksy.games.texas42`, and **nothing dispatches on which**: there is
-no ``Game`` protocol, no registry, and no per-kind branch anywhere in ``tricksy.storage`` or
-``tricksy.api``. This package is a name, not an abstraction. See DESIGN.md §11.1 for why the
-directory exists anyway and what a second engine would actually have to supply.
+:mod:`tricksy.games.texas42` is the one people can play. :mod:`tricksy.games.spades` is complete,
+but nothing outside this package uses it yet (ROADMAP.md Phase 9), and **nothing dispatches on
+which**.
+
+The engines share no rules. What is here beside them is only what means the same in any game: who is
+playing (:mod:`.ids`) and how a move is refused (:mod:`.errors`). See DESIGN.md §15.2.
 """
