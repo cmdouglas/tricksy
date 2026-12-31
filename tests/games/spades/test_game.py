@@ -104,6 +104,20 @@ def test_the_winner_of_a_trick_leads_the_next() -> None:
     assert play(state, "3S").to_act is Seat.WEST
 
 
+def test_a_spade_led_for_want_of_anything_else_lets_others_lead_them() -> None:
+    state = dealt(
+        north="2H 3H 4H 5H 6H 7H 2D 3D 4D 5D 6D 7D 2C",
+        east="AH AD 2S 4S 5S 6S 7S 8S 9S TS JS QS KS",
+        south="AS 3S 8H 9H TH 8D 9D TD 3C 4C 5C 6C 7C",
+        west="JH QH KH JD QD KD 8C 9C TC JC QC KC AC",
+    )
+    state = play(bid_all(state, 3, 3, 3, 3), "AH", "8H", "JH", "2H", "AD", "8D", "JD", "2D")
+    # East has only spades left. South takes the trick, and has other cards too.
+    state = play(state, "KS", "AS", "8C", "2C")
+    assert state.to_act is Seat.SOUTH
+    assert play(state, "3S").to_act is Seat.WEST
+
+
 def finish_hand(state: GameState) -> GameState:
     """Plays out the hand. With every spade, South takes all thirteen tricks."""
     state = bid_all(state, 1, 10, 1, 1)

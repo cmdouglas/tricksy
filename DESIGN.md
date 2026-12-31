@@ -1083,13 +1083,14 @@ is a house rule of ours.
 
 - 13 cards each. The player to the dealer's left bids first, then leads first. The deal passes to the left.
 - One round of bids, 0 to 13, with no passing. **A bid of 0 is nil**; with nil off, the least is 1.
-- Follow suit if possible. Spades may not be led until one has been played on another suit, or the leader has
-  nothing else. This covers the first lead too.
+- Follow suit if possible. Spades may not be led until they are broken, unless the leader has nothing else. This
+  covers the first lead too.
 - A side's bid is its two bids added up. Made, it is worth 10 a trick, plus 1 for each extra trick (a bag).
   Missed, it costs 10 a trick bid.
 - Nil is worth 100 on its own, won or lost. The tricks of a failed nil do not help the partner's bid, but they
   are bags, even when the partner's bid is missed. Two nils on one side are each worth their own 100.
-- A spade led from a hand with nothing else does not count as played on another suit, so spades stay unbroken.
+- The first spade played in a hand breaks them, whether it was played on another suit or led from a hand with nothing
+  else. (Until December 2026 one that was led did not. Any play legal then is legal now, so older games still replay.)
 - Every tenth bag costs 100, and the count carries on from there. Bags have a count of their own and are never
   read off the last digit of the score.
 - The game ends when a side reaches the target or falls to the losing score. The higher score wins, and a tie

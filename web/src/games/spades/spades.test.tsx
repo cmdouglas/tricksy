@@ -98,6 +98,25 @@ test("nil, broken spades and each hand are told once, and the result last", () =
   expect(told.filter((news) => news.isResult)).toEqual([told.at(-1)]);
 });
 
+test("the first spade breaks them, even if it is led, and a later one is not told again", () => {
+  const before: View = {
+    ...PLAYING,
+    spades_broken: false,
+    completed_tricks: [],
+    current_trick: { plays: [], winner: null },
+    to_act: 2,
+  };
+  const plays = ["AS", "2S", "3H"].map((name, i) => ({ seat: (2 + i) % 4, card: name }));
+  const after: View = { ...before, spades_broken: true, current_trick: { plays, winner: null } };
+  const steps = [before, ...stepsBetween(before, after, GAME)];
+  const told = steps.slice(1).map((step, i) => newsBetween(steps[i] as View, step, GAME));
+  expect(told.map((news) => news && [news.title, news.detail])).toEqual([
+    ["Spades broken", "carol led a spade"],
+    null,
+    null,
+  ]);
+});
+
 test("the end of a hand is told for both sides, with what their bags cost", () => {
   const before = VIEWS.findLast((view) => view.phase === "PLAYING") as View;
   const result = { bid_points: 0, nil_points: 0, bags: 0, penalty: 0, points: 0 };

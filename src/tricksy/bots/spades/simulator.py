@@ -85,14 +85,14 @@ class Table:
         bit = 1 << card
         self.played |= bit
         spades = self.deck.spades
+        if bit & spades:
+            self.broken = True
         if not self.led:
             self.led = self.deck.suit_of[card]
             self.best, self.best_seat = card, seat
         else:
             if not bit & self.led:
                 self.void[seat] |= self.led
-                if bit & spades:
-                    self.broken = True
             if card > self.best and bit & (self.deck.suit_of[self.best] | spades):
                 self.best, self.best_seat = card, seat
 

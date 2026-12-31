@@ -9,13 +9,11 @@ from .state import HandState, Seat, Trick
 
 
 def spades_broken(hand: HandState, deck: DeckName) -> bool:
-    """Whether a spade has been played on another suit. Leading one with nothing else to lead does
-    not count."""
+    """Whether a spade has been played yet, on another suit or led by somebody with nothing else."""
     return any(
-        suit_of(trick.plays[0].card, deck) is not Suit.SPADES
-        and any(suit_of(play.card, deck) is Suit.SPADES for play in trick.plays)
+        suit_of(play.card, deck) is Suit.SPADES
         for trick in (*hand.completed_tricks, hand.current_trick)
-        if trick.plays
+        for play in trick.plays
     )
 
 

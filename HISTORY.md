@@ -605,6 +605,9 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   honest bids, like 42's, put right. Against its own heuristic it wins about 32 points a hand and nine games in ten. In
   all four seats it makes 83% of its bids and 68% of its nils, and a side bids 5.4 tricks and takes 6.4. A spades table
   made before this still takes no bots.
+- **A led spade now breaks spades.** Played for real, "Spades broken" came up after three rounds of them, led by
+  somebody with nothing else. The rule was changed and not only the announcement, which would otherwise have said that
+  spades could be led when they could not.
 
 ## Multi-game hedges
 

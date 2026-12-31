@@ -73,12 +73,13 @@ def test_what_may_be_played(
         ("standard", ("5H 6H 2S 8H",), "", True),
         # At once, and not only when the trick is finished.
         ("standard", (), "5H 2S", True),
-        # Led because there was nothing else.
-        ("standard", ("5S 6S 7S 8H",), "", False),
+        # A lead counts too, by somebody with nothing else.
+        ("standard", (), "5S", True),
+        ("standard", ("5S 6S 7S 8H",), "", True),
         ("jokers", (), "5H LJ", True),
         ("jokers", (), "5H 2D", False),
         ("jokers_and_deuces", (), "5H 2D", True),
-        ("jokers_and_deuces", (), "2D 3S", False),
+        ("jokers_and_deuces", (), "2D", True),
     ],
 )
 def test_when_spades_are_broken(

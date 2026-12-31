@@ -19,12 +19,9 @@ const ABOVE_THE_ACE: Record<Deck, string[]> = {
 export const isSpade = (card: string, deck: Deck) =>
   card.endsWith("S") || ABOVE_THE_ACE[deck].includes(card);
 
-/** Whether a spade has been played on another suit, which leading one does not do. */
+/** Whether a spade has been played yet. */
 export const isBroken = (tricks: (Trick | null)[], deck: Deck) =>
-  tricks.some((trick) => {
-    const [lead, ...others] = trick?.plays ?? [];
-    return lead && !isSpade(lead.card, deck) && others.some((play) => isSpade(play.card, deck));
-  });
+  tricks.some((trick) => trick?.plays.some((play) => isSpade(play.card, deck)));
 
 /** Black and red by turns, so that two suits side by side are easy to tell apart. */
 const SUITS: readonly Suit[] = ["S", "H", "C", "D"];

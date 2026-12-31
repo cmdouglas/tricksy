@@ -85,5 +85,6 @@ function brokenIn(before: View, after: View, name: Named): News | null {
     ? after.current_trick
     : after.completed_tricks.at(-1);
   const by = trick?.plays.at(-1);
-  return by ? said("Spades broken", `${name(by.seat)} played a spade`) : null;
+  const did = trick?.plays.length === 1 ? "led" : "played";
+  return by ? said("Spades broken", `${name(by.seat)} ${did} a spade`) : null;
 }
