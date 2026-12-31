@@ -7,22 +7,20 @@ this lives with the tests: ``tricksy.bots`` may not import it.
 
 Short matches run in the ordinary suite. For a longer one::
 
-    uv run python -m tests.bots.tournament sampled heuristic --deals 1000
-    uv run python -m tests.bots.tournament sampled heuristic --contract nello --deals 300
-    uv run python -m tests.bots.tournament sampled estimate --auction --cards sampled:16
-    uv run python -m tests.bots.tournament sampled points --games 200 --cards sampled:16
+    uv run python -m tests.bots.texas42.tournament sampled heuristic --deals 1000
+    uv run python -m tests.bots.texas42.tournament sampled heuristic --contract nello --deals 300
+    uv run python -m tests.bots.texas42.tournament sampled estimate --auction --cards sampled:16
+    uv run python -m tests.bots.texas42.tournament sampled points --games 200 --cards sampled:16
 """
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import partial
-from math import sqrt
 from random import Random
-from statistics import fmean, stdev
+from statistics import fmean
 from typing import Any
 
 from tricksy.bots.texas42.bidding import _rules, _suits, estimate
@@ -44,7 +42,8 @@ from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import Bid, GameState, Phase, Seat, Team, team_of
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
-from ..games.texas42._helpers import PLAYERS, deal, make_game, player_of
+from ...games.texas42._helpers import PLAYERS, deal, make_game, player_of
+from ..duel import Lead, lead_of, spread
 
 type ViewPolicy = Callable[[Mapping[str, Any], HouseRules, Random], dict[str, Any]]
 
@@ -103,23 +102,17 @@ def sampled(samples: int) -> ViewPolicy:
 
 
 @dataclass(frozen=True, slots=True)
-class Result:
+class Result(Lead):
     """How often each policy won the hand from the same seats, over the same deals: as the declaring
     side when the contract was already settled, or as North and South when it was bid for."""
 
-    deals: int
-    first: float
-    second: float
-    #: ``first - second``, and the half-width of its 95% confidence interval.
-    lead: float
-    margin: float
     #: How often the second policy wins when it holds all four seats. Against that, ``first`` shows
     #: what the first policy adds as declarer and ``second`` what it adds in defence.
     second_alone: float | None = None
 
     def __str__(self) -> str:
         text = (
-            f"{self.deals} deals: first wins {self.first:.1%}, second wins {self.second:.1%}, "
+            f"{self.count} deals: first wins {self.first:.1%}, second wins {self.second:.1%}, "
             f"lead {self.lead:+.1%} +/- {self.margin:.1%}"
         )
         if self.second_alone is None:
@@ -146,18 +139,9 @@ def match(
     that many processes and does not change the result."""
     play = partial(_both_ways, first, second, config or HouseRules(), contract, auction, cards)
     seeds = [f"{seed}-{number}" for number in range(deals)]
-    if workers:
-        with ProcessPoolExecutor(workers) as pool:
-            won = list(pool.map(play, seeds, chunksize=8))
-    else:
-        won = [play(seed) for seed in seeds]
-    differences = [a - b for a, b, _ in won]
+    won = spread(play, seeds, workers)
     return Result(
-        deals=deals,
-        first=fmean(a for a, _, _ in won),
-        second=fmean(b for _, b, _ in won),
-        lead=fmean(differences),
-        margin=1.96 * stdev(differences) / sqrt(deals),
+        **asdict(lead_of([(a, b) for a, b, _ in won])),
         second_alone=None if auction else fmean(c for _, _, c in won),
     )
 
@@ -328,19 +312,7 @@ def play_games(
     same order both times, so for as long as the two bid alike their games are alike too."""
     play = partial(_game_both_ways, first, second, config or HouseRules(), cards)
     seeds = [f"{seed}-{number}" for number in range(games)]
-    if workers:
-        with ProcessPoolExecutor(workers) as pool:
-            won = list(pool.map(play, seeds, chunksize=1))
-    else:
-        won = [play(seed) for seed in seeds]
-    differences = [a - b for a, b in won]
-    return Result(
-        deals=games,
-        first=fmean(a for a, _ in won),
-        second=fmean(b for _, b in won),
-        lead=fmean(differences),
-        margin=1.96 * stdev(differences) / sqrt(games),
-    )
+    return Result(**asdict(lead_of(spread(play, seeds, workers))))
 
 
 def _game_both_ways(
@@ -394,11 +366,7 @@ def bids_made(
     share were made. A bidder worth trusting makes well over half of those it chose to bid."""
     play = partial(_bid_made, policy, cards, config or HouseRules())
     seeds = [f"{seed}-{number}" for number in range(deals)]
-    if workers:
-        with ProcessPoolExecutor(workers) as pool:
-            hands = list(pool.map(play, seeds, chunksize=8))
-    else:
-        hands = [play(seed) for seed in seeds]
+    hands = spread(play, seeds, workers)
     grouped: dict[str, list[bool]] = {}
     for label, made in hands:
         grouped.setdefault(label, []).append(made)

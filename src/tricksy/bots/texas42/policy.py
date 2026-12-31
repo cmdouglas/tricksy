@@ -14,11 +14,11 @@ from typing import Any, Final
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.house_rules import HouseRules
 
+from ..sampler import DealSampler
 from . import bidding
 from .heuristics import PLAYOUTS
 from .knowledge import read_view
 from .rules import DECLARED
-from .sampler import DealSampler
 from .simulator import play_out
 from .tiles import index_of
 

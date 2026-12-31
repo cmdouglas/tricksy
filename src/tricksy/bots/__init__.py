@@ -12,9 +12,10 @@ from collections.abc import Mapping
 from random import Random
 from typing import Any, Final, Protocol
 
+from tricksy.games.spades import GAME_KIND as SPADES
 from tricksy.games.texas42 import GAME_KIND as TEXAS42
 
-from . import texas42
+from . import spades, texas42
 
 
 class Bot(Protocol):
@@ -26,4 +27,4 @@ class Bot(Protocol):
 
 
 #: A game may be missing, and then its tables take no bots.
-BOTS: Final[Mapping[str, Bot]] = {TEXAS42: texas42}
+BOTS: Final[Mapping[str, Bot]] = {SPADES: spades, TEXAS42: texas42}

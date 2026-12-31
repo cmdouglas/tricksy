@@ -11,8 +11,8 @@ from random import Random
 
 import pytest
 
-from tricksy.bots.texas42.knowledge import Knowledge, read_view
-from tricksy.bots.texas42.sampler import DealSampler
+from tricksy.bots.sampler import DealSampler, Knowledge
+from tricksy.bots.texas42.knowledge import read_view
 from tricksy.bots.texas42.tiles import mask_of, tiles_in
 from tricksy.games.texas42.contracts import get as get_contract
 from tricksy.games.texas42.dominoes import FULL_SET, Domino
@@ -150,7 +150,7 @@ def test_a_declined_plunge_still_shows_the_doubles() -> None:
     propose = PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=4)
     state = apply_move(state, propose, rng=Random(0))
     state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=False), rng=Random(0))
-    assert _knowledge(state, Seat.NORTH).min_doubles == (0, 1, 0, 0)
+    assert _knowledge(state, Seat.NORTH).minimums == (0, 1, 0, 0)
 
 
 def _doubles_game(seed: int) -> GameState:
@@ -175,12 +175,12 @@ def test_a_plunge_shows_its_doubles_even_when_it_is_outbid() -> None:
     bid = PlaceBid(actor=player_of(Seat.EAST), contract="plunge", points=None, marks=1)
     state = apply_move(state, bid, rng=rng)
     assert state.hand is not None and isinstance(state.hand.pending_bid, PendingBid)
-    assert _knowledge(state, Seat.WEST).min_doubles[Seat.EAST] == 4
+    assert _knowledge(state, Seat.WEST).minimums[Seat.EAST] == 4
     state = apply_move(state, ConfirmBid(actor=player_of(Seat.WEST), accept=True), rng=rng)
     state = apply_move(state, PlaceBid(actor=player_of(Seat.SOUTH), marks=2), rng=rng)
 
     knowledge = _knowledge(state, Seat.WEST)
-    assert knowledge.min_doubles == (0, 4, 0, 0)
+    assert knowledge.minimums == (0, 4, 0, 0)
     sampler = DealSampler(knowledge)
     for _ in range(50):
         east = sampler.sample(rng)[Seat.EAST]
@@ -192,11 +192,11 @@ def test_a_splash_shows_its_doubles_only_once_it_is_named() -> None:
     state = _doubles_game(12)
     state = apply_move(state, PlaceBid(actor=player_of(Seat.EAST), marks=1), rng=rng)
     for seat in (Seat.SOUTH, Seat.WEST, Seat.NORTH):
-        assert _knowledge(state, Seat.WEST).min_doubles == (0, 0, 0, 0)
+        assert _knowledge(state, Seat.WEST).minimums == (0, 0, 0, 0)
         state = apply_move(state, Pass(actor=player_of(seat)), rng=rng)
     splash = DeclareContract(actor=player_of(Seat.EAST), contract="splash")
     state = apply_move(state, splash, rng=rng)
-    assert _knowledge(state, Seat.WEST).min_doubles == (0, 4, 0, 0)
+    assert _knowledge(state, Seat.WEST).minimums == (0, 4, 0, 0)
 
 
 def test_contradictory_knowledge_raises_rather_than_guessing() -> None:

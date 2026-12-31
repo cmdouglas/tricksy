@@ -1194,7 +1194,7 @@ Three decisions govern the order below.
   confidence interval
 - A small fixed-seed tournament in the ordinary test suite, asserting sampling beats the heuristic
   and the heuristic beats random by margins wide enough not to flake. Larger runs are by hand:
-  `uv run python -m tests.bots.tournament sampled heuristic --deals 1000`. It lives under `tests/`
+  `uv run python -m tests.bots.texas42.tournament sampled heuristic --deals 1000`. It lives under `tests/`
   because it plays through the real engine, which `tricksy.bots` may not import
 - **Learned**: 40 samples a decision clearly beat 10, and 100 did no better than 40. Two attempts at
   a cleverer playout heuristic made no measurable difference, so the simple one stayed
@@ -1505,12 +1505,12 @@ Until the end, the website offers spades only once its address has said `?spades
   an invitation to a spades table works either way
 - Rules, lists and review show each game in its own terms
 
-### 9.7 Spades bots
+### 9.7 Spades bots (done, but for the flag)
 
 - `DealSampler` is shared once its rule about doubles is optional. The simulator and playing heuristics are new
 - Bids and plays are judged by their expected effect on the score. The bot avoids bags, protects a partner's nil
   and attacks an opponent's
-- `tests/bots/tournament.py` covers both games. Then spades tables accept bots
+- `tests/bots/<kind>/tournament.py` measures each game. Then spades tables accept bots
 - Remove the flag, once the exit criteria are met and spades is wanted for everybody
 
 ### Exit criteria

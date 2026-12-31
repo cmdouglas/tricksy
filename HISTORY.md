@@ -451,7 +451,7 @@ Phase 6 (bot players) is complete; see DESIGN.md §13 and ROADMAP.md 6.1-6.8.
 - **6.3 (playing the standard contract)** is complete. `policy.choose(view, house_rules, rng)` returns
   one of the view's own `legal_moves`: it tries each against the same 40 sampled deals, plays them
   out with `heuristics.standard`, and keeps the one that most often makes the contract (or sets it).
-  **Judge any change to play with `tests/bots/tournament.py`**, which plays each deal both ways round and
+  **Judge any change to play with `tests/bots/tournament.py`** (now in `tests/bots/texas42/`), which plays each deal both ways round and
   reports a confidence interval; a short fixed-seed match runs in the fast suite.
 - **6.4 (bidding and declaring, standard contract)** is complete, so four bots can play a whole game
   that stays on the standard contract. `bidding.choose_bid` asks which bid, or pass, leaves our side
@@ -598,6 +598,13 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   and the putting back together of missed moves were still 42's, and moved to `web/src/game/` once spades needed them.
   Steps between two views are now given the house rules, since whether spades are broken depends on the deck. The
   browser tests play a whole game with three people who are only API clients, there being no bots.
+- **9.7 (spades bots)** is complete, except that the website still offers spades only after `?spades=on`. The first
+  version kept 51% of the nils it bid, though it forecast 20 points more, because the opponents it imagined hardly
+  attacked them. Teaching the playouts to lead low into a nil, and to get under it, made the forecasts right and the
+  bot better at keeping nils as well. It also bid 5 on a hand worth one trick when far behind, which a rule about
+  honest bids, like 42's, put right. Against its own heuristic it wins about 32 points a hand and nine games in ten. In
+  all four seats it makes 83% of its bids and 68% of its nils, and a side bids 5.4 tricks and takes 6.4. A spades table
+  made before this still takes no bots.
 
 ## Multi-game hedges
 
