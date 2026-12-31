@@ -12,6 +12,7 @@ const at = (index: number): Game => {
   const mine = view.to_act === view.seat;
   return {
     game_id: "7F3AKM",
+    kind: "texas42",
     status: "ACTIVE",
     visibility: "public",
     review_visibility: "public",

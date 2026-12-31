@@ -57,8 +57,10 @@ class Client:
 
     # -- game shortcuts, each asserting the happy path so tests read as intent ------------------
 
-    def create_game(self, seat: int = 0, visibility: str = "public", **house_rules: Any) -> str:
-        body: dict[str, Any] = {"seat": seat, "visibility": visibility}
+    def create_game(
+        self, seat: int = 0, visibility: str = "public", kind: str = "texas42", **house_rules: Any
+    ) -> str:
+        body: dict[str, Any] = {"kind": kind, "seat": seat, "visibility": visibility}
         if house_rules:
             body["house_rules"] = house_rules
         response = self.post("/games", body)
@@ -114,7 +116,7 @@ def submit(player: Client, game_id: str, move: dict[str, Any], **kwargs: Any) ->
     """Submit one of the moves ``project`` said was legal, posted back **verbatim**.
 
     There is nothing to translate: every move goes to one endpoint and the ``kind`` tags on
-    ``MoveRequest`` are the ones ``project`` emits, so the projected entry *is* the request body.
+    a move's body are the ones ``project`` emits, so the projected entry *is* the request body.
     This helper used to carry a kind-to-path table; that it no longer needs one is the point of
     collapsing the three move endpoints into ``POST /games/{id}/moves`` (DESIGN.md §6, §11).
     """

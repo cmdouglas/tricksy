@@ -13,6 +13,7 @@ from ._helpers import fake_transport
 
 _GAME = {
     "game_id": "ABC123",
+    "kind": "texas42",
     "status": "ACTIVE",
     "visibility": "public",
     "seats": [

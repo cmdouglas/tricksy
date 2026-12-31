@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ApiError } from "../api";
+import { ApiError, TEXAS42 } from "../api";
 import { Problem } from "../components/Problem";
+import { NotShown } from "../game/NotShown";
 import { reviewQuery } from "../game/queries";
 import { Review } from "../game/Review";
 import { PageTitle } from "../live/turns";
@@ -11,6 +12,7 @@ export function ReviewPage() {
   const { id = "" } = useParams();
   const review = useQuery(reviewQuery(id));
   const me = useQuery(meQuery).data;
+  if (review.data && review.data.kind !== TEXAS42) return <NotShown game={review.data} />;
   return (
     <>
       <PageTitle text={`Review of ${id}`} />

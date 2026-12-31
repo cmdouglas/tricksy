@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { Game, Move, View } from "../api";
+import { ALICE, NO_GAMES, open, serve } from "../test-app";
 import { GAME, play, SEATS, show, VIEW } from "./test-table";
 
 test("a play is the server's own move, sent back unchanged and only once confirmed", async () => {
@@ -261,4 +262,18 @@ test.each([
   const { server } = show({});
   server.answers["GET /api/games/7F3AKM"] = [status, { error: { code: "X", message: "x" } }];
   expect(await screen.findByRole("heading", { name: title }, { timeout: 5000 })).toBeTruthy();
+});
+
+test("a game that the site cannot show says so, in play or finished", async () => {
+  const spades = { ...GAME, kind: "spades", house_rules: { deck: "standard" } };
+  const text = /7F3AKM is a game of spades, which this site cannot show yet/;
+  const says = () => screen.findByText((_, el) => el?.tagName === "P" && text.test(el.textContent));
+  const answers = { "GET /api/players/me": ALICE, "GET /api/players/me/games": NO_GAMES };
+  serve({ ...answers, "GET /api/games/7F3AKM": [200, spades] });
+  open("/games/7F3AKM");
+  expect(await says()).toBeTruthy();
+  cleanup();
+  serve({ ...answers, "GET /api/games/7F3AKM/review": [200, { ...spades, hands: [] }] });
+  open("/games/7F3AKM/review");
+  expect(await says()).toBeTruthy();
 });

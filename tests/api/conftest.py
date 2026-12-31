@@ -12,6 +12,8 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from moto.core.models import DEFAULT_ACCOUNT_ID
+from moto.dynamodb.models import dynamodb_backends
 from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.api.app import app
@@ -20,6 +22,17 @@ from tricksy.notifications import get_sender
 
 from ..notifications._helpers import FakeSender
 from ._helpers import Client
+
+
+@pytest.fixture
+def table(table: Table) -> Table:
+    """Without its stream, which nothing here reads. For every transaction moto copies the whole
+    table, and with it all the stream has ever held: both images of a game's state for each move so
+    far. ``UpdateTable`` does not make it stop."""
+    backend = dynamodb_backends[DEFAULT_ACCOUNT_ID][table.meta.client.meta.region_name]
+    assert backend.tables[table.name].stream_shard is not None
+    backend.tables[table.name].stream_shard = None
+    return table
 
 
 @pytest.fixture

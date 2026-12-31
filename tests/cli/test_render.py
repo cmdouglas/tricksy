@@ -116,6 +116,7 @@ def test_legal_moves_renders_one_line_per_move() -> None:
 def _lobby_game(**overrides: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "game_id": "ABCD",
+        "kind": "texas42",
         "status": "WAITING",
         "visibility": "public",
         "seats": [{"seat": 0, "player_id": "p-alice", "username": "alice"}],
@@ -447,6 +448,7 @@ def _house_rules(**overrides: Any) -> dict[str, Any]:
 def test_render_rule_set_round_trips_set_flag_spelling() -> None:
     rule_set = {
         "rule_set_id": "rs-1",
+        "kind": "texas42",
         "name": "high-stakes",
         "prebuilt": False,
         "created_at": "2026-08-01T00:00:00Z",
@@ -467,12 +469,14 @@ def test_rule_set_list_shows_each_set() -> None:
         "rule_sets": [
             {
                 "rule_set_id": "rs-1",
+                "kind": "texas42",
                 "name": "casual",
                 "created_at": "2026-08-01T00:00:00Z",
                 "house_rules": _house_rules(),
             },
             {
                 "rule_set_id": "rs-2",
+                "kind": "texas42",
                 "name": "sharks",
                 "created_at": "2026-08-01T00:00:00Z",
                 "house_rules": _house_rules(enabled_contracts=["nello", "standard"]),
@@ -643,3 +647,15 @@ def test_the_last_hands_result_takes_one_line(changes: dict[str, Any], expected:
 
 def test_no_line_for_a_last_hand_there_has_not_been() -> None:
     assert "last hand" not in render.render_game(_seated_game(_view(last_hand=None)))
+
+
+def test_another_game_is_named_and_not_drawn_wrongly() -> None:
+    rules = {"points_to_win": 500, "deck": "jokers"}
+    rule_set = {"rule_set_id": "s", "name": "Jokers", "kind": "spades", "house_rules": rules}
+    game = _lobby_game(kind="spades", house_rules=rules, view={"seat": 0, "scores": {}})
+
+    text = render.render_game(game)
+
+    assert "house rules: points_to_win=500, deck=jokers" in text
+    assert text.endswith("cannot show a game of spades yet, except with --json")
+    assert render.render_rule_set_list({"rule_sets": [rule_set]}) == ""

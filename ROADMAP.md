@@ -1477,7 +1477,7 @@ Until the end, the website offers spades only once its address has said `?spades
 - 42's bots move to `bots/texas42/`, and the runner picks a bot by the game's `kind`
 - Existing tests change only their imports, which is the proof that nothing else did
 
-### 9.3 Spades in storage and the API
+### 9.3 Spades in storage and the API (done)
 
 - `POST /games` and `POST /players/me/rule-sets` take `kind`, which defaults to 42 so that clients keep working.
   `GET /house-rules` and `GET /games/open` take it too

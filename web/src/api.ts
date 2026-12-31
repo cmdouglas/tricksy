@@ -5,8 +5,13 @@ export interface Player {
   username: string;
 }
 
+/** The only game that this site can show so far. The server has spades too. */
+export const TEXAS42 = "texas42";
+
 export interface GameSummary {
   game_id: string;
+  /** Which game is played there. */
+  kind: string;
   status: "WAITING" | "ACTIVE" | "COMPLETE";
   seat: number;
   is_my_turn: boolean;
@@ -20,7 +25,7 @@ export type Which = "active" | "finished";
 export interface GameEntry extends GameSummary {
   seats: Seated[];
   seat_count: number;
-  /** In marks. `null` until the game is dealt. */
+  /** In marks, for a game of 42. `null` until the game is dealt. */
   scores: Marks | null;
 }
 
@@ -51,6 +56,8 @@ export interface HouseRules {
 export interface RuleSet {
   rule_set_id: string;
   name: string;
+  /** Which game it is for. */
+  kind: string;
   house_rules: HouseRules;
   /** Everybody has it, and nobody can change it. */
   prebuilt: boolean;
@@ -92,6 +99,7 @@ export interface NewGame {
 
 export interface Game {
   game_id: string;
+  kind: string;
   status: "WAITING" | "ACTIVE" | "COMPLETE";
   visibility: Visibility;
   review_visibility: ReviewVisibility;
@@ -172,7 +180,8 @@ export interface Invitation extends Game {
 }
 
 /** A finished game, for anybody to look back through. */
-export interface GameReview extends Pick<Game, "game_id" | "seats" | "seat_count" | "house_rules"> {
+export interface GameReview
+  extends Pick<Game, "game_id" | "kind" | "seats" | "seat_count" | "house_rules"> {
   hands: ReviewedHand[];
 }
 
@@ -292,8 +301,11 @@ export const api = {
   removeInvite: (id: string, playerId: string) =>
     request<void>("DELETE", `${gamePath(id)}/invites/${encodeURIComponent(playerId)}`),
   ruleChoices: () => request<RuleChoices>("GET", "/house-rules"),
+  /** For 42 only, which is all that this site can start a table of. */
   ruleSets: () =>
-    request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) => r.rule_sets),
+    request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) =>
+      r.rule_sets.filter((set) => set.kind === TEXAS42),
+    ),
   createRuleSet: (name: string, house_rules: HouseRules) =>
     request<RuleSet>("POST", "/players/me/rule-sets", { name, house_rules }),
   replaceRuleSet: (id: string, name: string, house_rules: HouseRules) =>

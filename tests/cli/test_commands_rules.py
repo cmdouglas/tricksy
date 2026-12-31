@@ -13,6 +13,7 @@ from ._helpers import fake_transport
 
 _RULE_SET = {
     "rule_set_id": "rs1",
+    "kind": "texas42",
     "name": "tournament",
     "house_rules": {
         "enabled_contracts": ["standard", "nello", "plunge"],

@@ -24,9 +24,15 @@ _GAMES = {path.parent.name for path in (_ROOT / "games").glob("*/__init__.py")}
 _PER_GAME = ("api/kinds", "bots", "games", "storage/codecs")
 
 
-@pytest.mark.parametrize("table", [BOTS, CODECS, KINDS], ids=["bots", "codecs", "api"])
+@pytest.mark.parametrize("table", [CODECS, KINDS], ids=["codecs", "api"])
 def test_a_game_the_server_can_play_is_in_every_table(table: Mapping[str, Any]) -> None:
     assert table.keys() == ENGINES.keys()
+
+
+def test_only_the_games_named_here_have_no_bots() -> None:
+    """Their tables refuse them. Nothing else would say that a game had been forgotten."""
+    assert ENGINES.keys() - BOTS.keys() == {"spades"}  # until ROADMAP.md 9.7
+    assert BOTS.keys() <= ENGINES.keys()
 
 
 def test_each_engine_is_listed_under_its_own_name() -> None:

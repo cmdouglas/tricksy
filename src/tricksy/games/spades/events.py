@@ -47,6 +47,12 @@ def hand_dealt_event(hand: HandState) -> HandDealt:
     return HandDealt(hands=tuple((seat, hand.hands[seat]) for seat in Seat), dealer=hand.dealer)
 
 
+def opening_event(state: GameState) -> HandDealt:
+    """The deal a new game began with."""
+    assert state.hand is not None
+    return hand_dealt_event(state.hand)
+
+
 def events_for_move(before: GameState, move: Move, after: GameState) -> tuple[Event, ...]:
     """``move``'s own event, and the next deal if it ended a hand. The dealer changes with every
     hand, which is how a new one is told."""
@@ -61,10 +67,21 @@ def events_for_move(before: GameState, move: Move, after: GameState) -> tuple[Ev
     return (event, hand_dealt_event(after.hand))
 
 
-def move_for_event(event: BidPlaced | CardPlayed) -> Move:
-    """The move ``event`` came from. A deal came from none."""
+def move_for_event(event: Event) -> Move | None:
+    """The move ``event`` records, or ``None`` for a deal."""
     match event:
         case BidPlaced():
             return PlaceBid(actor=event.actor, tricks=event.tricks)
         case CardPlayed():
             return PlayCard(actor=event.actor, card=event.card)
+        case HandDealt():
+            return None
+
+
+def dealt_order(event: Event) -> list[Card] | None:
+    """The shuffled deck as ``game._deal_hand`` sliced it: each seat's cards, in ``Seat`` order.
+    ``None`` if ``event`` is not a deal."""
+    if not isinstance(event, HandDealt):
+        return None
+    by_seat = dict(event.hands)
+    return [card for seat in Seat for card in by_seat[seat]]

@@ -7,6 +7,7 @@ const RULES = GAME.house_rules;
 const set = (rule_set_id: string, name: string, prebuilt: boolean) => ({
   rule_set_id,
   name,
+  kind: "texas42",
   house_rules: RULES,
   prebuilt,
 });
