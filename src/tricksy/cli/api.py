@@ -99,8 +99,18 @@ def _decode_error(response: TransportResponse) -> ApiError:
         message = error["message"]
     except (ValueError, KeyError, TypeError):
         code = "UNKNOWN"
-        message = f"unexpected {response.status_code} response"
+        message = _malformed(response) or f"unexpected {response.status_code} response"
     return ApiError(response.status_code, code, message)
+
+
+def _malformed(response: TransportResponse) -> str | None:
+    """What a 422 says is wrong with the request, which is not in the usual envelope: a list with
+    where each trouble is and what it is."""
+    try:
+        errors = response.json()["detail"]
+        return "; ".join(f"{error['loc'][-1]}: {error['msg']}" for error in errors)
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
 
 
 #: Deliberately generous rather than a library default (ROADMAP.md 5.0): a cold Lambda start

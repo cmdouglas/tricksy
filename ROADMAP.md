@@ -1485,7 +1485,7 @@ Until the end, the website offers spades only once its address has said `?spades
 - Until 9.7 a spades table refuses bots, so that none can stall a game
 - The website lists only 42's rule sets, and says that it cannot show a spades table yet
 
-### 9.4 The CLI
+### 9.4 The CLI (done)
 
 - `create-game --game spades`, `bid <code> 4`, `bid <code> nil`, `play <code> QS`, and flags for its house rules
 - `bid` and `play` read the table first, to know which game it is

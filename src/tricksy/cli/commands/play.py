@@ -1,67 +1,28 @@
 """``status``, ``games``, ``bid``, ``declare``, ``play`` (ROADMAP.md 3.5, DESIGN.md §7).
 
-``bid``'s five spellings (a points bid, ``pass``, a marks bid with ``--contract`` for a plunge,
-``confirm``, ``decline``) are one endpoint discriminated on ``kind`` (DESIGN.md §6) - there is no
-``DECLINE`` kind on the wire, ``confirm``/``decline`` are both ``CONFIRM_BID`` with
-``accept=True``/``False``. The token is parsed in the handler rather than through a positional
-``type=`` callable because ``--contract`` is only valid combined with a marks bid, and a ``type=``
-callable never sees a sibling argument's value - the same reason ``tables._create_game`` checks
-``--rule-set`` against the house-rule flags after parsing rather than inside any one flag's
-``type=``.
+``bid`` and ``play`` mean something different in each game, so every move reads the table first to
+learn which game it is, and leaves the rest to that game's module in :mod:`tricksy.cli.kinds`.
 
-``declare``'s token, ``trump=<suit>`` or a contract such as ``nello``, has no such sibling-argument
-interaction, so it is a ``type=`` callable, the same shape ``houserules._parse_set_option`` already
-uses for ``--set CONTRACT.KEY=VALUE``.
+All of them post to one endpoint, where the ``kind`` in the body says which move it is. They are
+separate commands because they are different things to *type*, not different things to send.
 
-``parse_suit``/``_SUIT_NAMES`` below are the input-side counterpart to ``render.py``'s ``_SUITS``
-output table, and live here rather than in ``houserules.py`` or a new shared module because this
-module is their only consumer - ``render.py``'s ``_SEATS`` and ``houserules.py``'s ``_SEAT_NAMES``
-already establish that a small, stable name table is cheap enough to duplicate where it's used
-rather than pre-consolidate (DESIGN.md §7).
+``bid``'s token is parsed once the game is known, and because ``--contract`` is only valid beside
+some of them, which an argparse ``type=`` callable could not see. ``declare``'s token has neither
+trouble, being only 42's, so it is a ``type=`` callable.
 """
 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from tricksy.cli import render
 from tricksy.cli.command import Command
 from tricksy.cli.context import build_client, emit
-
-_MARKS_RE = re.compile(r"^(\d+)-marks?$")
-
-_SUIT_NAMES: dict[str, int] = {
-    "blanks": 0,
-    "aces": 1,
-    "deuces": 2,
-    "treys": 3,
-    "fours": 4,
-    "fives": 5,
-    "sixes": 6,
-    "doubles": 7,
-}
-
-
-def parse_suit(value: str) -> int:
-    lowered = value.lower()
-    if lowered in _SUIT_NAMES:
-        return _SUIT_NAMES[lowered]
-    try:
-        suit = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(
-            f"invalid suit {value!r}, expected 0-7 or "
-            "blanks/aces/deuces/treys/fours/fives/sixes/doubles"
-        ) from None
-    if suit not in range(8):
-        raise argparse.ArgumentTypeError(
-            f"invalid suit {value!r}, expected 0-7 or "
-            "blanks/aces/deuces/treys/fours/fives/sixes/doubles"
-        )
-    return suit
+from tricksy.cli.kinds import CannotSay, Kind, kind_named
+from tricksy.cli.kinds.texas42 import parse_suit
 
 
 def _configure_status(parser: argparse.ArgumentParser) -> None:
@@ -82,61 +43,31 @@ def _games(args: argparse.Namespace) -> int:
     return 0
 
 
-def _configure_bid(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("code")
-    parser.add_argument("token", metavar="32|pass|N-marks|confirm|decline")
-    parser.add_argument("--contract", default=None)
-
-
-def _bid(args: argparse.Namespace) -> int:
-    body = _parse_bid_body(args.token, args.contract)
-    if body is None:
-        print(
-            f"error: invalid bid {args.token!r}, expected a points bid (30-42), "
-            "'pass', 'N-marks' (optionally with --contract), 'confirm', or 'decline'",
-            file=sys.stderr,
-        )
-        return 2
-
+def _submit(args: argparse.Namespace, body_for: Callable[[Kind], dict[str, Any]]) -> int:
     client, _ = build_client(args)
-    response = client.request("POST", _moves_path(args.code), json=body, idempotent=True)
+    game = client.request("GET", f"/games/{args.code}")
+    try:
+        body = body_for(kind_named(game["kind"]))
+    except CannotSay as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    response = client.request("POST", f"/games/{args.code}/moves", json=body, idempotent=True)
     emit(args, response, render.render_game)
     return 0
 
 
-def _moves_path(code: str) -> str:
-    """Every move goes to the one endpoint; the ``kind`` in the body says which move it is.
+def _configure_bid(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("code")
+    parser.add_argument(
+        "token",
+        metavar="bid",
+        help="texas42: 32, pass, N-marks, confirm or decline; spades: 4 or nil",
+    )
+    parser.add_argument("--contract", default=None, help="texas42: what a marks bid is for")
 
-    The three commands here stay separate because they are three different things to *type*, not
-    because they are three different things to send.
-    """
-    return f"/games/{code}/moves"
 
-
-def _parse_bid_body(raw_token: str, contract: str | None) -> dict[str, Any] | None:
-    token = raw_token.lower()
-
-    if token in ("pass", "confirm", "decline"):
-        if contract is not None:
-            return None
-        if token == "pass":
-            return {"kind": "PASS"}
-        return {"kind": "CONFIRM_BID", "accept": token == "confirm"}
-
-    marks_match = _MARKS_RE.match(token)
-    if marks_match is not None:
-        body: dict[str, Any] = {"kind": "BID", "marks": int(marks_match.group(1))}
-        if contract is not None:
-            body["contract"] = contract
-        return body
-
-    try:
-        points = int(token)
-    except ValueError:
-        return None
-    if contract is not None:
-        return None
-    return {"kind": "BID", "points": points}
+def _bid(args: argparse.Namespace) -> int:
+    return _submit(args, lambda kind: kind.parse_bid(args.token, args.contract))
 
 
 def _configure_declare(parser: argparse.ArgumentParser) -> None:
@@ -145,15 +76,7 @@ def _configure_declare(parser: argparse.ArgumentParser) -> None:
 
 
 def _declare(args: argparse.Namespace) -> int:
-    client, _ = build_client(args)
-    response = client.request(
-        "POST",
-        _moves_path(args.code),
-        json={"kind": "DECLARE_CONTRACT", **args.what},
-        idempotent=True,
-    )
-    emit(args, response, render.render_game)
-    return 0
+    return _submit(args, lambda kind: kind.parse_declaration(args.what))
 
 
 def _parse_declaration(raw: str) -> dict[str, Any]:
@@ -168,20 +91,20 @@ def _parse_declaration(raw: str) -> dict[str, Any]:
 
 def _configure_play(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("code")
-    parser.add_argument("domino")
+    parser.add_argument("piece", help="a domino such as 6-4, or a card such as QS or BJ")
     # No "none" spelling here, unlike declare's trump=: a declared lead is either named via
     # --declare or omitted entirely, never explicitly declared absent.
-    parser.add_argument("--declare", dest="declared_suit", type=parse_suit, default=None)
+    parser.add_argument(
+        "--declare",
+        dest="declared_suit",
+        type=parse_suit,
+        default=None,
+        help="texas42: which end of the domino is the suit led",
+    )
 
 
 def _play(args: argparse.Namespace) -> int:
-    client, _ = build_client(args)
-    body: dict[str, Any] = {"kind": "PLAY_DOMINO", "domino": args.domino}
-    if args.declared_suit is not None:
-        body["declared_suit"] = args.declared_suit
-    response = client.request("POST", _moves_path(args.code), json=body, idempotent=True)
-    emit(args, response, render.render_game)
-    return 0
+    return _submit(args, lambda kind: kind.parse_play(args.piece, args.declared_suit))
 
 
 COMMANDS: tuple[Command, ...] = (
@@ -205,13 +128,13 @@ COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         name="declare",
-        help="name trump, or a contract such as nello, after winning the bid",
+        help="texas42: name trump, or a contract such as nello, after winning the bid",
         configure=_configure_declare,
         handler=_declare,
     ),
     Command(
         name="play",
-        help="play a domino",
+        help="play a domino or a card",
         configure=_configure_play,
         handler=_play,
     ),

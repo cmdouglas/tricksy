@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from typing import Any
 
 import pytest
 
@@ -13,35 +14,39 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _body(args: argparse.Namespace) -> dict[str, Any]:
+    return houserules.house_rules_body(args, "texas42")
+
+
 def test_no_flags_produces_empty_body() -> None:
     args = _parse([])
 
-    assert houserules.house_rules_body(args) == {}
+    assert _body(args) == {}
     assert houserules.any_house_rule_flag_given(args) is False
 
 
 def test_contracts_flag_splits_on_comma() -> None:
     args = _parse(["--contracts", "nello,plunge,sevens"])
 
-    assert houserules.house_rules_body(args) == {"enabled_contracts": ["nello", "plunge", "sevens"]}
+    assert _body(args) == {"enabled_contracts": ["nello", "plunge", "sevens"]}
 
 
 def test_marks_flag() -> None:
     args = _parse(["--marks", "5"])
 
-    assert houserules.house_rules_body(args) == {"marks_to_win": 5}
+    assert _body(args) == {"marks_to_win": 5}
 
 
 def test_doubles_trump_flag() -> None:
     args = _parse(["--doubles-trump"])
 
-    assert houserules.house_rules_body(args) == {"doubles_are_own_suit": True}
+    assert _body(args) == {"doubles_are_own_suit": True}
 
 
 def test_declared_leads_flag() -> None:
     args = _parse(["--declared-leads", "first_trick"])
 
-    assert houserules.house_rules_body(args) == {"allow_declared_lead": "first_trick"}
+    assert _body(args) == {"allow_declared_lead": "first_trick"}
 
 
 def test_declared_leads_rejects_unknown_value() -> None:
@@ -55,7 +60,7 @@ def test_declared_leads_rejects_unknown_value() -> None:
 def test_set_flag_builds_nested_contract_options() -> None:
     args = _parse(["--set", "plunge.minimum_doubles=5", "--set", "plunge.minimum_marks=4"])
 
-    assert houserules.house_rules_body(args) == {
+    assert _body(args) == {
         "contract_options": {"plunge": {"minimum_doubles": 5, "minimum_marks": 4}}
     }
 
@@ -63,7 +68,7 @@ def test_set_flag_builds_nested_contract_options() -> None:
 def test_set_flag_coerces_int() -> None:
     args = _parse(["--set", "plunge.minimum_doubles=5"])
 
-    value = houserules.house_rules_body(args)["contract_options"]["plunge"]["minimum_doubles"]
+    value = _body(args)["contract_options"]["plunge"]["minimum_doubles"]
     assert value == 5
     assert isinstance(value, int)
 
@@ -71,14 +76,14 @@ def test_set_flag_coerces_int() -> None:
 def test_set_flag_coerces_bool() -> None:
     args = _parse(["--set", "nello.some_flag=true"])
 
-    value = houserules.house_rules_body(args)["contract_options"]["nello"]["some_flag"]
+    value = _body(args)["contract_options"]["nello"]["some_flag"]
     assert value is True
 
 
 def test_set_flag_falls_back_to_str() -> None:
     args = _parse(["--set", "nello.mode=aggressive"])
 
-    value = houserules.house_rules_body(args)["contract_options"]["nello"]["mode"]
+    value = _body(args)["contract_options"]["nello"]["mode"]
     assert value == "aggressive"
 
 

@@ -13,6 +13,7 @@ import pytest
 import tricksy
 from tricksy.api.kinds import KINDS
 from tricksy.bots import BOTS
+from tricksy.cli.kinds import KINDS as CLI_KINDS
 from tricksy.games.registry import DEFAULT_KIND, ENGINES
 from tricksy.storage.codecs import CODECS
 
@@ -24,7 +25,7 @@ _GAMES = {path.parent.name for path in (_ROOT / "games").glob("*/__init__.py")}
 _PER_GAME = ("api/kinds", "bots", "games", "storage/codecs")
 
 
-@pytest.mark.parametrize("table", [CODECS, KINDS], ids=["codecs", "api"])
+@pytest.mark.parametrize("table", [CODECS, KINDS, CLI_KINDS], ids=["codecs", "api", "cli"])
 def test_a_game_the_server_can_play_is_in_every_table(table: Mapping[str, Any]) -> None:
     assert table.keys() == ENGINES.keys()
 

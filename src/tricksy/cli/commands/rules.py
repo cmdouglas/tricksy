@@ -8,11 +8,13 @@ adds its own ``add_subparsers`` on the parser it's handed, and the handler dispa
 from __future__ import annotations
 
 import argparse
+import sys
 
 from tricksy.cli import render
 from tricksy.cli.command import Command
 from tricksy.cli.context import build_client, emit
-from tricksy.cli.houserules import add_house_rule_flags, house_rules_body
+from tricksy.cli.houserules import add_game_flag, add_house_rule_flags, house_rules_body
+from tricksy.cli.kinds import CannotSay
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -20,6 +22,7 @@ def _configure(parser: argparse.ArgumentParser) -> None:
 
     save = sub.add_parser("save", help="save a named house-rule set")
     save.add_argument("name")
+    add_game_flag(save)
     add_house_rule_flags(save)
 
     sub.add_parser("list", help="list saved rule sets")
@@ -37,10 +40,19 @@ def _configure(parser: argparse.ArgumentParser) -> None:
 
 
 def _handle(args: argparse.Namespace) -> int:
+    try:
+        return _run(args)
+    except CannotSay as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(args: argparse.Namespace) -> int:
     client, _ = build_client(args)
 
     if args.rules_command == "save":
-        body = {"name": args.name, "house_rules": house_rules_body(args)}
+        rules = house_rules_body(args, args.game)
+        body = {"kind": args.game, "name": args.name, "house_rules": rules}
         response = client.request("POST", "/players/me/rule-sets", json=body)
         emit(args, response, render.render_rule_set)
         return 0
@@ -56,8 +68,10 @@ def _handle(args: argparse.Namespace) -> int:
         return 0
 
     if args.rules_command == "replace":
-        body = {"name": args.name, "house_rules": house_rules_body(args)}
-        response = client.request("PUT", f"/players/me/rule-sets/{args.rule_set_id}", json=body)
+        # It stays a set for the game it was saved for, so which flags fit depends on that.
+        path = f"/players/me/rule-sets/{args.rule_set_id}"
+        rules = house_rules_body(args, client.request("GET", path)["kind"])
+        response = client.request("PUT", path, json={"name": args.name, "house_rules": rules})
         emit(args, response, render.render_rule_set)
         return 0
 

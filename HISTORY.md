@@ -584,6 +584,11 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   one of 42, and would have crashed on the prebuilt sets for spades, so until 9.4 it leaves them out and says that it
   cannot show such a table, as the website does. A game of spades took two minutes under moto, which copies the
   stream's whole history for every transaction. The API tests now do without the stream.
+- **9.4 (the CLI)** is complete. What it knows of each game is in `cli/kinds/`, where 42's rendering, parsing and
+  flags moved unchanged. `--game` is on `create-game`, `rules save` and `open`; every other command learns the game
+  from the table or the rule set. Lists and headings now name the game. A hand of spades is sorted by printed suit,
+  and the last hand's result is given in its parts, as the server sends them. A malformed request used to be reported
+  as "unexpected 422 response", and now says which field is wrong and why.
 
 ## Multi-game hedges
 

@@ -462,10 +462,10 @@ rather than invited. People who registered before this are added by `python -m t
 
 A thin client with no game logic of its own - it renders the projected view and posts moves.
 
-Domino notation: `a-b` (e.g., `6-4`, `5-5`). Status output renders hand, trump, current trick, and score in plain text/ASCII.
+Domino notation: `a-b` (e.g., `6-4`, `5-5`). Card notation: rank then suit (`QS`, `TH`), or `BJ` and `LJ` for the jokers. Status output renders hand, trump, current trick, and score in plain text/ASCII.
 
 **The CLI is a client of the API, not a component of the server.** It imports nothing from
-`tricksy.games.texas42` and nothing from `tricksy.storage`, and it carries its own tables of seat and suit names
+`tricksy.games` and nothing from `tricksy.storage`, and it carries its own tables of seat and suit names
 rather than importing the enums. That costs a duplicated name table; what it buys is that section
 11's claim - a new client needs the API and the projected view and nothing else - becomes a fact
 provable by an import check rather than an assertion. A CLI that reached for `Suit` to print
@@ -496,15 +496,15 @@ Every endpoint in section 6 is reachable from a command:
 | `tricksy contact mute\|unmute <address>` | `PATCH /players/me/contacts/{address}` |
 | `tricksy forgot-password <username>` | `POST /password-resets` |
 | `tricksy reset-password <token>` | `POST /password-resets/confirm` |
-| `tricksy rules save <name> [rule flags]` | `POST /players/me/rule-sets` |
+| `tricksy rules save <name> [--game spades] [rule flags]` | `POST /players/me/rule-sets` |
 | `tricksy rules list` | `GET /players/me/rule-sets` |
 | `tricksy rules show <id>` | `GET /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules replace <id> <name> [rule flags]` | `PUT /players/me/rule-sets/{ruleSetId}` |
 | `tricksy rules delete <id>` | `DELETE /players/me/rule-sets/{ruleSetId}` |
-| `tricksy create-game [rule flags] [--visibility] [--review-visibility] [--no-bots] [--rule-set <id>]` | `POST /games` |
+| `tricksy create-game [--game spades] [rule flags] [--visibility] [--review-visibility] [--no-bots] [--rule-set <id>]` | `POST /games` |
 | `tricksy join <code> --seat <seat>` | `POST /games/{id}/join` |
 | `tricksy add-bot <code> --seat <seat>` | `POST /games/{id}/bots` |
-| `tricksy open` | `GET /games/open` |
+| `tricksy open [--game spades]` | `GET /games/open` |
 | `tricksy status <code>` | `GET /games/{id}` |
 | `tricksy games` | `GET /players/me/games` |
 | `tricksy invite <code> <username>` | `POST /games/{id}/invites` |
@@ -512,14 +512,15 @@ Every endpoint in section 6 is reachable from a command:
 | `tricksy uninvite <code> <username>` | `GET` then `DELETE /games/{id}/invites/{playerId}` |
 | `tricksy decline <code>` | `DELETE /games/{id}/invites/{own id}` |
 | `tricksy invites` | `GET /players/me/invites` |
-| `tricksy bid <code> 32 \| pass \| 2-marks \| 4-marks --contract plunge \| confirm \| decline` | `POST /games/{id}/moves` |
-| `tricksy declare <code> trump=fives \| trump=doubles \| nello` | `POST /games/{id}/moves` |
-| `tricksy play <code> 4-1 [--declare treys]` | `POST /games/{id}/moves` |
+| `tricksy bid <code> 32 \| pass \| 2-marks \| 4-marks --contract plunge \| confirm \| decline`, or in spades `4 \| nil` | `GET /games/{id}`, then `POST /games/{id}/moves` |
+| `tricksy declare <code> trump=fives \| trump=doubles \| nello` | `GET /games/{id}`, then `POST /games/{id}/moves` |
+| `tricksy play <code> 4-1 [--declare treys]`, or in spades `QS` | `GET /games/{id}`, then `POST /games/{id}/moves` |
 
 The five spellings of `bid` are one command because they are three request bodies on one endpoint,
 discriminated on `kind` - the plunge confirmation being an auction move rather than a phase of its
-own (section 6). `uninvite` is the one command that makes two calls, because revocation is
-addressed by player id and people are not (section 6.2).
+own (section 6). `uninvite` makes two calls because revocation is
+addressed by player id and people are not (section 6.2). The commands that move read the table first, because what
+`4` means depends on the game; so does `rules replace`, because which flags fit depends on the set.
 
 `contact verify` and `contact confirm` are two commands rather than one for the same reason they
 are two endpoints: the token arrives by email, minutes or hours later, possibly on another
@@ -528,8 +529,9 @@ they carry is itself the credential (section 6.1).
 
 House-rule flags on `create-game` and `rules save` follow section 5.1's model directly:
 `--contracts nello,plunge,sevens`, `--marks 7`, `--doubles-trump`, `--declared-leads first_trick`,
-and `--set plunge.minimum_doubles=5` for per-contract options. `--rule-set <id>` is exclusive with
-all of them. `--seat` takes `0-3` or `north|east|south|west`; the wire value stays the integer.
+and `--set plunge.minimum_doubles=5` for per-contract options. For spades they are `--points`,
+`--no-nil`, `--bags`, `--bag-penalty`, `--losing-score` and `--deck`. A flag of the other game is a usage error.
+`--rule-set <id>` is exclusive with all of them. `--seat` takes `0-3` or `north|east|south|west`; the wire value stays the integer.
 
 ### 7.1 Credentials and profiles
 
@@ -1070,7 +1072,7 @@ a structured-logging framework.
 
 ## 15. Spades, the second game (in progress)
 
-Four people can play a whole game through the API. The CLI, the website and the bots come next: ROADMAP.md Phase 9
+Four people can play a whole game through the API or the CLI. The website and the bots come next: ROADMAP.md Phase 9
 has the steps. Four players in two
 partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 

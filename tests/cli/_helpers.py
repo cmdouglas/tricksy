@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from tricksy.cli import render
+from tricksy.cli.kinds import kind_named
 from tricksy.cli.main import main
 
 
@@ -106,8 +106,8 @@ def play_full_game_via_cli(
     """Drives a game to ``GAME_OVER`` entirely through ``main(argv)`` calls, one profile at a time
     - the CLI-driven counterpart to ``tests/api/_helpers.py``'s ``play_until``.
 
-    Each step asks :func:`whose_turn_via_cli`, then reuses ``render.py``'s own
-    ``render_legal_moves`` to turn the first legal move into the literal command that submits it -
+    Each step asks :func:`whose_turn_via_cli`, then reuses the CLI's own
+    ``move_command`` to turn the first legal move into the literal command that submits it -
     the same text a player would read off their own terminal, rather than a second, parallel
     "which endpoint does this move kind hit" translation.
     """
@@ -117,7 +117,8 @@ def play_full_game_via_cli(
             return run_json(["--profile", profiles[0], "--json", "status", game_id], capsys)
         turn_profile, game = found
 
-        command = render.render_legal_moves(game["view"]["legal_moves"][:1], game_id)
+        kind = kind_named(game["kind"])
+        command = kind.move_command(game["view"]["legal_moves"][0], game_id)
         move_argv = shlex.split(command)[1:]  # drop the leading "tricksy"
         exit_code = main(["--profile", turn_profile, *move_argv])
         capsys.readouterr()  # discard the rendered game text so the next status read stays clean

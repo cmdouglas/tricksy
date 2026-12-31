@@ -63,7 +63,7 @@ def test_create_game_omits_house_rules_key_when_rule_set_given(
     call = transport.calls[0]
     assert call.method == "POST"
     assert call.url == "/games"
-    assert call.json == {"seat": 0, "visibility": "public", "rule_set_id": "rs1"}
+    assert call.json == {"kind": "texas42", "seat": 0, "visibility": "public", "rule_set_id": "rs1"}
 
 
 def test_create_game_rejects_rule_set_combined_with_house_rule_flag(
@@ -91,6 +91,7 @@ def test_create_game_sends_house_rules_body_when_no_rule_set(
 
     call = transport.calls[0]
     assert call.json == {
+        "kind": "texas42",
         "seat": 1,
         "visibility": "public",
         "house_rules": {"marks_to_win": 5},
@@ -120,7 +121,7 @@ def test_open_lists_public_games(
 
     assert status == 0
     assert transport.calls[0].method == "GET"
-    assert transport.calls[0].url == "/games/open"
+    assert transport.calls[0].url == "/games/open?kind=texas42"
     assert "ABC123" in capsys.readouterr().out
 
 
@@ -250,6 +251,7 @@ def test_create_game_says_who_may_review_when_asked(monkeypatch: pytest.MonkeyPa
 
     assert _command("create-game").handler(args) == 0
     assert transport.calls[0].json == {
+        "kind": "texas42",
         "seat": 0,
         "visibility": "public",
         "review_visibility": "private",

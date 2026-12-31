@@ -121,6 +121,7 @@ def test_malformed_envelope_raises_api_error_with_unknown_code() -> None:
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.code == "UNKNOWN"
+    assert exc_info.value.message == "tile: field required"
 
 
 def test_error_with_no_body_raises_api_error_with_unknown_code() -> None:

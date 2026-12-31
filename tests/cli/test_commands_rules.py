@@ -60,7 +60,11 @@ def test_save_sends_only_given_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     call = transport.calls[0]
     assert call.method == "POST"
     assert call.url == "/players/me/rule-sets"
-    assert call.json == {"name": "tournament", "house_rules": {"marks_to_win": 5}}
+    assert call.json == {
+        "kind": "texas42",
+        "name": "tournament",
+        "house_rules": {"marks_to_win": 5},
+    }
 
 
 def test_save_with_no_flags_sends_an_empty_house_rules_body(
@@ -71,7 +75,7 @@ def test_save_with_no_flags_sends_an_empty_house_rules_body(
 
     _command().handler(_parse(["save", "tournament"]))
 
-    assert transport.calls[0].json == {"name": "tournament", "house_rules": {}}
+    assert transport.calls[0].json == {"kind": "texas42", "name": "tournament", "house_rules": {}}
 
 
 def test_list(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -102,7 +106,7 @@ def test_replace_sends_name_and_only_given_flags(monkeypatch: pytest.MonkeyPatch
 
     _command().handler(_parse(["replace", "rs1", "tournament-v2", "--doubles-trump"]))
 
-    call = transport.calls[0]
+    call = transport.calls[1]
     assert call.method == "PUT"
     assert call.url == "/players/me/rule-sets/rs1"
     assert call.json == {
