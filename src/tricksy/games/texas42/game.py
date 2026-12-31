@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from random import Random
 
+from tricksy.games.engine import Standing
+
 from . import bidding, tricks
 from .contracts import get as get_contract
 from .contracts import validate_house_rules
@@ -53,7 +55,7 @@ def new_game(
     return GameState(
         game_id=game_id,
         config=config,
-        players=dict(players),
+        players={Seat(seat): player_id for seat, player_id in players.items()},
         phase=Phase.BIDDING,
         marks={Team.NORTH_SOUTH: 0, Team.EAST_WEST: 0},
         hand=hand,
@@ -136,6 +138,16 @@ def legal_moves(state: GameState, player_id: PlayerId) -> tuple[Move, ...]:
     return ()
 
 
+def standing(state: GameState) -> Standing:
+    """What storage writes beside the state, for whoever may not see it."""
+    return Standing(
+        players=state.players,
+        to_act=state.to_act,
+        is_over=state.phase is Phase.GAME_OVER,
+        scores={team.name.lower(): state.marks.get(team, 0) for team in Team},
+    )
+
+
 def _apply_bidding_move(state: GameState, move: Move) -> GameState:
     hand = state.hand
     assert hand is not None
@@ -200,12 +212,12 @@ def _complete_hand(state: GameState, rng: Random) -> GameState:
 def _deal_hand(config: HouseRules, dealer: Seat, rng: Random) -> HandState:
     """One shuffle, then seven tiles per seat in ``Seat`` order.
 
-    **That shape is depended on outside the engine.** ``tricksy.storage.replay`` reconstructs a game
-    by handing a recorded deal back through ``rng.shuffle``, which works only because this deals
+    **That shape is depended on elsewhere.** ``tricksy.storage.replay`` reconstructs a game by
+    handing a recorded deal back through ``rng.shuffle``, which works only because this deals
     with exactly one ``shuffle`` call per hand and slices the result in ``Seat`` order. Dealing any
     other way - two shuffles, tile-by-tile draws, a different seat order - would not raise anywhere;
-    it would make replay silently rebuild a different game. Change that module in step with this
-    one.
+    it would make replay silently rebuild a different game. Change ``events.dealt_order`` in step
+    with this.
     """
     tiles = list(FULL_SET)
     rng.shuffle(tiles)

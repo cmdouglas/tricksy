@@ -572,6 +572,11 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   of 9.2 wants it. A finished hand keeps each side's result in parts (bid, nil, bags, penalty), so that no client
   has to work out why a score changed. `tests/games/test_layering.py` checks that engines import neither the rest
   of `tricksy` nor each other.
+- **9.2 (seams in the server)** is complete: `games/registry.py`, `storage/codecs/`, `api/kinds/` and `bots/` each map
+  a `kind` to a module, and hold only 42. 42's bots moved to `bots/texas42/`, and `storage/events.py` into its engine.
+  The prebuilt rule sets went to the engine and not to the API as planned, because storage reads them. The answers to
+  some eighty requests, most of them malformed, were recorded before and after, and matched. Two tests changed by more than their
+  imports: they had relabelled 42's items as spades, which cannot be read now that `kind` chooses the codec.
 
 ## Multi-game hedges
 

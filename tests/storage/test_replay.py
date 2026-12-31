@@ -9,12 +9,11 @@ from random import Random
 import pytest
 
 from tricksy.games.texas42.contracts import available
-from tricksy.games.texas42.events import Event, Passed
+from tricksy.games.texas42.events import Event, Passed, events_for_move, hand_dealt_event
 from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState
-from tricksy.storage.events import events_for_move, hand_dealt_event
 from tricksy.storage.replay import replay
 
 from ..games.texas42._helpers import PLAYERS, Chooser, drive_to_game_over, prefer_contract

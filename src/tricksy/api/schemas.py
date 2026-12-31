@@ -6,11 +6,11 @@ Two conventions here are worth knowing before reading the models.
 are the primitives in range". Whether a bid is legal, whether a rule set is coherent, whether a
 tile is in your hand - all of that belongs to the engine, which already does it and is the only
 place it should be done (invariant 4 in particular: no model here may enumerate contract names).
-``HouseRulesRequest`` therefore converts to a
-:class:`~tricksy.games.texas42.house_rules.HouseRules` and lets ``__post_init__`` and
-``contracts.validate_house_rules`` decide, rather than restating any of it.
 
-**Responses do not re-declare the projected view.** :func:`tricksy.games.texas42.projection.project`
+**Whatever depends on the game is in** :mod:`.kinds`: the bodies of moves and house rules, which a
+request can be checked against only once it is known which game it is about.
+
+**Responses do not re-declare the projected view.** Each engine's ``project``
 is the one gate hidden information passes through (invariant 5). A pydantic mirror of its output
 would be a second definition of that shape, sitting next to the gate and free to drift away from
 it - and a drifted mirror is exactly how a field leaks. So ``GameResponse.view`` is typed as an
@@ -21,50 +21,24 @@ may see, and it is executable.
 
 from __future__ import annotations
 
-from enum import StrEnum
-from typing import Annotated, Any, Final, Literal
+from enum import IntEnum, StrEnum
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
-from tricksy.games.texas42 import contracts
-from tricksy.games.texas42.dominoes import parse as parse_domino
-from tricksy.games.texas42.house_rules import (
-    DEFAULT_CONTRACTS,
-    DEFAULT_MARKS_TO_WIN,
-    STANDARD_CONTRACT,
-    HouseRules,
-    OptionValue,
-)
-from tricksy.games.texas42.moves import (
-    ConfirmBid,
-    DeclareContract,
-    Move,
-    Pass,
-    PlaceBid,
-    PlayDomino,
-)
-from tricksy.games.texas42.state import PlayerId, Seat
-from tricksy.games.texas42.suits import Suit
+from tricksy.games.ids import PlayerId
 from tricksy.storage.accounts import MAX_CONTACTS, ContactChannel, Player
 from tricksy.storage.lobby import GamesPage, GameSummary, Lobby
 from tricksy.storage.rule_sets import PREBUILT, RuleSet
 
-from .errors import invalid_request
+from .kinds import KINDS
+from .kinds.base import Strict
 
 _Username = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")]
-_MOST_MARKS_TO_WIN: Final = 99
 _Password = Annotated[str, Field(min_length=8, max_length=256)]
 
 
-class _Strict(BaseModel):
-    """Rejects unknown keys. A misspelled field is a client bug worth surfacing loudly, and it
-    is the same reasoning that makes ``HouseRules.options_for`` reject unrecognised option keys
-    (DESIGN.md §5.1)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-
-class ContactChannelModel(_Strict):
+class ContactChannelModel(Strict):
     """A way to reach a player. ``kind`` is an open string rather than an enum so Phase 4 can add
     a channel without a schema change here (DESIGN.md §12)."""
 
@@ -75,14 +49,14 @@ class ContactChannelModel(_Strict):
         return ContactChannel(kind=self.kind, address=self.address)
 
 
-class RegisterRequest(_Strict):
+class RegisterRequest(Strict):
     username: _Username
     password: _Password
     contacts: list[ContactChannelModel] = Field(default_factory=list, max_length=MAX_CONTACTS)
     device_label: str = Field(default="", max_length=64)
 
 
-class SignInRequest(_Strict):
+class SignInRequest(Strict):
     username: _Username
     password: str = Field(max_length=256)
     device_label: str = Field(default="", max_length=64)
@@ -130,20 +104,20 @@ class ContactListResponse(BaseModel):
     contacts: list[ContactResponse]
 
 
-class SetContactNotifyRequest(_Strict):
+class SetContactNotifyRequest(Strict):
     """The ``PATCH /players/me/contacts/{address}`` body - the mute toggle (DESIGN.md §6.1)."""
 
     notify: bool
 
 
-class VerifyContactRequest(_Strict):
+class VerifyContactRequest(Strict):
     """The ``POST /contacts/verify`` body. The token is the whole credential (DESIGN.md §6.1),
     so this endpoint takes no other identifying information."""
 
     token: str
 
 
-class PasswordResetRequest(_Strict):
+class PasswordResetRequest(Strict):
     """The ``POST /password-resets`` body (DESIGN.md §6.1). Answered ``202`` unconditionally,
     whether or not the username exists - the same reason sign-in never says which half of a
     credential was wrong."""
@@ -151,7 +125,7 @@ class PasswordResetRequest(_Strict):
     username: _Username
 
 
-class PasswordResetConfirmRequest(_Strict):
+class PasswordResetConfirmRequest(Strict):
     """The ``POST /password-resets/confirm`` body. The token is the whole credential, the same
     way ``VerifyContactRequest``'s is, so this carries no other identifying information besides
     the new password itself."""
@@ -180,40 +154,12 @@ class PlayerResponse(BaseModel):
         )
 
 
-class HouseRulesRequest(_Strict):
-    """The rule set for a new game (DESIGN.md §5.1).
-
-    ``contract_options`` stays an untyped nested mapping on purpose: the core must never name a
-    specific contract (invariant 4), and each contract declares its own option keys, which
-    ``options_for`` validates against. Typing them here would move that knowledge into the API.
-    """
-
-    enabled_contracts: list[str] = Field(default_factory=lambda: sorted(DEFAULT_CONTRACTS))
-    contract_options: dict[str, dict[str, int | bool | str]] = Field(default_factory=dict)
-    doubles_are_own_suit: bool = False
-    allow_declared_lead: Literal["never", "first_trick", "always"] = "never"
-    marks_to_win: int = Field(default=DEFAULT_MARKS_TO_WIN, ge=1, le=_MOST_MARKS_TO_WIN)
-
-    def to_domain(self) -> HouseRules:
-        """``HouseRules.__post_init__`` raises ``ValueError`` on a structurally bad rule set;
-        that is the client's fault, so it becomes a 400 here rather than escaping as a 500."""
-        try:
-            return HouseRules(
-                enabled_contracts=frozenset(self.enabled_contracts),
-                contract_options=self.contract_options,
-                doubles_are_own_suit=self.doubles_are_own_suit,
-                allow_declared_lead=self.allow_declared_lead,
-                marks_to_win=self.marks_to_win,
-            )
-        except ValueError as exc:
-            raise invalid_request(str(exc)) from exc
-
-
-class RuleSetRequest(_Strict):
+class RuleSetRequest(Strict):
     """A named house-rule set to save, or to replace one with (DESIGN.md §5.1)."""
 
     name: str = Field(min_length=1, max_length=64)
-    house_rules: HouseRulesRequest = Field(default_factory=HouseRulesRequest)
+    #: In the shape of the game it is for, so it is checked by that game's ``parse_house_rules``.
+    house_rules: Any = Field(default_factory=dict)
 
 
 class RuleSetResponse(BaseModel):
@@ -231,7 +177,7 @@ class RuleSetResponse(BaseModel):
             rule_set_id=rule_set.rule_set_id,
             name=rule_set.name,
             kind=rule_set.kind,
-            house_rules=_house_rules_json(rule_set.rules),
+            house_rules=KINDS[rule_set.kind].house_rules_json(rule_set.rules),
             prebuilt=rule_set in PREBUILT,
             created_at=rule_set.created_at,
         )
@@ -241,54 +187,23 @@ class RuleSetListResponse(BaseModel):
     rule_sets: list[RuleSetResponse]
 
 
-class OptionResponse(BaseModel):
-    default: OptionValue
-    minimum: int
-    maximum: int
+class Seat(IntEnum):
+    """Every game so far seats four."""
+
+    NORTH = 0
+    EAST = 1
+    SOUTH = 2
+    WEST = 3
 
 
-class ContractResponse(BaseModel):
-    name: str
-    #: Whether every table plays it.
-    required: bool
-    options: dict[str, OptionResponse]
-
-
-class HouseRulesChoicesResponse(BaseModel):
-    """What a house-rule set may say, for a form that lets somebody write one. Read from the
-    contracts themselves, so that no client keeps a list of them."""
-
-    contracts: list[ContractResponse]
-    most_marks_to_win: int
-
-    @classmethod
-    def current(cls) -> HouseRulesChoicesResponse:
-        return cls(
-            contracts=[_contract_response(name) for name in contracts.available()],
-            most_marks_to_win=_MOST_MARKS_TO_WIN,
-        )
-
-
-def _contract_response(name: str) -> ContractResponse:
-    contract = contracts.get(name)
-    defaults = contract.option_defaults()
-    return ContractResponse(
-        name=name,
-        required=name == STANDARD_CONTRACT,
-        options={
-            key: OptionResponse(default=defaults[key], minimum=least, maximum=most)
-            for key, (least, most) in contract.option_limits().items()
-        },
-    )
-
-
-class CreateGameRequest(_Strict):
+class CreateGameRequest(Strict):
     """Takes either an inline house-rule body or a saved ``rule_set_id``, never both -
     :func:`tricksy.api.app._resolve_house_rules` is what tells "not supplied" apart from "supplied
     as the default", since ``house_rules`` has a ``default_factory``."""
 
     seat: Seat = Seat.NORTH
-    house_rules: HouseRulesRequest = Field(default_factory=HouseRulesRequest)
+    #: In the shape of the game it is for, so it is checked by that game's ``parse_house_rules``.
+    house_rules: Any = Field(default_factory=dict)
     rule_set_id: str | None = None
     visibility: Literal["public", "invite_only"] = "public"
     #: Without one, an invite-only table's review is private and any other's is public.
@@ -298,11 +213,11 @@ class CreateGameRequest(_Strict):
     allow_bots: bool = True
 
 
-class JoinGameRequest(_Strict):
+class JoinGameRequest(Strict):
     seat: Seat
 
 
-class AddBotRequest(_Strict):
+class AddBotRequest(Strict):
     """Which seat to put a bot in (DESIGN.md §13.4). Which bot is the server's choice."""
 
     seat: Seat
@@ -317,7 +232,7 @@ class PlayerSearchResponse(BaseModel):
     players: list[FoundPlayerResponse]
 
 
-class InviteRequest(_Strict):
+class InviteRequest(Strict):
     """Invite a player to a table by username (DESIGN.md §6.2)."""
 
     username: _Username
@@ -342,81 +257,6 @@ class GameInvitesResponse(BaseModel):
     invites: list[InvitedPlayerResponse]
 
 
-class BidBody(_Strict):
-    """A numeric bid (30-42) or a mark bid, which names a contract only for plunge.
-
-    Which combinations are legal is the auction's business, not this model's."""
-
-    kind: Literal["BID"] = "BID"
-    contract: str | None = None
-    points: int | None = Field(default=None, ge=30, le=42)
-    marks: int | None = Field(default=None, ge=1)
-
-    def to_move(self, actor: PlayerId) -> Move:
-        return PlaceBid(actor=actor, contract=self.contract, points=self.points, marks=self.marks)
-
-
-class PassBody(_Strict):
-    kind: Literal["PASS"] = "PASS"
-
-    def to_move(self, actor: PlayerId) -> Move:
-        return Pass(actor=actor)
-
-
-class ConfirmBidBody(_Strict):
-    """The partner's public answer to a pending plunge (DESIGN.md §12). No endpoint of its own,
-    because it is just another move."""
-
-    kind: Literal["CONFIRM_BID"] = "CONFIRM_BID"
-    accept: bool
-
-    def to_move(self, actor: PlayerId) -> Move:
-        return ConfirmBid(actor=actor, accept=self.accept)
-
-
-class DeclareContractBody(_Strict):
-    """What the winner of the auction will play. ``contract`` may be left out when the bid settled
-    it, and otherwise means standard."""
-
-    kind: Literal["DECLARE_CONTRACT"] = "DECLARE_CONTRACT"
-    contract: str | None = None
-    trump: Suit | None = None
-
-    def to_move(self, actor: PlayerId) -> Move:
-        return DeclareContract(actor=actor, contract=self.contract, trump=self.trump)
-
-
-class PlayDominoBody(_Strict):
-    """``domino`` is ``a-b`` notation (DESIGN.md §7); ``declared_suit`` names which end is the
-    suit led, when the house rules allow it (DESIGN.md §5.2)."""
-
-    kind: Literal["PLAY_DOMINO"] = "PLAY_DOMINO"
-    domino: str = Field(max_length=8)
-    declared_suit: Suit | None = None
-
-    def to_move(self, actor: PlayerId) -> Move:
-        try:
-            domino = parse_domino(self.domino)
-        except ValueError as exc:
-            raise invalid_request(str(exc)) from exc
-        return PlayDomino(actor=actor, domino=domino, declared_suit=self.declared_suit)
-
-
-#: Every move, discriminated on ``kind`` - the body of the one ``POST /games/{id}/moves`` endpoint
-#: (DESIGN.md §6).
-#:
-#: One endpoint rather than one per phase, because the three it replaced were the same handler three
-#: times over: :func:`tricksy.api.app._submit` never inspects the move, so the URL carried no
-#: information the body did not already have. The ``kind`` tags are exactly the ones
-#: :func:`tricksy.games.texas42.projection.project` puts on each entry of ``legal_moves``, so a
-#: client can post a legal move straight back without a table mapping kinds to paths - and a game
-#: with a different move vocabulary is a different union behind the same route (DESIGN.md §11).
-MoveRequest = Annotated[
-    BidBody | PassBody | ConfirmBidBody | DeclareContractBody | PlayDominoBody,
-    Field(discriminator="kind"),
-]
-
-
 class SeatResponse(BaseModel):
     seat: int
     player_id: PlayerId
@@ -426,7 +266,7 @@ class SeatResponse(BaseModel):
 
 class ReviewResponse(BaseModel):
     """A finished game, hand by hand. As with ``GameResponse.view``, the shape of a hand belongs to
-    :func:`tricksy.games.texas42.projection.review` and is not repeated here. Says who played and by
+    the engine's ``review`` and is not repeated here. Says who played and by
     what rules too, since somebody who was not in the game cannot read those anywhere else."""
 
     game_id: str
@@ -443,7 +283,7 @@ class ReviewResponse(BaseModel):
             kind=lobby.kind,
             seats=_seats(lobby),
             seat_count=lobby.seat_count,
-            house_rules=_house_rules_json(lobby.config),
+            house_rules=KINDS[lobby.kind].house_rules_json(lobby.config),
             hands=hands,
         )
 
@@ -460,7 +300,7 @@ class GameResponse(BaseModel):
 
     ``view`` is ``None`` for a caller who is not seated - there is either no state yet to project
     (the game is still filling its lobby) or, per DESIGN.md §6.2, a non-seated caller simply never
-    reaches :func:`tricksy.games.texas42.projection.project`, which stays the one gate hidden
+    reaches the engine's ``project``, which stays the one gate hidden
     information passes through even as who may *read* a lobby widens. See this module's docstring
     for why ``view`` is not modelled field by field.
 
@@ -494,7 +334,7 @@ class GameResponse(BaseModel):
             seats=_seats(lobby),
             seat_count=lobby.seat_count,
             allow_bots=lobby.allow_bots,
-            house_rules=_house_rules_json(lobby.config),
+            house_rules=KINDS[lobby.kind].house_rules_json(lobby.config),
             version=version,
             view=view,
         )
@@ -537,11 +377,11 @@ class GameList(StrEnum):
 
 class GameEntryResponse(GameSummaryResponse):
     """A game with enough to recognise it by. All of it is known to everybody at the table, so none
-    of it needs to pass through :func:`tricksy.games.texas42.projection.project`."""
+    of it needs to pass through the engine's ``project``."""
 
     seats: list[SeatResponse]
     seat_count: int
-    #: Each side's marks. ``None`` until the deal.
+    #: Each side's score. ``None`` until the deal.
     scores: dict[str, int] | None
 
 
@@ -586,19 +426,3 @@ class OpenGamesResponse(BaseModel):
     row is a public ``WAITING`` lobby, so ``view`` is always ``None``."""
 
     games: list[GameResponse]
-
-
-def _house_rules_json(rules: HouseRules) -> dict[str, Any]:
-    """The rule set as plain data for a client. Not shared with
-    :func:`tricksy.storage.codec.encode_house_rules`, for the same reason ``projection`` keeps its
-    own encoders: that one is a durable wire format, this is a read-model, and letting a storage
-    format leak into responses ties the two together."""
-    return {
-        "enabled_contracts": sorted(rules.enabled_contracts),
-        "contract_options": {
-            name: dict(options) for name, options in sorted(rules.contract_options.items())
-        },
-        "doubles_are_own_suit": rules.doubles_are_own_suit,
-        "allow_declared_lead": rules.allow_declared_lead,
-        "marks_to_win": rules.marks_to_win,
-    }

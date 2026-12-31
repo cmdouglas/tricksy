@@ -1,14 +1,28 @@
-"""Bot players (DESIGN.md §13, ROADMAP.md Phase 6).
+"""Bot players (DESIGN.md §13, ROADMAP.md Phase 6), a package for each game by ``kind``.
 
 A bot is a client of the public API that happens to choose its own moves. It may import the rules
-from ``tricksy.games.texas42``, because rules are not secret, but nothing from ``tricksy.storage``,
+from ``tricksy.games``, because rules are not secret, but nothing from ``tricksy.storage``,
 ``tricksy.api`` or ``tricksy.cli`` (``tests/bots/test_layering.py``). What it knows about a game in
 progress comes only from the projected view, so it cannot see a hand it should not.
-
-``tiles`` numbers the dominoes so a set of them is an ``int``. ``rules`` asks a contract how it
-plays and writes the answers into lookup tables, and ``simulator`` plays hands out on those tables
-far faster than the engine can. ``knowledge`` reads a view into what this seat knows about the
-hidden tiles, ``sampler`` draws complete deals consistent with that, and ``heuristics`` plays each
-of them out. ``bidding`` weighs up an auction, and ``policy.choose`` puts it all together: a view
-in, a move out.
 """
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from random import Random
+from typing import Any, Final, Protocol
+
+from tricksy.games.texas42 import GAME_KIND as TEXAS42
+
+from . import texas42
+
+
+class Bot(Protocol):
+    def choose(
+        self, view: Mapping[str, Any], house_rules: Mapping[str, Any], rng: Random
+    ) -> dict[str, Any]:
+        """The move to make, one of ``view["legal_moves"]``. ``house_rules`` is as the API sends
+        it."""
+
+
+BOTS: Final[Mapping[str, Bot]] = {TEXAS42: texas42}

@@ -41,4 +41,5 @@ def started_game(
     )
     for seat, player_id in joiners:
         join_seat(table, game_id, player_id, player_id, seat, rng=Random(seed), now=now)
-    return get_state(table, game_id).state
+    state: GameState = get_state(table, game_id).state
+    return state

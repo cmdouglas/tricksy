@@ -1,10 +1,10 @@
 """The HTTP surface (ROADMAP.md 2.4, DESIGN.md §6).
 
-Every handler here is thin by design: it authenticates, converts a request body into an engine
-``Move``, and hands off. All the deciding happens below it - the engine says whether a move is
+Every handler here is thin by design: it authenticates, converts a request body into a move of the
+table's game, and hands off. All the deciding happens below it - the engine says whether a move is
 legal, the repository says whether the write won its race, and ``project`` says what the caller
 may see. Nothing in this module reimplements any of that, and no handler reaches into
-``GameState`` to build a response.
+a game's state to build a response.
 
 ``_submit`` is the whole of the move endpoint, and is worth reading first.
 """
@@ -14,17 +14,13 @@ from __future__ import annotations
 import logging
 from contextlib import suppress
 from random import Random
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, Query, Response, status
+from fastapi import Body, FastAPI, Query, Response, status
 
-from tricksy.games.texas42 import GAME_KIND
-from tricksy.games.texas42.errors import RulesError
-from tricksy.games.texas42.game import apply_move
-from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.moves import Move
-from tricksy.games.texas42.projection import project, review
-from tricksy.games.texas42.state import GameId, PlayerId
+from tricksy.games.errors import RulesError
+from tricksy.games.ids import GameId, PlayerId
+from tricksy.games.registry import DEFAULT_KIND, ENGINES
 from tricksy.notifications import render_password_reset, render_verify_contact, web_url
 from tricksy.storage.accounts import (
     ContactChannel,
@@ -58,7 +54,6 @@ from tricksy.storage.errors import (
     StorageError,
     VersionConflict,
 )
-from tricksy.storage.events import events_for_move
 from tricksy.storage.invites import (
     find_invite,
     invite_player,
@@ -104,6 +99,7 @@ from .errors import (
     not_started,
     review_is_private,
 )
+from .kinds import KINDS
 from .schemas import (
     AddBotRequest,
     ContactChannelModel,
@@ -118,14 +114,12 @@ from .schemas import (
     GameResponse,
     GamesPageResponse,
     GameSummaryResponse,
-    HouseRulesChoicesResponse,
     InvitedGameResponse,
     InvitedPlayerResponse,
     InviteListResponse,
     InviteRequest,
     InviteResponse,
     JoinGameRequest,
-    MoveRequest,
     OpenGamesResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
@@ -153,7 +147,7 @@ app = FastAPI(
     summary="Server-authoritative asynchronous trick-taking games. Texas 42 (DESIGN.md §6).",
     version="0.1.0",
 )
-install_error_handlers(app)
+install_error_handlers(app, [each for kind in KINDS.values() for each in kind.REJECTIONS])
 
 
 #: How many times to retry a game-code collision before giving up. Collisions are ~1 in 730
@@ -401,15 +395,17 @@ def page_of_my_games(
 
 
 @app.get("/house-rules")
-def house_rules_choices(player_id: CurrentPlayer) -> HouseRulesChoicesResponse:
-    return HouseRulesChoicesResponse.current()
+def house_rules_choices(player_id: CurrentPlayer) -> dict[str, Any]:
+    """What a rule set may say. The answer has a shape of its own for each game."""
+    return KINDS[DEFAULT_KIND].house_rules_choices()
 
 
 @app.post("/players/me/rule-sets", status_code=status.HTTP_201_CREATED)
 def save_rule_set(
     table: TableDep, player_id: CurrentPlayer, body: RuleSetRequest
 ) -> RuleSetResponse:
-    rule_set = create_rule_set(table, player_id, body.name, body.house_rules.to_domain())
+    rules = KINDS[DEFAULT_KIND].parse_house_rules(body.house_rules)
+    rule_set = create_rule_set(table, player_id, body.name, rules, kind=DEFAULT_KIND)
     return RuleSetResponse.of(rule_set)
 
 
@@ -429,9 +425,8 @@ def read_rule_set(table: TableDep, player_id: CurrentPlayer, rule_set_id: str) -
 def replace_rule_set(
     table: TableDep, player_id: CurrentPlayer, rule_set_id: str, body: RuleSetRequest
 ) -> RuleSetResponse:
-    rule_set = update_rule_set(
-        table, player_id, rule_set_id, body.name, body.house_rules.to_domain()
-    )
+    rules = KINDS[DEFAULT_KIND].parse_house_rules(body.house_rules)
+    rule_set = update_rule_set(table, player_id, rule_set_id, body.name, rules, kind=DEFAULT_KIND)
     return RuleSetResponse.of(rule_set)
 
 
@@ -447,7 +442,8 @@ def remove_rule_set(table: TableDep, player_id: CurrentPlayer, rule_set_id: str)
 def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameRequest) -> GameResponse:
     """Opens a lobby with the caller seated. The returned ``game_id`` is the join code others
     need (DESIGN.md §4.1)."""
-    config = _resolve_house_rules(table, player_id, body)
+    kind = DEFAULT_KIND
+    config = _resolve_house_rules(table, player_id, kind, body)
     username = get_player(table, player_id).username
     # Looked up first, so that a name nobody has leaves no table behind.
     invitees = [_person_to_invite(table, name) for name in body.invites]
@@ -463,6 +459,7 @@ def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameReque
                 username,
                 body.seat,
                 config,
+                kind=kind,
                 visibility=Visibility(body.visibility),
                 review_visibility=(
                     None
@@ -576,7 +573,8 @@ def review_game(table: TableDep, player_id: CurrentPlayer, game_id: GameId) -> R
     if lobby.status is GameStatus.WAITING:
         raise not_started(game_id)
     state = get_state(table, game_id).state
-    return ReviewResponse.of(lobby, review(state, list_events(table, game_id)))
+    events = list_events(table, game_id, kind=lobby.kind)
+    return ReviewResponse.of(lobby, ENGINES[lobby.kind].review(state, events))
 
 
 # -------------------------------------------------------------------------------------- invites
@@ -667,17 +665,17 @@ def submit_move(
     table: TableDep,
     player_id: CurrentPlayer,
     game_id: GameId,
-    body: MoveRequest,
+    body: Annotated[Any, Body()],
     request_id: IdempotencyKey,
 ) -> GameResponse:
-    """Any move: a bid, a pass, a plunge answer, a declaration or a play - discriminated on
-    ``kind`` (DESIGN.md §6).
+    """Any move of any game, discriminated on ``kind`` (DESIGN.md §6).
 
     One endpoint for all of them because ``_submit`` never inspects the move, so a per-phase URL
-    said nothing the body did not. The ``kind`` values match the ones ``legal_moves`` reports in the
-    projected view, so a client can post back what the server just offered it.
+    said nothing the body did not. Which bodies are valid depends on the game, so ``_submit`` checks
+    the body once it has read the table. The ``kind`` values match the ones ``legal_moves`` reports
+    in the projected view, so a client can post back what the server just offered it.
     """
-    return _submit(table, game_id, player_id, body.to_move(player_id), request_id)
+    return _submit(table, game_id, player_id, body, request_id)
 
 
 # --------------------------------------------------------------------------------------- shared
@@ -687,7 +685,7 @@ def _submit(
     table: Table,
     game_id: GameId,
     player_id: PlayerId,
-    move: Move,
+    body: Any,
     request_id: str | None,
 ) -> GameResponse:
     """Apply one move and persist it. The single write path behind every move.
@@ -717,20 +715,23 @@ def _submit(
     _require_seat(lobby, player_id)
     if lobby.status is GameStatus.WAITING:
         raise not_started(game_id)
+    move = KINDS[lobby.kind].parse_move(body, player_id)
 
     if request_id is not None and find_request(table, game_id, request_id) is not None:
         return _game_response(table, lobby, player_id)
 
     try:
         stored = get_state(table, game_id)
-        new_state = apply_move(stored.state, move, rng=Random())
-        events = events_for_move(stored.state, move, new_state)
+        engine = ENGINES[stored.kind]
+        new_state = engine.apply_move(stored.state, move, rng=Random())
+        events = engine.events_for_move(stored.state, move, new_state)
         append(
             table,
             game_id,
             events,
             new_state,
             expected_version=stored.version,
+            kind=stored.kind,
             request_id=request_id,
         )
     except (RulesError, VersionConflict):
@@ -739,27 +740,28 @@ def _submit(
     return _game_response(table, get_lobby(table, game_id), player_id)
 
 
-def _resolve_house_rules(table: Table, player_id: PlayerId, body: CreateGameRequest) -> HouseRules:
+def _resolve_house_rules(
+    table: Table, player_id: PlayerId, kind: str, body: CreateGameRequest
+) -> Any:
     """Either a saved set or an inline body, never both (DESIGN.md §5.1).
 
     ``model_fields_set`` is how "``house_rules`` was sent" is told apart from "``house_rules``
-    defaulted": ``HouseRulesRequest`` has a ``default_factory``, so an absent field and an
+    defaulted": the field has a ``default_factory``, so an absent field and an
     explicitly-sent default value are otherwise indistinguishable on the model itself.
 
-    A saved set's ``kind`` must match the game being created. With one registered game that check
-    cannot fail, which is precisely why it belongs here now rather than in a comment: this is the
-    only place a stored rule set meets a table, so it is the only place the invariant can live.
+    A saved set's ``kind`` must match the game being created. This is the only place a stored rule
+    set meets a table, so it is the only place that can be checked.
     """
     if body.rule_set_id is not None:
         if "house_rules" in body.model_fields_set:
             raise invalid_request("supply either house_rules or rule_set_id, not both")
         rule_set = get_rule_set(table, player_id, body.rule_set_id)
-        if rule_set.kind != GAME_KIND:
+        if rule_set.kind != kind:
             raise invalid_request(
-                f"rule set {body.rule_set_id!r} is for {rule_set.kind}, not {GAME_KIND}"
+                f"rule set {body.rule_set_id!r} is for {rule_set.kind}, not {kind}"
             )
         return rule_set.rules
-    return body.house_rules.to_domain()
+    return KINDS[kind].parse_house_rules(body.house_rules)
 
 
 def _require_seat(lobby: Lobby, player_id: PlayerId) -> None:
@@ -784,4 +786,5 @@ def _game_response(table: Table, lobby: Lobby, player_id: PlayerId) -> GameRespo
         stored = get_state(table, lobby.game_id)
     except GameNotFound:  # seated, but the game is still waiting for its fourth player
         return GameResponse.of(lobby, None)
-    return GameResponse.of(lobby, project(stored.state, player_id), version=stored.version)
+    view = ENGINES[stored.kind].project(stored.state, player_id)
+    return GameResponse.of(lobby, view, version=stored.version)

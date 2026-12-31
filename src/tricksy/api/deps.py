@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import boto3
 from fastapi import Cookie, Depends, Header, Response
 
-from tricksy.games.texas42.state import PlayerId
+from tricksy.games.ids import PlayerId
 from tricksy.notifications import EmailSender, get_sender, web_url
 from tricksy.storage.accounts import player_for_token
 

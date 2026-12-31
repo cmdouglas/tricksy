@@ -8,7 +8,7 @@ from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.api.app import app
 from tricksy.api.deps import get_table
-from tricksy.bots import policy
+from tricksy.bots.texas42 import policy
 from tricksy.storage.bots import create_bots
 
 from ..api._helpers import Client

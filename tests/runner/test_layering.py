@@ -9,9 +9,8 @@ from pathlib import Path
 import tricksy.runner
 
 _ALLOWED = {
-    "tricksy.bots.policy",
+    "tricksy.bots",
     "tricksy.cli.api",
-    "tricksy.games.texas42.house_rules",
     "tricksy.notifications.handler",
     "tricksy.storage.accounts",
     "tricksy.storage.bots",

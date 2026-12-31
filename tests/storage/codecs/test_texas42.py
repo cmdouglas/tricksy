@@ -26,7 +26,7 @@ from tricksy.games.texas42.house_rules import AllowDeclaredLead, HouseRules
 from tricksy.games.texas42.moves import ConfirmBid, PlaceBid
 from tricksy.games.texas42.state import GameState, Seat
 from tricksy.games.texas42.suits import Suit
-from tricksy.storage import (
+from tricksy.storage.codecs.texas42 import (
     decode_event,
     decode_game_state,
     decode_house_rules,
@@ -35,7 +35,7 @@ from tricksy.storage import (
     encode_house_rules,
 )
 
-from ..games.texas42._helpers import PLAYERS, drive_to_game_over, prefer_contract
+from ...games.texas42._helpers import PLAYERS, drive_to_game_over, prefer_contract
 
 _ALLOW_DECLARED_LEAD_VALUES: tuple[AllowDeclaredLead, ...] = ("never", "first_trick", "always")
 

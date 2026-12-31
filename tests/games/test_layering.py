@@ -32,7 +32,8 @@ def test_every_engine_is_checked() -> None:
 
 @pytest.mark.parametrize("engine", _ENGINES)
 def test_an_engine_imports_only_itself_and_what_all_games_share(engine: str) -> None:
-    allowed = (f"tricksy.games.{engine}", "tricksy.games.errors", "tricksy.games.ids")
+    shared = ("engine", "errors", "ids")
+    allowed = tuple(f"tricksy.games.{name}" for name in (engine, *shared))
     violations = {
         str(path.relative_to(_ROOT)): wrong
         for path in sorted((_ROOT / engine).rglob("*.py"))

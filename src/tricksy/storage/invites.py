@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from tricksy.games.texas42.state import GameId, PlayerId
+from tricksy.games.ids import GameId, PlayerId
 
 from ._dynamo import as_text, from_dynamo, transact_write
 

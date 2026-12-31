@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from tricksy.bots.policy import choose
+from tricksy.bots.texas42.policy import choose
 from tricksy.games.texas42.dominoes import parse
 from tricksy.games.texas42.game import apply_move
 from tricksy.games.texas42.house_rules import HouseRules
@@ -18,9 +18,9 @@ from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import Seat, Team
 from tricksy.games.texas42.suits import Suit
 
-from ..games.texas42._helpers import custom_deal, make_game, player_of
+from ...games.texas42._helpers import custom_deal, make_game, player_of
+from ..tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 from ._helpers import CONFIGS, CONTRACTS, random_hand
-from .tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 
 
 @pytest.mark.parametrize("contract", CONTRACTS)

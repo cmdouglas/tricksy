@@ -25,13 +25,13 @@ from random import Random
 from statistics import fmean, stdev
 from typing import Any
 
-from tricksy.bots.bidding import _rules, _suits, estimate
-from tricksy.bots.heuristics import PLAYOUTS
-from tricksy.bots.knowledge import read_view
-from tricksy.bots.policy import _play_of, choose
-from tricksy.bots.rules import hand_rules
-from tricksy.bots.simulator import Table, play_out
-from tricksy.bots.tiles import mask_of
+from tricksy.bots.texas42.bidding import _rules, _suits, estimate
+from tricksy.bots.texas42.heuristics import PLAYOUTS
+from tricksy.bots.texas42.knowledge import read_view
+from tricksy.bots.texas42.policy import _play_of, choose
+from tricksy.bots.texas42.rules import hand_rules
+from tricksy.bots.texas42.simulator import Table, play_out
+from tricksy.bots.texas42.tiles import mask_of
 from tricksy.games.texas42.bidding import highest_bid
 from tricksy.games.texas42.contracts import available
 from tricksy.games.texas42.contracts import get as get_contract

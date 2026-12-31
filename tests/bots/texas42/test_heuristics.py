@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from tricksy.bots.heuristics import PLAYOUTS, standard
-from tricksy.bots.rules import hand_rules
-from tricksy.bots.simulator import Table
-from tricksy.bots.tiles import index_of, mask_of
+from tricksy.bots.texas42.heuristics import PLAYOUTS, standard
+from tricksy.bots.texas42.rules import hand_rules
+from tricksy.bots.texas42.simulator import Table
+from tricksy.bots.texas42.tiles import index_of, mask_of
 from tricksy.games.texas42.contracts import available
 from tricksy.games.texas42.dominoes import FULL_SET, parse
 from tricksy.games.texas42.house_rules import HouseRules

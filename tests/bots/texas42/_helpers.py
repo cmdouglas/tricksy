@@ -14,7 +14,7 @@ from tricksy.games.texas42.house_rules import AllowDeclaredLead, HouseRules
 from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Move, Pass, PlaceBid
 from tricksy.games.texas42.state import GameState, Phase
 
-from ..games.texas42._helpers import PLAYERS, player_of
+from ...games.texas42._helpers import PLAYERS, player_of
 
 CONTRACTS = available()
 
