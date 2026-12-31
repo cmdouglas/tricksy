@@ -39,6 +39,7 @@ export const play = (domino: string, declared_suit: number | null = null): Move 
 
 export const GAME: Game = {
   game_id: "7F3AKM",
+  kind: "texas42",
   status: "ACTIVE",
   visibility: "public",
   review_visibility: "public",

@@ -13,21 +13,26 @@ const RULES: HouseRules = {
 const DEFAULT: RuleSet = {
   rule_set_id: "default",
   name: "Default",
+  kind: "texas42",
   house_rules: RULES,
   prebuilt: true,
 };
 const TOURNAMENT: RuleSet = {
   rule_set_id: "tournament",
   name: "Tournament",
+  kind: "texas42",
   house_rules: { ...RULES, enabled_contracts: ["standard"] },
   prebuilt: true,
 };
 const MINE: RuleSet = {
   rule_set_id: "r1",
   name: "Thursdays",
+  kind: "texas42",
   house_rules: { ...RULES, contract_options: { plunge: { minimum_marks: 5 } }, marks_to_win: 3 },
   prebuilt: false,
 };
+/** For a game that the site does not show yet, so in no list on it. */
+const SPADES = { ...DEFAULT, rule_set_id: "spades-default", name: "Spades", kind: "spades" };
 const marks = { default: 1, minimum: 1, maximum: 7 };
 const doubles = { default: 4, minimum: 0, maximum: 7 };
 const CHOICES: Answer = [
@@ -46,7 +51,10 @@ const CHOICES: Answer = [
     ],
   },
 ];
-const listed = (...own: RuleSet[]): Answer => [200, { rule_sets: [DEFAULT, TOURNAMENT, ...own] }];
+const listed = (...own: RuleSet[]): Answer => [
+  200,
+  { rule_sets: [DEFAULT, TOURNAMENT, SPADES, ...own] },
+];
 
 function visit(path: string, answers: Parameters<typeof serve>[0] = {}) {
   const server = serve({

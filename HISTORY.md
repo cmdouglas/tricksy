@@ -575,8 +575,15 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
 - **9.2 (seams in the server)** is complete: `games/registry.py`, `storage/codecs/`, `api/kinds/` and `bots/` each map
   a `kind` to a module, and hold only 42. 42's bots moved to `bots/texas42/`, and `storage/events.py` into its engine.
   The prebuilt rule sets went to the engine and not to the API as planned, because storage reads them. The answers to
-  some eighty requests, most of them malformed, were recorded before and after, and matched. Two tests changed by more than their
-  imports: they had relabelled 42's items as spades, which cannot be read now that `kind` chooses the codec.
+  some eighty requests, most of them malformed, were recorded before and after, and matched. Two tests changed by
+  more than their imports: they had relabelled 42's items as spades, which cannot be read now that `kind` chooses the
+  codec.
+- **9.3 (spades in storage and the API)** is complete: `storage/codecs/spades.py`, `api/kinds/spades.py`, and `kind` on
+  the four requests that need it. The engine had compared seats with `is`, which would have failed on the plain numbers
+  that storage hands it, so `new_game` turns them into its own `Seat`, as 42's does. The CLI printed every rule set as
+  one of 42, and would have crashed on the prebuilt sets for spades, so until 9.4 it leaves them out and says that it
+  cannot show such a table, as the website does. A game of spades took two minutes under moto, which copies the
+  stream's whole history for every transaction. The API tests now do without the stream.
 
 ## Multi-game hedges
 

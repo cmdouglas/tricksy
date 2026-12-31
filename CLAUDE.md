@@ -19,8 +19,8 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, DESIGN.md §15), which has an engine but is not in the registry yet. The AWS stack in
-`infra/`, website included, is written but has never been deployed.
+game, spades (Phase 9, DESIGN.md §15), which can be played through the API, but not yet from the CLI or the
+website, nor by bots. The AWS stack in `infra/`, website included, is written but has never been deployed.
 
 ## Layout
 
@@ -96,6 +96,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 **What is stored or sent**
 - Outside the four tables of games and what they hold, do not import an engine or branch on `kind`
   (`tests/test_kinds.py` checks the first).
+- A game missing from `BOTS` is one whose tables take no bots (`create_game` sees to it). Missing from any other
+  table, it fails a test.
 - Storage functions that take `kind` default to 42, for tests. A caller must pass the table's own: an event in the
   log does not say which game it is from.
 - A field added to stored state needs a default when decoded, since older items lack it.
@@ -149,7 +151,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 
 **Tests**
 - Keep stored test games short (`marks_to_win=2`): moto copies the whole table on every transaction, so
-  cost grows with the square of the number of moves.
+  cost grows with the square of the number of moves. `tests/api` drops the table's stream, most of that cost, so a
+  test that reads the stream does not belong there.
 - moto is not DynamoDB. Real streams drop the type wrapper from empty maps and real indexes lag, so
   anything relying on either needs an integration test.
 - After changing what `project()` returns, run `uv run python -m tests.web.recorded_games`.

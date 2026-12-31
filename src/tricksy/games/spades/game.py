@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 from random import Random
+from typing import Any
 
+from tricksy.games.engine import Standing
 from tricksy.games.errors import IllegalMove, OutOfTurn
 from tricksy.games.ids import GameId, PlayerId
 
@@ -30,7 +32,7 @@ from .tricks import legal_plays, spades_broken, trick_winner
 
 
 def new_game(
-    game_id: GameId, players: Mapping[Seat, PlayerId], config: HouseRules, *, rng: Random
+    game_id: GameId, players: Mapping[Any, PlayerId], config: HouseRules, *, rng: Random
 ) -> GameState:
     """Create a game and deal the first hand, with North dealing."""
     if set(players) != set(Seat):
@@ -39,7 +41,7 @@ def new_game(
     return GameState(
         game_id=game_id,
         config=config,
-        players=dict(players),
+        players={Seat(seat): player_id for seat, player_id in players.items()},
         hand=_deal_hand(config, dealer, rng),
         to_act=next_seat(dealer),
     )
@@ -73,6 +75,16 @@ def legal_moves(state: GameState, player_id: PlayerId) -> tuple[Move, ...]:
     if state.phase is Phase.BIDDING:
         return tuple(PlaceBid(player_id, tricks) for tricks in _legal_bids(state.config))
     return tuple(PlayCard(player_id, card) for card in _playable(state, state.to_act))
+
+
+def standing(state: GameState) -> Standing:
+    """What storage writes beside the state, for whoever may not see it."""
+    return Standing(
+        players=state.players,
+        to_act=state.to_act,
+        is_over=state.phase is Phase.GAME_OVER,
+        scores={team.name.lower(): score.points for team, score in state.scores.items()},
+    )
 
 
 def _legal_bids(config: HouseRules) -> range:

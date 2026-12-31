@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Body, FastAPI, Query, Response, status
 
+from tricksy.bots import BOTS
 from tricksy.games.errors import RulesError
 from tricksy.games.ids import GameId, PlayerId
 from tricksy.games.registry import DEFAULT_KIND, ENGINES
@@ -109,6 +110,7 @@ from .schemas import (
     DeviceResponse,
     FoundPlayerResponse,
     GameInvitesResponse,
+    GameKind,
     GameList,
     GameListResponse,
     GameResponse,
@@ -120,6 +122,7 @@ from .schemas import (
     InviteRequest,
     InviteResponse,
     JoinGameRequest,
+    NewRuleSetRequest,
     OpenGamesResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
@@ -144,7 +147,7 @@ _log = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Tricksy",
-    summary="Server-authoritative asynchronous trick-taking games. Texas 42 (DESIGN.md §6).",
+    summary="Server-authoritative asynchronous trick-taking games: Texas 42 and spades.",
     version="0.1.0",
 )
 install_error_handlers(app, [each for kind in KINDS.values() for each in kind.REJECTIONS])
@@ -395,17 +398,17 @@ def page_of_my_games(
 
 
 @app.get("/house-rules")
-def house_rules_choices(player_id: CurrentPlayer) -> dict[str, Any]:
+def house_rules_choices(player_id: CurrentPlayer, kind: GameKind = DEFAULT_KIND) -> dict[str, Any]:
     """What a rule set may say. The answer has a shape of its own for each game."""
-    return KINDS[DEFAULT_KIND].house_rules_choices()
+    return KINDS[kind].house_rules_choices()
 
 
 @app.post("/players/me/rule-sets", status_code=status.HTTP_201_CREATED)
 def save_rule_set(
-    table: TableDep, player_id: CurrentPlayer, body: RuleSetRequest
+    table: TableDep, player_id: CurrentPlayer, body: NewRuleSetRequest
 ) -> RuleSetResponse:
-    rules = KINDS[DEFAULT_KIND].parse_house_rules(body.house_rules)
-    rule_set = create_rule_set(table, player_id, body.name, rules, kind=DEFAULT_KIND)
+    rules = KINDS[body.kind].parse_house_rules(body.house_rules)
+    rule_set = create_rule_set(table, player_id, body.name, rules, kind=body.kind)
     return RuleSetResponse.of(rule_set)
 
 
@@ -425,8 +428,9 @@ def read_rule_set(table: TableDep, player_id: CurrentPlayer, rule_set_id: str) -
 def replace_rule_set(
     table: TableDep, player_id: CurrentPlayer, rule_set_id: str, body: RuleSetRequest
 ) -> RuleSetResponse:
-    rules = KINDS[DEFAULT_KIND].parse_house_rules(body.house_rules)
-    rule_set = update_rule_set(table, player_id, rule_set_id, body.name, rules, kind=DEFAULT_KIND)
+    kind = get_rule_set(table, player_id, rule_set_id).kind
+    rules = KINDS[kind].parse_house_rules(body.house_rules)
+    rule_set = update_rule_set(table, player_id, rule_set_id, body.name, rules, kind=kind)
     return RuleSetResponse.of(rule_set)
 
 
@@ -442,8 +446,7 @@ def remove_rule_set(table: TableDep, player_id: CurrentPlayer, rule_set_id: str)
 def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameRequest) -> GameResponse:
     """Opens a lobby with the caller seated. The returned ``game_id`` is the join code others
     need (DESIGN.md §4.1)."""
-    kind = DEFAULT_KIND
-    config = _resolve_house_rules(table, player_id, kind, body)
+    config = _resolve_house_rules(table, player_id, body)
     username = get_player(table, player_id).username
     # Looked up first, so that a name nobody has leaves no table behind.
     invitees = [_person_to_invite(table, name) for name in body.invites]
@@ -459,14 +462,15 @@ def create_game(table: TableDep, player_id: CurrentPlayer, body: CreateGameReque
                 username,
                 body.seat,
                 config,
-                kind=kind,
+                kind=body.kind,
                 visibility=Visibility(body.visibility),
                 review_visibility=(
                     None
                     if body.review_visibility is None
                     else ReviewVisibility(body.review_visibility)
                 ),
-                allow_bots=body.allow_bots,
+                # One in a game it cannot play would hold up everybody else.
+                allow_bots=body.allow_bots and body.kind in BOTS,
             )
         except GameAlreadyExists:
             continue
@@ -534,15 +538,17 @@ def add_bot(
 
 
 @app.get("/games/open")
-def open_games(table: TableDep, player_id: CurrentPlayer) -> OpenGamesResponse:
-    """Public tables still ``WAITING`` with a seat free, newest first (DESIGN.md §4.1, §6.2).
-    Filters out the caller's own tables - free, since the ``OpenGames`` GSI already projected the
-    seats map, so this needs no extra read per row.
+def open_games(
+    table: TableDep, player_id: CurrentPlayer, kind: GameKind = DEFAULT_KIND
+) -> OpenGamesResponse:
+    """Public tables of one game still ``WAITING`` with a seat free, newest first (DESIGN.md §4.1,
+    §6.2). Filters out the caller's own tables - free, since the ``OpenGames`` GSI already projected
+    the seats map, so this needs no extra read per row.
 
     Registered *before* ``/games/{game_id}`` below: Starlette matches routes in registration
     order, and ``{game_id}`` would otherwise swallow the literal ``open`` path first.
     """
-    lobbies = list_open_games(table, limit=_OPEN_GAMES_LIMIT)
+    lobbies = list_open_games(table, kind=kind, limit=_OPEN_GAMES_LIMIT)
     games = [GameResponse.of(lobby, None) for lobby in lobbies if lobby.seat_of(player_id) is None]
     return OpenGamesResponse(games=games)
 
@@ -740,9 +746,7 @@ def _submit(
     return _game_response(table, get_lobby(table, game_id), player_id)
 
 
-def _resolve_house_rules(
-    table: Table, player_id: PlayerId, kind: str, body: CreateGameRequest
-) -> Any:
+def _resolve_house_rules(table: Table, player_id: PlayerId, body: CreateGameRequest) -> Any:
     """Either a saved set or an inline body, never both (DESIGN.md §5.1).
 
     ``model_fields_set`` is how "``house_rules`` was sent" is told apart from "``house_rules``
@@ -756,12 +760,12 @@ def _resolve_house_rules(
         if "house_rules" in body.model_fields_set:
             raise invalid_request("supply either house_rules or rule_set_id, not both")
         rule_set = get_rule_set(table, player_id, body.rule_set_id)
-        if rule_set.kind != kind:
+        if rule_set.kind != body.kind:
             raise invalid_request(
-                f"rule set {body.rule_set_id!r} is for {rule_set.kind}, not {kind}"
+                f"rule set {body.rule_set_id!r} is for {rule_set.kind}, not {body.kind}"
             )
         return rule_set.rules
-    return KINDS[kind].parse_house_rules(body.house_rules)
+    return KINDS[body.kind].parse_house_rules(body.house_rules)
 
 
 def _require_seat(lobby: Lobby, player_id: PlayerId) -> None:

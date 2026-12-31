@@ -34,6 +34,10 @@ _SUITS: Final[dict[int, str]] = {
 }
 
 
+#: The only game this client can show so far (ROADMAP.md 9.4). ``--json`` works for any.
+_TEXAS42: Final = "texas42"
+
+
 def _seat_name(seat: int | None) -> str:
     return "-" if seat is None else _SEATS[seat]
 
@@ -55,7 +59,9 @@ def render_game(game: dict[str, Any]) -> str:
     same lobby-only block either way."""
     sections = [_render_lobby(game)]
     view = game.get("view")
-    if view is not None:
+    if view is not None and game["kind"] != _TEXAS42:
+        sections.append(f"cannot show a game of {game['kind']} yet, except with --json")
+    elif view is not None:
         sections.append(_render_view(view))
     return "\n\n".join(sections)
 
@@ -73,13 +79,15 @@ def _render_lobby(game: dict[str, Any]) -> str:
         if entry is not None and entry.get("is_bot"):
             suffix = " (bot)"
         lines.append(f"  {(_seat_name(seat) + ':'):<7}{name}{suffix}")
-    lines.append(f"house rules: {_render_house_rules(game['house_rules'])}")
+    lines.append(f"house rules: {_render_house_rules(game['kind'], game['house_rules'])}")
     if not game.get("allow_bots", True):
         lines.append("no bots allowed")
     return "\n".join(lines)
 
 
-def _render_house_rules(rules: dict[str, Any]) -> str:
+def _render_house_rules(kind: str, rules: dict[str, Any]) -> str:
+    if kind != _TEXAS42:
+        return ", ".join(f"{key}={value}" for key, value in rules.items())
     parts = [
         f"contracts={','.join(rules['enabled_contracts'])}",
         f"marks_to_win={rules['marks_to_win']}",
@@ -295,7 +303,7 @@ def render_rule_set(rule_set: dict[str, Any]) -> str:
     lines = [
         f"{rule_set['name']} ({rule_set['rule_set_id']})",
         "comes with the server" if rule_set["prebuilt"] else f"created: {rule_set['created_at']}",
-        _render_house_rules(rule_set["house_rules"]),
+        _render_house_rules(rule_set["kind"], rule_set["house_rules"]),
     ]
     return "\n".join(lines)
 
@@ -303,6 +311,8 @@ def render_rule_set(rule_set: dict[str, Any]) -> str:
 def render_rule_set_list(response: dict[str, Any]) -> str:
     lines = []
     for rule_set in response["rule_sets"]:
+        if rule_set["kind"] != _TEXAS42:
+            continue
         contracts = ",".join(rule_set["house_rules"]["enabled_contracts"])
         lines.append(f"{rule_set['rule_set_id']}  {rule_set['name']}  ({contracts})")
     return "\n".join(lines)

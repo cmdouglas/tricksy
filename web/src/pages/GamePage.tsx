@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useParams } from "react-router";
-import { ApiError, type Game } from "../api";
+import { ApiError, type Game, TEXAS42 } from "../api";
 import { Problem } from "../components/Problem";
 import { Announcement } from "../game/Announcement";
 import { Lobby } from "../game/Lobby";
+import { NotShown } from "../game/NotShown";
 import { usePlayback } from "../game/playback";
 import { gameQuery, reviewQuery } from "../game/queries";
 import { Table } from "../game/Table";
@@ -12,6 +13,7 @@ import { isMyTurn, PageTitle, useDingOnTurn } from "../live/turns";
 export function GamePage() {
   const { id = "" } = useParams();
   const game = useQuery(gameQuery(id));
+  if (game.data && game.data.kind !== TEXAS42) return <NotShown game={game.data} />;
   return game.data ? (
     <OpenGame key={id} game={game.data} />
   ) : (

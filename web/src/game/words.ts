@@ -17,6 +17,8 @@ export const contractName = (contract: string) => contract.replaceAll("_", " ");
 
 export const marks = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
 
+export const points = (count: number) => `${count} ${count === 1 ? "point" : "points"}`;
+
 /** "pass", "32", "2 marks", or "plunge, 4 marks", which had to be named to be agreed. */
 export function bidName(bid: Omit<Bid, "seat">): string {
   if (bid.marks === null) return bid.points === null ? "pass" : String(bid.points);

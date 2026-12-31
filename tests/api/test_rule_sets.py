@@ -4,10 +4,6 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from mypy_boto3_dynamodb.service_resource import Table
-
-from tricksy.games.texas42 import GAME_KIND
-from tricksy.storage.codecs import CODECS
 
 from ._helpers import Client
 
@@ -49,7 +45,16 @@ def test_list_shows_the_prebuilt_sets_and_only_my_own(alice: Client, bob: Client
     body = alice.get("/players/me/rule-sets").json()
 
     listed = [(rs["name"], rs["prebuilt"]) for rs in body["rule_sets"]]
-    assert listed == [("Default", True), ("Tournament", True), ("alice's", False)]
+    assert listed == [
+        ("Default", True),
+        ("Tournament", True),
+        ("Default", True),
+        ("Jokers", True),
+        ("alice's", False),
+    ]
+    assert [rs["kind"] for rs in body["rule_sets"]] == ["texas42"] * 2 + ["spades"] * 2 + [
+        "texas42"
+    ]
 
 
 def test_get_round_trips_a_saved_set(alice: Client) -> None:
@@ -159,25 +164,18 @@ def test_a_rule_set_reports_the_game_it_is_for(alice: Client) -> None:
     assert alice.get(f"/players/me/rule-sets/{created['rule_set_id']}").json()["kind"] == "texas42"
 
 
+@pytest.mark.parametrize(("ours", "theirs"), [("texas42", "spades"), ("spades", "texas42")])
 def test_a_rule_set_for_another_game_is_refused_at_game_creation(
-    alice: Client, table: Table, monkeypatch: pytest.MonkeyPatch
+    alice: Client, ours: str, theirs: str
 ) -> None:
-    """With one registered game this cannot happen through the API, so the item is doctored
-    directly. The check still has to exist: it is the only place a stored rule set meets a table
-    (DESIGN.md §11)."""
-    monkeypatch.setitem(CODECS, "spades", CODECS[GAME_KIND])  # written as 42 is, to be readable
-    created = alice.post("/players/me/rule-sets", {"name": "x", "house_rules": {}}).json()
-    table.update_item(
-        Key={"PK": f"PLAYER#{alice.player_id}", "SK": f"RULESET#{created['rule_set_id']}"},
-        UpdateExpression="SET #k = :spades",
-        ExpressionAttributeNames={"#k": "kind"},
-        ExpressionAttributeValues={":spades": "spades"},
-    )
+    """The only place a stored rule set meets a table (DESIGN.md §11)."""
+    saved = alice.post("/players/me/rule-sets", {"kind": theirs, "name": "x"}).json()
 
-    response = alice.post("/games", {"seat": 0, "rule_set_id": created["rule_set_id"]})
+    for rule_set_id in (saved["rule_set_id"], {"spades": "spades-default"}.get(theirs, "default")):
+        response = alice.post("/games", {"kind": ours, "rule_set_id": rule_set_id})
 
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "INVALID_REQUEST"
 
 
 def test_a_foreign_rule_set_id_at_game_creation_is_404(alice: Client) -> None:

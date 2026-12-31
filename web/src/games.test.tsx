@@ -13,6 +13,7 @@ const PEOPLE = ["bob", "alice", "carol", "dave"].map((username, seat) => ({
 /** Alice sits East, with dave. */
 const game = (game_id: string, status: GameEntry["status"], more: Partial<GameEntry> = {}) => ({
   game_id,
+  kind: "texas42",
   status,
   seat: 1,
   is_my_turn: false,
@@ -54,6 +55,7 @@ test("each game says who is playing, the score and how it ended", async () => {
     [FINISHED]: pageOf([
       game("AAAAAA", "COMPLETE", score(3, 7)),
       game("EEEEEE", "COMPLETE", score(7, 6)),
+      game("FFFFFF", "COMPLETE", { kind: "spades", ...score(1, 512) }),
     ]),
   });
   await screen.findByText("DDDDDD");
@@ -70,6 +72,7 @@ test("each game says who is playing, the score and how it ended", async () => {
     "BBBBBBalice & open seatopen seat & bob",
     "AAAAAAYou wonalice & dave7 markscarol & bob3 marks",
     "EEEEEEYou lostalice & dave6 markscarol & bob7 marks",
+    "FFFFFFYou wonalice & dave512 pointscarol & bob1 point",
   ]);
   expect(screen.queryByRole("link", { name: /^Show all/ })).toBeNull();
 });

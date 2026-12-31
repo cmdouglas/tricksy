@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
+from tricksy.games.engine import PrebuiltRules
+
 from .cards import DECK_NAMES, DeckName
 
 #: The least and the most each number may be, both allowed. For showing to clients as well.
@@ -38,3 +40,13 @@ class HouseRules:
                 raise ValueError(f"{name} must be from {least} to {most}, got {value}")
         if self.deck not in DECK_NAMES:
             raise ValueError(f"deck must be one of {DECK_NAMES}, got {self.deck!r}")
+
+
+def validate_house_rules(rules: HouseRules) -> None:
+    """Nothing is left to check: rules that make no sense cannot be constructed."""
+
+
+PREBUILT_RULES: Final = (
+    PrebuiltRules("spades-default", "Default", HouseRules()),
+    PrebuiltRules("spades-jokers", "Jokers", HouseRules(deck="jokers")),
+)

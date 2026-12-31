@@ -25,4 +25,5 @@ class Bot(Protocol):
         it."""
 
 
+#: A game may be missing, and then its tables take no bots.
 BOTS: Final[Mapping[str, Bot]] = {TEXAS42: texas42}

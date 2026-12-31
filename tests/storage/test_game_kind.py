@@ -12,13 +12,12 @@ from __future__ import annotations
 from random import Random
 from typing import Any
 
-import pytest
 from mypy_boto3_dynamodb.service_resource import Table
 
+from tricksy.games import spades
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import Seat
-from tricksy.storage.codecs import CODECS
 from tricksy.storage.lobby import (
     Lobby,
     ReviewVisibility,
@@ -197,15 +196,10 @@ def test_open_seats_follows_the_stored_seat_count() -> None:
 # ------------------------------------------------------------------------- the open-games browse
 
 
-def test_open_games_is_scoped_to_one_kind(table: Table, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_open_games_is_scoped_to_one_kind(table: Table) -> None:
     """The ``OpenGames`` GSI partition is ``OPEN#<kind>``, so browsing never mixes games."""
-    monkeypatch.setitem(CODECS, "spades", CODECS[GAME_KIND])  # written as 42 is, to be readable
     _open_lobby(table, "g1")
-    foreign = _meta(table, "g1")
-    foreign["PK"] = "GAME#g2"
-    foreign["kind"] = "spades"
-    foreign["GSI1PK"] = "OPEN#spades"
-    table.put_item(Item=foreign)
+    create_pending_game(table, "g2", "bob", "bob", 0, spades.HouseRules(), kind="spades")
 
     assert [lobby.game_id for lobby in list_open_games(table)] == ["g1"]
     assert [lobby.game_id for lobby in list_open_games(table, kind="spades")] == ["g2"]

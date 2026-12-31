@@ -23,6 +23,7 @@ from tricksy.api.app import app
 from tricksy.api.deps import get_table
 
 from ._helpers import Client, play_until, seated_game, submit, whose_turn
+from .test_spades import SHORT, two_hands
 
 pytestmark = pytest.mark.integration
 
@@ -54,6 +55,15 @@ def test_a_full_game_runs_signup_to_game_over(players: list[Client]) -> None:
         (summary,) = player.get("/players/me/games").json()["games"]
         assert summary["status"] == "COMPLETE"
         assert summary["is_my_turn"] is False
+
+
+def test_a_full_game_of_spades(players: list[Client]) -> None:
+    game = seated_game(players, **SHORT)
+
+    body = play_until(players, game, choose=two_hands())
+
+    assert body["status"] == "COMPLETE"
+    assert players[0].get(f"/games/{game}/review").json()["hands"]
 
 
 def test_concurrent_joins_cannot_double_seat_or_double_deal(

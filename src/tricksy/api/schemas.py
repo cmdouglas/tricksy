@@ -24,9 +24,11 @@ from __future__ import annotations
 from enum import IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticKnownError
 
 from tricksy.games.ids import PlayerId
+from tricksy.games.registry import DEFAULT_KIND, ENGINES
 from tricksy.storage.accounts import MAX_CONTACTS, ContactChannel, Player
 from tricksy.storage.lobby import GamesPage, GameSummary, Lobby
 from tricksy.storage.rule_sets import PREBUILT, RuleSet
@@ -36,6 +38,19 @@ from .kinds.base import Strict
 
 _Username = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")]
 _Password = Annotated[str, Field(min_length=8, max_length=256)]
+
+
+def _is_a_game(kind: str) -> str:
+    """Refused as a ``Literal`` of the games would refuse it, which has to be written out."""
+    if kind not in ENGINES:
+        raise PydanticKnownError("literal_error", {"expected": " or ".join(map(repr, ENGINES))})
+    return kind
+
+
+#: Which game. Left out it is 42, so a client from before there was another keeps working.
+GameKind = Annotated[
+    str, AfterValidator(_is_a_game), Field(json_schema_extra={"enum": list(ENGINES)})
+]
 
 
 class ContactChannelModel(Strict):
@@ -155,11 +170,17 @@ class PlayerResponse(BaseModel):
 
 
 class RuleSetRequest(Strict):
-    """A named house-rule set to save, or to replace one with (DESIGN.md §5.1)."""
+    """What to replace a named house-rule set with (DESIGN.md §5.1)."""
 
     name: str = Field(min_length=1, max_length=64)
     #: In the shape of the game it is for, so it is checked by that game's ``parse_house_rules``.
     house_rules: Any = Field(default_factory=dict)
+
+
+class NewRuleSetRequest(RuleSetRequest):
+    """A house-rule set to save. Which game it is for never changes, so only this can say."""
+
+    kind: GameKind = DEFAULT_KIND
 
 
 class RuleSetResponse(BaseModel):
@@ -201,6 +222,7 @@ class CreateGameRequest(Strict):
     :func:`tricksy.api.app._resolve_house_rules` is what tells "not supplied" apart from "supplied
     as the default", since ``house_rules`` has a ``default_factory``."""
 
+    kind: GameKind = DEFAULT_KIND
     seat: Seat = Seat.NORTH
     #: In the shape of the game it is for, so it is checked by that game's ``parse_house_rules``.
     house_rules: Any = Field(default_factory=dict)
@@ -210,6 +232,7 @@ class CreateGameRequest(Strict):
     review_visibility: Literal["public", "private"] | None = None
     #: Usernames of people to invite as soon as there is a table.
     invites: list[_Username] = Field(default_factory=list, max_length=10)
+    #: Makes no difference for a game that no bot plays: its tables never take any.
     allow_bots: bool = True
 
 

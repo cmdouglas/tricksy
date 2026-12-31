@@ -8,6 +8,8 @@ from random import Random
 
 import pytest
 
+from tricksy.games import spades
+from tricksy.games.spades.cards import DECK_NAMES, DeckName
 from tricksy.games.texas42.contracts import available
 from tricksy.games.texas42.events import Event, Passed, events_for_move, hand_dealt_event
 from tricksy.games.texas42.game import new_game
@@ -16,6 +18,7 @@ from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState
 from tricksy.storage.replay import replay
 
+from ..games.spades import _helpers as spades_helpers
 from ..games.texas42._helpers import PLAYERS, Chooser, drive_to_game_over, prefer_contract
 
 
@@ -57,6 +60,16 @@ def test_replay_reproduces_a_random_multi_hand_game() -> None:
     events, final = _play_full_game(game_id, config, choose, rng)
 
     assert replay(game_id, PLAYERS, config, events) == final
+
+
+@pytest.mark.parametrize("deck", DECK_NAMES)
+def test_replay_reproduces_a_game_of_spades(deck: DeckName) -> None:
+    config = spades.HouseRules(points_to_win=200, losing_score=-200, deck=deck)
+    states, log = spades_helpers.random_game(config, seed=6)
+
+    # Seats as storage has them, which are plain numbers.
+    players = {seat.value: player for seat, player in spades_helpers.PLAYERS.items()}
+    assert replay("g", players, config, log, kind="spades") == states[-1]
 
 
 def test_replay_rejects_a_log_not_opening_with_hand_dealt() -> None:

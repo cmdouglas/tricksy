@@ -35,6 +35,8 @@ def test_a_log_played_again_gives_the_same_game(deck: DeckName) -> None:
     rng = _RecordedDeals(deals)
     replayed = [new_game("g", PLAYERS, config, rng=rng)]
     for event in log:
-        if not isinstance(event, HandDealt):
-            replayed.append(apply_move(replayed[-1], move_for_event(event), rng=rng))
+        move = move_for_event(event)
+        assert (move is None) == isinstance(event, HandDealt)
+        if move is not None:
+            replayed.append(apply_move(replayed[-1], move, rng=rng))
     assert replayed == states

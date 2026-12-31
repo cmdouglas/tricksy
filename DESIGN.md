@@ -300,18 +300,18 @@ REST-ish, a single FastAPI app behind one Lambda (via Mangum) and API Gateway:
 - `POST /contacts/verify` - redeem a verification token; unauthenticated, the token is the credential
 - `POST /password-resets` - request a reset link; always `202`, whether or not the username exists
 - `POST /password-resets/confirm` - redeem a reset token, set a new password, revoke every device
-- `POST /players/me/rule-sets` - save a named house-rule set
-- `GET /players/me/rule-sets` - list the prebuilt sets, then my saved ones
+- `POST /players/me/rule-sets` - save a named house-rule set, for the game that `kind` names (default `texas42`)
+- `GET /players/me/rule-sets` - list the prebuilt sets, then my saved ones, for every game; each says its `kind`
 - `GET /players/me/rule-sets/{ruleSetId}` - read one
-- `PUT /players/me/rule-sets/{ruleSetId}` - replace its name and rules
+- `PUT /players/me/rule-sets/{ruleSetId}` - replace its name and rules, but never its `kind`
 - `DELETE /players/me/rule-sets/{ruleSetId}` - delete it
-- `GET /house-rules` - which contracts and options a rule set may name, and each option's limits
-- `POST /games` - create game, returns the game code; creator takes a seat. Takes either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, a `review_visibility` of `public` or `private`, `allow_bots` (default true), and up to ten usernames to invite
+- `GET /house-rules?kind=` - what a rule set for this game may say, and the limits of each number
+- `POST /games` - create game, returns the game code; creator takes a seat. Takes the game's `kind` (default `texas42`), either an inline house-rule body or a saved `ruleSetId`, a `visibility` of `public` (default) or `invite_only`, a `review_visibility` of `public` or `private`, `allow_bots` (default true), and up to ten usernames to invite
 - `POST /games/{id}/join` - join with a seat
 - `POST /games/{id}/bots` - put a bot in a seat; any seated player may (section 13.4)
 - `GET /games/{id}` - get my current player-projected view
 - `GET /games/{id}/review` - every hand of a finished game, everybody's tiles included; for any player, or only its own if the table is private, and 409 until it is over (sections 4.2, 6.2)
-- `GET /games/open` - browse public tables with seats free, newest first
+- `GET /games/open?kind=` - browse one game's public tables with seats free, newest first
 - `GET /players?search=` - up to eight people whose username starts with this, to invite (section 6.2)
 - `POST /games/{id}/invites` - invite a player by username; any seated player may
 - `GET /games/{id}/invites` - who is currently invited to this table; seated players only
@@ -1070,7 +1070,8 @@ a structured-logging framework.
 
 ## 15. Spades, the second game (in progress)
 
-The engine is built, and the server is ready for a second game but does not list this one yet. ROADMAP.md Phase 9 has the steps. Four players in two
+Four people can play a whole game through the API. The CLI, the website and the bots come next: ROADMAP.md Phase 9
+has the steps. Four players in two
 partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 
 ### 15.1 The rules
@@ -1128,6 +1129,8 @@ kind is in all of them.
   between the layers, since whoever holds one only hands it back to the same game, and real types within each.
 - **The engines share no rules.** Spades has its own `Seat`, state and trick code. Only what is neutral moves up
   into `tricksy.games`: `PlayerId`, `GameId`, the base errors and the `Engine` protocol.
+- **A game may have no bots**, and then its tables are made with `allow_bots: false` whatever was asked for, so that
+  no bot can hold one up. Such a table never takes any, even once the game has bots.
 - Nothing outside those tables may branch on `kind`. An item without one is a game of 42.
 - `POST /games/{id}/moves` has to read the table before it knows which moves are valid, so it checks the body
   itself, with the same 422 as before. A request about a table the caller cannot play at is refused before its body
