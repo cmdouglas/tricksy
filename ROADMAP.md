@@ -1525,6 +1525,34 @@ Until the end, the website offers spades only once its address has said `?spades
 
 ---
 
+## Phase 10: More house rules for spades
+
+DESIGN.md §15.1 has the rules. All are off by default, and each step takes its rule through every layer, bots
+included, so that no table can be set up that a bot cannot play at.
+
+### 10.1 The lowest club leads (done)
+
+- The 2♣, or the 3♣ in a deck with jokers, leads the first trick from whichever hand holds it
+
+### 10.2 Blind nil
+
+- A move to look at one's hand, and a bid that says it is blind. Until one or the other, `project()` keeps the hand from
+  its own player, and says only that it is hidden
+- How far behind a side must be is a house rule
+- The bot weighs a blind nil over hands it has not seen
+
+### 10.3 Passing with a nil
+
+- A phase between bidding and play, and an event for the cards passed. Only the two partners may ever see them, until the
+  game can be reviewed
+- What was passed is something a bot knows about its partner's hand
+
+### 10.4 Passing in every hand
+
+- The same exchange before the bidding, from all four seats, each hidden until both partners have passed
+
+---
+
 ## Later phases
 
 - **Phase 7, Hardening**: abandoned games, CLI errors and help, login rate limiting, deeper

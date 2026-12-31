@@ -34,6 +34,7 @@ const GAME: Game = {
     bag_penalty: 100,
     losing_score: -100,
     deck: "jokers_and_deuces",
+    lowest_club_leads: false,
   },
   version: 12,
   view: null,

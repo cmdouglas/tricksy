@@ -30,6 +30,9 @@ class HouseRules:
     #: A side that falls this low ends the game. ``None`` lets it fall forever.
     losing_score: int | None = None
     deck: DeckName = "standard"
+    #: Whether whoever holds the lowest club leads it to the first trick, rather than the player to
+    #: the dealer's left leading what they like.
+    lowest_club_leads: bool = False
 
     def __post_init__(self) -> None:
         for name, (least, most) in LIMITS.items():

@@ -24,6 +24,7 @@ class Table:
         "broken",
         "deck",
         "led",
+        "opening",
         "played",
         "plays_in_trick",
         "taken",
@@ -32,8 +33,10 @@ class Table:
         "void",
     )
 
-    def __init__(self, deck: Deck, leader: int, bids: Sequence[int]) -> None:
+    def __init__(self, deck: Deck, leader: int, bids: Sequence[int], opening: int = 0) -> None:
         self.deck = deck
+        #: The one card that may start the hand, as a set of one, or 0 if there is no such rule.
+        self.opening = opening
         self.to_act = leader
         #: Tricks bid and taken, by seat.
         self.bids = tuple(bids)
@@ -53,6 +56,7 @@ class Table:
     def copy(self) -> Table:
         other = Table.__new__(Table)
         other.deck = self.deck
+        other.opening = self.opening
         other.to_act = self.to_act
         other.bids = self.bids
         other.taken = self.taken.copy()
@@ -70,6 +74,8 @@ class Table:
         """Those of ``hand`` that the seat to act may play."""
         if self.led:
             return hand & self.led or hand
+        if self.opening and not self.played:
+            return self.opening
         if self.broken:
             return hand
         return hand & ~self.deck.spades or hand

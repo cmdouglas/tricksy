@@ -16,6 +16,11 @@ export function RulesSummary({ rules }: { rules: HouseRules }) {
       {rules.losing_score !== null && (
         <li>The game also ends when a side falls to {rules.losing_score}</li>
       )}
+      {rules.lowest_club_leads && (
+        <li>
+          Whoever holds the {rules.deck === "standard" ? "2♣" : "3♣"} leads it to the first trick
+        </li>
+      )}
       <li>{DECKS[rules.deck]?.says ?? rules.deck}</li>
     </ul>
   );

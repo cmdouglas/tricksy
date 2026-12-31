@@ -101,12 +101,21 @@ def add_house_rule_flags(parser: argparse.ArgumentParser) -> None:
         group.add_argument(flag, type=int, dest=name, metavar="N", help=what)
     group.add_argument("--no-nil", action="store_true", help="the least anybody may bid is 1")
     group.add_argument("--deck", choices=_DECKS)
+    group.add_argument(
+        "--lowest-club-leads",
+        action="store_true",
+        help="whoever holds the lowest club leads it to the first trick",
+    )
 
 
 def house_rules_body(args: argparse.Namespace) -> dict[str, Any]:
     body = {name: getattr(args, name) for name in (*_NUMBERS, "deck")}
     given = {name: value for name, value in body.items() if value is not None}
-    return given | ({"nil": False} if args.no_nil else {})
+    if args.no_nil:
+        given["nil"] = False
+    if args.lowest_club_leads:
+        given["lowest_club_leads"] = True
+    return given
 
 
 def _count(number: int, noun: str) -> str:

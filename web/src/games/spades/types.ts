@@ -16,6 +16,8 @@ export interface HouseRules {
   bag_penalty: number;
   losing_score: number | null;
   deck: Deck;
+  /** Whether whoever holds the lowest club leads it to the first trick. */
+  lowest_club_leads: boolean;
 }
 
 /** What a set of house rules may say. */

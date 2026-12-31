@@ -606,6 +606,11 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   all four seats it makes 83% of its bids and 68% of its nils, and a side bids 5.4 tricks and takes 6.4. A spades table
   made before this still takes no bots.
 
+## Phase 10: More house rules for spades
+
+- **10.1 (the lowest club leads)** is complete. Who leads is no longer known from the dealer, so the bot finds the leader
+  of each deal it imagines while bidding, and reads it from the view after that.
+
 ## Multi-game hedges
 
 *Since then a second game has become a goal: spades, Phase 9. This is the record of what was done before that.*

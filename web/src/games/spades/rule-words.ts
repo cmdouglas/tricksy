@@ -17,3 +17,8 @@ export const NIL = {
   on: "Nil may be bid, for 100 points",
   off: "Everybody must bid at least 1",
 };
+
+export const FIRST_LEAD = {
+  off: "The player to the dealer's left",
+  on: "The lowest club, whoever has it",
+};

@@ -137,6 +137,8 @@ def choose_bid(
     worth, made = [0.0] * len(options), [0] * len(options)
     ours = seat, (seat + 2) % SEATS
     for deal in deals:
+        if table.opening:
+            table.to_act = next(s for s, hand in enumerate(deal) if hand & table.opening)
         bids = [
             bid if bid >= 0 else likely_bid(deck, hand, config)
             for bid, hand in zip(table.bids, deal, strict=True)

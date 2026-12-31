@@ -68,6 +68,7 @@ class HouseRulesRequest(Strict):
     bag_penalty: int = _USUAL.bag_penalty
     losing_score: int | None = _USUAL.losing_score
     deck: DeckName = _USUAL.deck
+    lowest_club_leads: bool = _USUAL.lowest_club_leads
 
     def to_domain(self) -> HouseRules:
         try:
@@ -91,6 +92,7 @@ def house_rules_json(rules: HouseRules) -> dict[str, Any]:
         "bag_penalty": rules.bag_penalty,
         "losing_score": rules.losing_score,
         "deck": rules.deck,
+        "lowest_club_leads": rules.lowest_club_leads,
     }
 
 

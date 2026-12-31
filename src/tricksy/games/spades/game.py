@@ -11,7 +11,7 @@ from tricksy.games.engine import Standing
 from tricksy.games.errors import IllegalMove, OutOfTurn
 from tricksy.games.ids import GameId, PlayerId
 
-from .cards import DECKS, Card
+from .cards import DECKS, Card, lowest_club
 from .house_rules import HouseRules
 from .moves import Move, PlaceBid, PlayCard
 from .scoring import add_result, is_over, score_hand
@@ -95,6 +95,8 @@ def _playable(state: GameState, seat: Seat) -> tuple[Card, ...]:
     hand = state.hand
     assert hand is not None
     deck = state.config.deck
+    if state.config.lowest_club_leads and not (hand.completed_tricks or hand.current_trick.plays):
+        return (lowest_club(deck),)
     broken = spades_broken(hand, deck)
     return legal_plays(hand.hands[seat], hand.current_trick, deck, broken=broken)
 
@@ -106,12 +108,17 @@ def _bid(state: GameState, seat: Seat, move: PlaceBid) -> GameState:
     if move.tricks not in allowed:
         raise IllegalMove(f"a bid must be from {allowed[0]} to {allowed[-1]}, not {move.tricks}")
     bids = (*hand.bids, Bid(seat, move.tricks))
-    # The last to bid is the dealer, so the next seat is also the one who leads.
+    is_last = len(bids) == len(Seat)
+    # The last to bid is the dealer, so the next seat is also the one who usually leads.
+    to_act = next_seat(seat)
+    if is_last and state.config.lowest_club_leads:
+        opening = lowest_club(state.config.deck)
+        to_act = next(holder for holder, held in hand.hands.items() if opening in held)
     return replace(
         state,
-        phase=Phase.PLAYING if len(bids) == len(Seat) else Phase.BIDDING,
+        phase=Phase.PLAYING if is_last else Phase.BIDDING,
         hand=replace(hand, bids=bids),
-        to_act=next_seat(seat),
+        to_act=to_act,
     )
 
 

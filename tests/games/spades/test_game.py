@@ -104,6 +104,37 @@ def test_the_winner_of_a_trick_leads_the_next() -> None:
     assert play(state, "3S").to_act is Seat.WEST
 
 
+@pytest.mark.parametrize(
+    ("deck", "card"), [("standard", "2C"), ("jokers", "3C"), ("jokers_and_deuces", "3C")]
+)
+@pytest.mark.parametrize("holder", ["north", "east", "south", "west"])
+def test_the_lowest_club_leads_if_the_rules_say_so(deck: DeckName, card: str, holder: str) -> None:
+    config = HouseRules(deck=deck, lowest_club_leads=True)
+    state = dealt(config, **{holder: card})
+    assert state.to_act is Seat.EAST  # who still bids first
+    state = bid_all(state, 3, 3, 3, 3)
+    assert state.to_act is Seat[holder.upper()]
+    player = PLAYERS[state.to_act]
+    assert legal_moves(state, player) == (PlayCard(player, parse(card)),)
+    assert state.hand is not None
+    other = next(held for held in state.hand.hands[state.to_act] if str(held) != card)
+    with pytest.raises(IllegalMove, match=f"only {card}"):
+        play(state, str(other))
+
+
+def test_only_the_first_lead_is_special() -> None:
+    """Somebody without a club may trump it, and then leads what they like."""
+    state = dealt(
+        HouseRules(lowest_club_leads=True),
+        north="2C 3H 4H 5H 6H 7H 8H 9H TH JH QH KH AH",
+        east="3C 4C 5C 6C 7C 8C 9C TC JC QC KC AC 2H",
+        south="2S 3S 4S 5S 6S 7S 8S 9S 2D 3D 4D 5D 6D",
+    )
+    state = play(bid_all(state, 3, 3, 3, 3), "2C", "AC", "2S", "7D")
+    assert state.to_act is Seat.SOUTH
+    assert len(legal_moves(state, PLAYERS[Seat.SOUTH])) == 12
+
+
 def finish_hand(state: GameState) -> GameState:
     """Plays out the hand. With every spade, South takes all thirteen tricks."""
     state = bid_all(state, 1, 10, 1, 1)
