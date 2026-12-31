@@ -20,10 +20,20 @@ from ..api._helpers import Client, submit
 from ._helpers import play_with_bots, table_of_bots
 
 
+@pytest.mark.parametrize(
+    ("rules", "move"),
+    [
+        ({"marks_to_win": 1}, 0),
+        # The last bid on offer is all thirteen tricks, which loses the game in one hand, as long as
+        # no partner can make up for it with a nil.
+        ({"kind": "spades", "points_to_win": 100, "losing_score": -100, "nil": False}, -1),
+    ],
+    ids=["texas42", "spades"],
+)
 def test_one_person_and_three_bots_finish_a_game(
-    alice: Client, http: TestClient, table: Table
+    alice: Client, http: TestClient, table: Table, rules: dict[str, Any], move: int
 ) -> None:
-    game_id = table_of_bots(alice, marks_to_win=1)
+    game_id = table_of_bots(alice, **rules)
     with ExitStack() as sessions:
         clients = {
             bot.player_id: sessions.enter_context(signed_in(table, bot.player_id, http))
@@ -34,7 +44,7 @@ def test_one_person_and_three_bots_finish_a_game(
             while play_waiting(clients):
                 pass
 
-        play_with_bots(alice, game_id, let_bots_play)
+        play_with_bots(alice, game_id, let_bots_play, move)
 
 
 def test_polling_once_stops_when_only_a_person_can_move(

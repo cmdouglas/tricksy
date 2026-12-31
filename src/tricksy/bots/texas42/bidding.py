@@ -31,10 +31,10 @@ from tricksy.games.texas42.scoring import MAX_HAND_POINTS, MINIMUM_BID
 from tricksy.games.texas42.state import Bid, Seat
 from tricksy.games.texas42.suits import NUMBER_SUITS, Suit
 
+from ..sampler import DealSampler
 from .heuristics import PLAYOUTS
 from .knowledge import read_view
 from .rules import HandRules, hand_rules
-from .sampler import DealSampler
 from .simulator import Table, play_out
 from .tiles import ALL_TILES, COUNTS, tiles_in
 

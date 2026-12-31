@@ -1072,8 +1072,8 @@ a structured-logging framework.
 
 ## 15. Spades, the second game (in progress)
 
-Four people can play a whole game through the API, the CLI or the website. The bots come next: ROADMAP.md Phase 9
-has the steps. Four players in two
+People and bots can play a whole game through the API, the CLI or the website, which does not offer it to everybody
+yet (section 15.3). ROADMAP.md Phase 9 has the steps. Four players in two
 partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 
 ### 15.1 The rules
@@ -1137,8 +1137,7 @@ kind is in all of them.
 - `POST /games/{id}/moves` has to read the table before it knows which moves are valid, so it checks the body
   itself, with the same 422 as before. A request about a table the caller cannot play at is refused before its body
   is looked at.
-- **Bots keep the method of section 13.2 but not its question.** 42 asks whether the bid was made. Spades needs
-  the expected effect on the score: bids, bags, nil, and how near each side is to winning or losing.
+- **Bots keep the method of section 13.2 but not its question**: see section 15.4.
 
 ### 15.3 Hidden until it is finished
 
@@ -1153,3 +1152,22 @@ carry it along, and `?spades=off` puts it back.
   and `--game spades` to the CLI, where nobody meets it by accident.
 - `useOffered()` in `web/src/games/offered.ts` is the one place that answers which games are offered, so that turning
   spades on for everybody is a change to it alone.
+
+### 15.4 The bot
+
+It samples deals and plays them out, as 42's does (section 13.2), and shares its sampler. What differs is what it
+asks of the result, and what it reads into the bids.
+
+- **Every choice is judged by the chance it leaves of winning the game.** A hand of spades is not simply won or lost.
+  The engine's own functions score the hand, and the new score is turned into a chance from the lead, the bags held,
+  each priced at its share of a penalty, and how many hands are likely to be left. Avoiding bags, and gambling on a
+  nil when behind, follow from that and are not rules of their own.
+- **A bid says something about the hand behind it.** Four times as many deals are drawn as are needed, and kept in
+  proportion to how well each hand explains the bid made on it.
+- **Playouts play to the bids.** A side takes tricks while it needs them or can still set the other, and ducks after
+  that. A nil is kept, a partner's covered and an opponent's attacked. The attack matters most: with a weak one the
+  bot forecasts nils that real opponents would break.
+- **It does not bid what it expects to miss**, as in 42, since a partner takes a bid at its word. Nil is exempt.
+
+It imagines 100 deals for a card and 200 for a bid. On a laptop a bid takes about 85 ms and a card about 12 ms. It has
+the weaknesses section 13.2 accepts: it does not signal, and it draws nothing from discards.

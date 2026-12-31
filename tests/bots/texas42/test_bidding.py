@@ -23,8 +23,8 @@ from tricksy.games.texas42.state import GameState, Phase, Seat, Team
 from tricksy.games.texas42.suits import Suit
 
 from ...games.texas42._helpers import PLAYERS, custom_deal, deal, make_game, player_of
-from ..tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 from ._helpers import CONFIGS
+from .tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 
 #: Fours from the top, and the double six.
 _POWERHOUSE = "4-4 6-4 5-4 4-3 4-2 4-1 6-6"

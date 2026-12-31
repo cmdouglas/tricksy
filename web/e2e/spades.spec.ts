@@ -1,4 +1,11 @@
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type Browser,
+  expect,
+  type Page,
+  type TestInfo,
+  test,
+} from "@playwright/test";
 import {
   complaints,
   expectToFit,
@@ -12,7 +19,7 @@ import {
   touch,
 } from "./player";
 
-/** Somebody who plays through the API, since no bot plays spades yet. */
+/** Somebody who plays through the API. */
 async function another(browser: Browser) {
   const { request } = await browser.newContext();
   const username = newUsername();
@@ -33,44 +40,24 @@ async function keepPlaying(request: APIRequestContext, id: string, bid: number) 
   }
 }
 
-test("four people play a game of spades, set up in the browser", async ({
-  page,
-  browser,
-}, testInfo) => {
-  test.setTimeout(240_000);
-  const problems = complaints(page, /401/);
+/** Takes a picture the first time each name comes up, and checks that the page fits. */
+function camera(page: Page, testInfo: TestInfo) {
   const shots = new Set<string>();
-  const shoot = async (name: string) => {
+  return async (name: string) => {
     if (shots.has(name)) return;
     shots.add(name);
     await expectToFit(page);
     await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
   };
-  await register(page);
-  await page.goto("/?spades=on");
-  await page.getByRole("link", { name: "New table" }).click();
-  await page.getByRole("radio", { name: "Spades" }).check();
-  await shoot("new-table");
-  await page.getByRole("link", { name: "Write a new rule set" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("Short");
-  await page.getByLabel("Points to win").fill("100");
-  await page.getByLabel("Losing score").fill("-100");
-  await shoot("rules");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByLabel("House rules").locator("option:checked")).toHaveText("Short");
-  await page.getByRole("button", { name: "Start the table" }).click();
-  await expect(page.getByRole("heading", { name: /^Spades table / })).toBeVisible();
-  await expect(page.getByRole("button", { name: /bot/ })).toHaveCount(0);
-  const id = page.url().split("/").at(-1) ?? "";
+}
 
-  // Both of this side bid all thirteen, which they cannot take, so one hand ends the game.
-  const others = await Promise.all([1, 2, 3].map(() => another(browser)));
-  for (const [i, { request }] of others.entries())
-    await request.post(`/api/games/${id}/join`, { data: { seat: i + 1 } });
-  const playing = Promise.all(
-    others.map(({ request }, i) => keepPlaying(request, id, [1, 13, 0][i] ?? 1)),
-  );
-
+/** Plays to the end of the game and returns the number of cards played. A bid of thirteen
+ * ends it in one hand if the game is lost at -100, unless a partner keeps a nil. */
+async function bidThirteenAndPlay(
+  page: Page,
+  testInfo: TestInfo,
+  shoot: (name: string) => Promise<void>,
+) {
   const cards = page.getByRole("group", { name: "Cards" }).getByRole("button");
   const playable = page.locator('[aria-label="Cards"] [aria-disabled="false"]');
   const finger = testInfo.project.name === "phone" ? await touch(page) : page.mouse;
@@ -110,10 +97,45 @@ test("four people play a game of spades, set up in the browser", async ({
       turns += 1;
     } else await page.waitForTimeout(100);
   }
+  return turns;
+}
+
+test("four people play a game of spades, set up in the browser", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const problems = complaints(page, /401/);
+  const shoot = camera(page, testInfo);
+  await register(page);
+  await page.goto("/?spades=on");
+  await page.getByRole("link", { name: "New table" }).click();
+  await page.getByRole("radio", { name: "Spades" }).check();
+  await shoot("new-table");
+  await page.getByRole("link", { name: "Write a new rule set" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Short");
+  await page.getByLabel("Points to win").fill("100");
+  await page.getByLabel("Losing score").fill("-100");
+  await shoot("rules");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("House rules").locator("option:checked")).toHaveText("Short");
+  await page.getByRole("button", { name: "Start the table" }).click();
+  await expect(page.getByRole("heading", { name: /^Spades table / })).toBeVisible();
+  const id = page.url().split("/").at(-1) ?? "";
+
+  // Both of this side bid all thirteen, which they cannot take, so one hand ends the game.
+  const others = await Promise.all([1, 2, 3].map(() => another(browser)));
+  for (const [i, { request }] of others.entries())
+    await request.post(`/api/games/${id}/join`, { data: { seat: i + 1 } });
+  const playing = Promise.all(
+    others.map(({ request }, i) => keepPlaying(request, id, [1, 13, 0][i] ?? 1)),
+  );
+
+  const turns = await bidThirteenAndPlay(page, testInfo, shoot);
   await playing;
   expect(turns).toBe(13);
   await expect(page.getByText(/^-260 points to -?\d+\.$/)).toBeVisible();
-  await expect(news).toHaveCount(0);
+  await expect(page.locator("[data-news]")).toHaveCount(0);
   await shoot("over");
 
   await page.getByRole("link", { name: "Review the game" }).click();
@@ -125,5 +147,25 @@ test("four people play a game of spades, set up in the browser", async ({
     "You lost",
   );
   await shoot("games");
+  expect(problems).toEqual([]);
+});
+
+test("one person plays a game of spades with three bots", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const problems = complaints(page, /401/);
+  const shoot = camera(page, testInfo);
+  await register(page);
+  // Without nil, which a partner could keep for 100 points, and so save the game for another hand.
+  const house_rules = { points_to_win: 100, losing_score: -100, nil: false };
+  const created = await page.request.post("/api/games", {
+    data: { kind: "spades", seat: 0, house_rules },
+  });
+  const { game_id } = await created.json();
+  await page.goto(`/games/${game_id}`);
+  await page.getByRole("button", { name: "Fill the empty seats with bots" }).click();
+  expect(await bidThirteenAndPlay(page, testInfo, shoot)).toBe(13);
+  await expect(page.getByRole("heading", { name: "You lost" })).toBeVisible();
+  await expect(page.locator("[data-news]")).toHaveCount(0);
+  await shoot("over");
   expect(problems).toEqual([]);
 });

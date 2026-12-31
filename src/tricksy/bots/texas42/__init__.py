@@ -3,7 +3,7 @@
 ``tiles`` numbers the dominoes so a set of them is an ``int``. ``rules`` asks a contract how it
 plays and writes the answers into lookup tables, and ``simulator`` plays hands out on those tables
 far faster than the engine can. ``knowledge`` reads a view into what this seat knows about the
-hidden tiles, ``sampler`` draws complete deals consistent with that, and ``heuristics`` plays each
+hidden tiles, ``..sampler`` draws complete deals consistent with that, and ``heuristics`` plays each
 of them out. ``bidding`` weighs up an auction, and ``policy.choose`` puts it all together: a view
 in, a move out.
 """

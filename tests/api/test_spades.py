@@ -192,7 +192,18 @@ def test_one_player_can_be_in_both_games_at_once(alice: Client) -> None:
     assert {game["game_id"]: game["kind"] for game in games} == tables
 
 
-def test_a_table_takes_no_bots_even_if_asked_to(alice: Client, table: Table) -> None:
+def test_a_table_takes_bots(alice: Client, table: Table) -> None:
+    create_bots(table)
+    game_id = alice.create_game(kind="spades")
+    response = alice.post(f"/games/{game_id}/bots", {"seat": 1})
+    assert response.status_code == 201
+    assert response.json()["seats"][1]["is_bot"] is True
+
+
+def test_a_game_without_a_bot_of_its_own_takes_none_even_if_asked_to(
+    alice: Client, table: Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tricksy.api.app.BOTS", {})
     create_bots(table)
     game = alice.post("/games", {"kind": "spades", "allow_bots": True}).json()
 

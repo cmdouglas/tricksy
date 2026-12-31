@@ -206,7 +206,6 @@ def test_four_people_play_a_whole_game(cli: pytest.CaptureFixture[str]) -> None:
         ("play {} QS --declare fives", 2, "--declare is not for spades"),
         ("play {} 6-4", 4, "not a card"),
         ("play {} QS", 4, "not legal during bidding"),
-        ("add-bot {} --seat east", 7, "does not allow bots"),
     ],
 )
 def test_a_mistake_is_explained(

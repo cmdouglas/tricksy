@@ -19,7 +19,7 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, DESIGN.md §15), which people can play but bots cannot, and which the
+game, spades (Phase 9, DESIGN.md §15), which people and bots can play, but which the
 website offers only after `?spades=on`. The AWS stack in `infra/`, website included, is written but has never been deployed.
 
 ## Layout
@@ -151,10 +151,12 @@ By area. Each of these has caught somebody out, or would fail quietly.
   filter in `infra/stack.py` wakes it only when `is_my_turn` flips.
 - A bot sees only a view. `tricksy.bots` may not import storage, the API, the CLI, or the engine's `game` or
   `projection`.
+- Spades bots forecast a nil only as well as the attack on it in `bots/spades/heuristics.py`: weaken that and they bid
+  nils they cannot keep.
 - The runner's IAM role reaches no `GAME#` item. A new storage call there needs the policy in
   `infra/stack.py` to match.
-- Judge a change to how bots play with `tests/bots/tournament.py`, and one to bidding with `--bids-made` as
-  well. Bots bidding nello and sevens readily and plunge rarely is deliberate (DESIGN.md §13.2).
+- Judge a change to how bots play with `tests/bots/<kind>/tournament.py`, and one to bidding with
+  `--bids-made` (42) or `--report` (spades) as well. Bots bidding nello and sevens readily and plunge rarely is deliberate (DESIGN.md §13.2).
 
 **Tests**
 - Keep stored test games short (`marks_to_win=2`): moto copies the whole table on every transaction, so

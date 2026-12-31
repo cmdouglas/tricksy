@@ -19,8 +19,8 @@ from tricksy.games.texas42.state import Seat, Team
 from tricksy.games.texas42.suits import Suit
 
 from ...games.texas42._helpers import custom_deal, make_game, player_of
-from ..tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 from ._helpers import CONFIGS, CONTRACTS, random_hand
+from .tournament import match, play_by_heuristic, play_randomly, sampled, take_turn
 
 
 @pytest.mark.parametrize("contract", CONTRACTS)

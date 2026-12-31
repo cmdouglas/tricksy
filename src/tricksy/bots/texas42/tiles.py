@@ -13,6 +13,8 @@ from typing import Final
 from tricksy.games.texas42.dominoes import FULL_SET, Domino
 from tricksy.games.texas42.scoring import count_value
 
+from .. import sampler
+
 TILE_COUNT: Final = len(FULL_SET)
 ALL_TILES: Final = (1 << TILE_COUNT) - 1
 
@@ -27,20 +29,9 @@ def index_of(domino: Domino) -> int:
 
 
 def mask_of(dominoes: Iterable[Domino]) -> int:
-    mask = 0
-    for domino in dominoes:
-        mask |= 1 << _INDEX[domino]
-    return mask
+    return sampler.mask_of(_INDEX[domino] for domino in dominoes)
 
 
-def tiles_in(mask: int) -> list[int]:
-    """The tile indices in ``mask``, lowest first."""
-    tiles = []
-    while mask:
-        low = mask & -mask
-        tiles.append(low.bit_length() - 1)
-        mask ^= low
-    return tiles
-
+tiles_in = sampler.pieces_in
 
 DOUBLES: Final = mask_of(domino for domino in FULL_SET if domino.is_double)

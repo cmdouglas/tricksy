@@ -13,7 +13,6 @@ This is the bot's only door into a game in progress. It takes ``project()``'s ou
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
 
 from tricksy.games.texas42.contracts import get as get_contract
@@ -23,26 +22,10 @@ from tricksy.games.texas42.scoring import TRICKS_PER_HAND
 from tricksy.games.texas42.state import Seat
 from tricksy.games.texas42.suits import Suit
 
+from ..sampler import Knowledge
 from .rules import DECLARED, hand_rules
 from .simulator import Table
 from .tiles import ALL_TILES, DOUBLES, index_of, mask_of
-
-
-@dataclass(frozen=True, slots=True)
-class Knowledge:
-    """Everything one seat can be sure of. The per-seat tuples are indexed by seat, and their entry
-    for :attr:`seat` itself is not meaningful."""
-
-    seat: int
-    hand: int
-    #: Tiles in some other seat's hand.
-    unseen: int
-    #: How many tiles each seat still holds.
-    sizes: tuple[int, ...]
-    #: Tiles each seat has shown it does not hold.
-    ruled_out: tuple[int, ...]
-    #: Fewest doubles each seat can still be holding.
-    min_doubles: tuple[int, ...]
 
 
 def read_view(view: Mapping[str, Any], config: HouseRules) -> tuple[Table | None, Knowledge]:
@@ -65,7 +48,8 @@ def read_view(view: Mapping[str, Any], config: HouseRules) -> tuple[Table | None
         unseen=ALL_TILES & ~played & ~hand,
         sizes=tuple(TRICKS_PER_HAND - mask.bit_count() for mask in played_by),
         ruled_out=tuple(ruled_out),
-        min_doubles=tuple(
+        counted=DOUBLES,
+        minimums=tuple(
             max(0, shown - (mask & DOUBLES).bit_count())
             for shown, mask in zip(_doubles_shown(view, config), played_by, strict=True)
         ),

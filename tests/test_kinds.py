@@ -35,10 +35,10 @@ def test_the_website_shows_every_game_the_server_can_play() -> None:
     assert {path.parent.name for path in games.glob("*/index.ts")} == ENGINES.keys()
 
 
-def test_only_the_games_named_here_have_no_bots() -> None:
-    """Their tables refuse them. Nothing else would say that a game had been forgotten."""
-    assert ENGINES.keys() - BOTS.keys() == {"spades"}  # until ROADMAP.md 9.7
-    assert BOTS.keys() <= ENGINES.keys()
+def test_every_game_has_bots() -> None:
+    """One without would work, with tables that refuse them, so nothing else would say that it had
+    been forgotten."""
+    assert BOTS.keys() == ENGINES.keys()
 
 
 def test_each_engine_is_listed_under_its_own_name() -> None:
