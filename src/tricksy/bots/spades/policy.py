@@ -64,7 +64,13 @@ def _choose_card(
         prospects = Prospects(view, house_rules)
         worth = [0.0] * len(cards)
         for deal in bidding.likely_deals(
-            DealSampler(knowledge), deck, table.bids, played_by, seat, rng, samples
+            DealSampler(knowledge),
+            deck,
+            bidding.informed_bids(view),
+            played_by,
+            seat,
+            rng,
+            samples,
         ):
             for index, card in enumerate(cards):
                 after = table.copy()

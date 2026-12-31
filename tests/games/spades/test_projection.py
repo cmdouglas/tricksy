@@ -11,17 +11,18 @@ from random import Random
 import pytest
 
 from tricksy.games.errors import GameNotOver
-from tricksy.games.spades.cards import DECK_NAMES, DeckName, parse
+from tricksy.games.spades.cards import DECK_NAMES, DECKS, DeckName, parse
 from tricksy.games.spades.events import BidPlaced, HandDealt
 from tricksy.games.spades.game import apply_move
 from tricksy.games.spades.house_rules import HouseRules
-from tricksy.games.spades.moves import PlaceBid, PlayCard
+from tricksy.games.spades.moves import LookAtHand, PlaceBid, PlayCard
 from tricksy.games.spades.projection import project, review
-from tricksy.games.spades.state import Seat
+from tricksy.games.spades.state import Score, Seat
 
-from ._helpers import PLAYERS, bid_all, dealt, random_game, started, strings_in
+from ._helpers import PLAYERS, bid_all, dealt, random_game, started, strings_in, with_scores
 
 SHORT = HouseRules(points_to_win=100, losing_score=-100)
+_CARDS = {str(card) for card in DECKS["standard"]}
 
 
 @pytest.mark.parametrize("deck", DECK_NAMES)
@@ -59,7 +60,7 @@ def test_every_legal_move_shown_can_be_sent_back_and_only_to_the_player_to_act()
             assert bool(moves) is (seat is state.to_act)
             for shown in moves:
                 move = (
-                    PlaceBid(PLAYERS[seat], shown["tricks"])
+                    PlaceBid(PLAYERS[seat], shown["tricks"], shown["blind"])
                     if shown["kind"] == "BID"
                     else PlayCard(PLAYERS[seat], parse(shown["card"]))
                 )
@@ -71,16 +72,41 @@ def test_what_the_view_says_partway_through_a_hand() -> None:
     state = apply_move(state, PlayCard("east", parse("AH")), rng=Random(0))
     view = project(state, "east")
     assert view["bids"] == [
-        {"seat": 1, "tricks": 4},
-        {"seat": 2, "tricks": 0},
-        {"seat": 3, "tricks": 3},
-        {"seat": 0, "tricks": 2},
+        {"seat": 1, "tricks": 4, "blind": False},
+        {"seat": 2, "tricks": 0, "blind": False},
+        {"seat": 3, "tricks": 3, "blind": False},
+        {"seat": 0, "tricks": 2, "blind": False},
     ]
     assert (view["phase"], view["seat"], view["dealer"], view["to_act"]) == ("PLAYING", 1, 0, 2)
     assert view["scores"]["north_south"] == {"points": 0, "bags": 0}
     assert view["current_trick"] == {"plays": [{"seat": 1, "card": "AH"}], "winner": None}
     assert view["spades_broken"] is False
     assert view["last_hand"] is None
+
+
+def test_a_player_who_may_bid_blind_nil_is_not_shown_their_own_hand() -> None:
+    config = HouseRules(blind_nil_behind=100)
+    state = with_scores(started(config), Score(100), Score(0))
+
+    def hidden_from() -> list[bool]:
+        views = [project(state, PLAYERS[seat]) for seat in Seat]
+        for view in views:
+            assert (view["hand"] is None) == view["hand_is_hidden"]
+            assert not (view["hand_is_hidden"] and _CARDS & set(strings_in(view)))
+        return [view["hand_is_hidden"] for view in views]
+
+    # East and West are behind. Each sees their hand once they have bid or looked, and not before.
+    assert hidden_from() == [False, True, False, True]
+    assert project(state, "east")["legal_moves"] == [
+        {"kind": "LOOK"},
+        {"kind": "BID", "tricks": 0, "blind": True},
+    ]
+    state = apply_move(state, LookAtHand("east"), rng=Random(0))
+    assert hidden_from() == [False, False, False, True]
+    state = bid_all(state, 3, 3)
+    assert hidden_from() == [False, False, False, True]
+    state = apply_move(state, PlaceBid("west", 0, blind=True), rng=Random(0))
+    assert hidden_from() == [False] * 4
 
 
 def test_a_stranger_has_no_view() -> None:

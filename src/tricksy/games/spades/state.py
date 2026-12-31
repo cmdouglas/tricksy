@@ -55,6 +55,8 @@ def seat_of(state: GameState, player_id: PlayerId) -> Seat:
 class Bid:
     bidder: Seat
     tricks: int
+    #: A nil bid before its bidder had seen their hand.
+    blind: bool = False
 
     @property
     def is_nil(self) -> bool:
@@ -83,6 +85,8 @@ class HandState:
     bids: tuple[Bid, ...] = ()
     completed_tricks: tuple[Trick, ...] = ()
     current_trick: Trick = Trick()
+    #: Whether the seat now to bid could have done so blind and has looked instead.
+    has_looked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +104,7 @@ class HandResult:
 
     #: Ten a trick for the side's bid, won or lost. 0 if both of them bid nil.
     bid_points: int
-    #: 100 for each nil, won or lost.
+    #: 100 for each nil, or 200 if it was blind, won or lost.
     nil_points: int
     #: Tricks over, each also worth a point.
     bags: int

@@ -1,7 +1,7 @@
 import type { News } from "../../game/news";
 import { atStart, capital, namer, otherSide, sideOf } from "../../game/words";
 import type { Game, Result, View } from "./types";
-import { scoreName, sideBid, signed, takenBy } from "./words";
+import { bidName, scoreName, sideBid, signed, takenBy } from "./words";
 
 /** What happened as `before` became `after`, one step of the game later. */
 export function newsBetween(before: View, after: View, game: Pick<Game, "seats">): News | null {
@@ -39,7 +39,7 @@ function handIn({ last_hand: hand, seat }: View): News | null {
   const bags = penaltyIn(ours, theirs);
   return {
     ...said(
-      outcomeOf(ours, sideBid(hand.bids, us).startsWith("nil")),
+      outcomeOf(ours, !/\d/.test(sideBid(hand.bids, us))),
       `${signed(ours.points)} for us, ${signed(theirs.points)} for them${bags}`,
       ours.points > 0 ? "good" : "bad",
     ),
@@ -65,7 +65,8 @@ type Named = (seat: number) => string;
 function bidIn(before: View, after: View, name: Named): News | null {
   const bid = after.bids.at(-1);
   if (after.bids.length <= before.bids.length || bid?.tricks !== 0) return null;
-  return said("Nil", `${name(bid.seat)} bid to take no tricks`);
+  const how = bid.blind ? ", without looking" : "";
+  return said(capital(bidName(bid)), `${name(bid.seat)} bid to take no tricks${how}`);
 }
 
 /** Only the trick that costs somebody their nil. */
@@ -76,7 +77,11 @@ function trickIn(before: View, after: View, name: Named): News | null {
   const bid = bids.find((each) => each.seat === winner);
   if (winner === null || bid?.tricks !== 0 || takenBy(tricks, winner) !== 1) return null;
   const isOurs = sideOf(winner) === sideOf(seat);
-  return said("Nil failed", `${name(winner)} took a trick`, isOurs ? "bad" : "good");
+  return said(
+    `${capital(bidName(bid))} failed`,
+    `${name(winner)} took a trick`,
+    isOurs ? "bad" : "good",
+  );
 }
 
 function brokenIn(before: View, after: View, name: Named): News | null {

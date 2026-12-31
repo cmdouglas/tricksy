@@ -113,3 +113,13 @@ def test_when_the_game_is_over(
 ) -> None:
     scores = {Team.NORTH_SOUTH: Score(north_south), Team.EAST_WEST: Score(east_west)}
     assert is_over(scores, HouseRules(losing_score=losing_score)) is over
+
+
+@pytest.mark.parametrize(("taken", "nil_points"), [(0, 200), (1, -200)])
+def test_a_blind_nil_is_worth_twice_as_much(taken: int, nil_points: int) -> None:
+    bids = [Bid(E, 0), Bid(S, 0, blind=True), Bid(W, 3), Bid(N, 5)]
+    before = dict.fromkeys(Team, Score())
+    tricks = taken_by({N: 5, S: taken, W: 8 - taken, E: 0})
+    results = score_hand(bids, tricks, before, HouseRules())
+    assert results[Team.NORTH_SOUTH].nil_points == nil_points
+    assert results[Team.EAST_WEST].nil_points == 100

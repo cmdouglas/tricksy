@@ -1,5 +1,5 @@
 import styles from "../../rules/RulesSummary.module.css";
-import { DECKS, NIL } from "./rule-words";
+import { blindNil, DECKS, NIL } from "./rule-words";
 import type { HouseRules } from "./types";
 import { scoreName } from "./words";
 
@@ -8,6 +8,7 @@ export function RulesSummary({ rules }: { rules: HouseRules }) {
     <ul className={styles.rules}>
       <li>First to {scoreName(rules.points_to_win)}</li>
       <li>{rules.nil ? NIL.on : NIL.off}</li>
+      {rules.blind_nil_behind !== null && <li>{blindNil(rules.blind_nil_behind)}</li>}
       <li>
         {rules.bag_penalty > 0
           ? `Every ${rules.bags_per_penalty} bags cost ${scoreName(rules.bag_penalty)}`

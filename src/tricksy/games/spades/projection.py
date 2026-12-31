@@ -1,5 +1,6 @@
 """Player-specific views (DESIGN.md §4.2): the one place that decides what a player of spades may
-see (invariant 5). The only secret is what the other three hold.
+see (invariant 5). The secrets are what the other three hold, and a player's own hand for as long as
+they may bid blind nil.
 
 Everything here is plain JSON-able data. The encoders are deliberately not shared with storage,
 whose format has to last.
@@ -14,8 +15,8 @@ from tricksy.games.errors import GameNotOver
 from tricksy.games.ids import PlayerId
 
 from .events import Event
-from .game import legal_moves
-from .moves import Move, PlaceBid, PlayCard
+from .game import is_hand_hidden, legal_moves
+from .moves import LookAtHand, Move, PlaceBid, PlayCard
 from .review import reviewed_hands
 from .state import (
     Bid,
@@ -33,7 +34,7 @@ from .tricks import spades_broken
 
 
 def _encode_bid(bid: Bid) -> dict[str, Any]:
-    return {"seat": bid.bidder.value, "tricks": bid.tricks}
+    return {"seat": bid.bidder.value, "tricks": bid.tricks, "blind": bid.blind}
 
 
 def _encode_trick(trick: Trick) -> dict[str, Any]:
@@ -73,7 +74,9 @@ def _encode_finished_hand(hand: FinishedHand) -> dict[str, Any]:
 def _encode_move(move: Move) -> dict[str, Any]:
     match move:
         case PlaceBid():
-            return {"kind": move.kind, "tricks": move.tricks}
+            return {"kind": move.kind, "tricks": move.tricks, "blind": move.blind}
+        case LookAtHand():
+            return {"kind": move.kind}
         case PlayCard():
             return {"kind": move.kind, "card": str(move.card)}
 
@@ -83,12 +86,14 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
 
     ``bids`` are in the order they were made. ``scores`` has each side's points, and its bags since
     the last penalty. ``last_hand`` is the hand before this one, all of it played face up, with what
-    it did to each side's score.
+    it did to each side's score. ``hand`` is ``None`` between hands and also while the player may
+    not see it, which ``hand_is_hidden`` tells apart.
 
     Raises ``KeyError`` if ``player_id`` is not seated in this game.
     """
     seat = seat_of(state, player_id)
     hand = state.hand
+    is_hidden = is_hand_hidden(state, seat)
     return {
         "game_id": state.game_id,
         "phase": state.phase.value,
@@ -97,7 +102,10 @@ def project(state: GameState, player_id: PlayerId) -> dict[str, Any]:
         "to_act": state.to_act.value if state.to_act is not None else None,
         "scores": _encode_scores(state.scores),
         "bids": [_encode_bid(bid) for bid in hand.bids] if hand is not None else [],
-        "hand": [str(card) for card in hand.hands[seat]] if hand is not None else None,
+        "hand": (
+            [str(card) for card in hand.hands[seat]] if hand is not None and not is_hidden else None
+        ),
+        "hand_is_hidden": is_hidden,
         "spades_broken": hand is not None and spades_broken(hand, state.config.deck),
         "current_trick": _encode_trick(hand.current_trick) if hand is not None else None,
         "completed_tricks": (

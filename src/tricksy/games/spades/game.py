@@ -13,7 +13,7 @@ from tricksy.games.ids import GameId, PlayerId
 
 from .cards import DECKS, Card, lowest_club
 from .house_rules import HouseRules
-from .moves import Move, PlaceBid, PlayCard
+from .moves import LookAtHand, Move, PlaceBid, PlayCard
 from .scoring import add_result, is_over, score_hand
 from .state import (
     TRICKS_PER_HAND,
@@ -24,9 +24,11 @@ from .state import (
     Phase,
     PlayedCard,
     Seat,
+    Team,
     Trick,
     next_seat,
     seat_of,
+    team_of,
 )
 from .tricks import legal_plays, spades_broken, trick_winner
 
@@ -60,6 +62,8 @@ def apply_move(state: GameState, move: Move, *, rng: Random) -> GameState:
     if seat is not state.to_act:
         raise OutOfTurn(f"{move.actor} is not the seat to act")
     if state.phase is Phase.BIDDING:
+        if isinstance(move, LookAtHand):
+            return _look(state, seat)
         if not isinstance(move, PlaceBid):
             raise IllegalMove(f"{move.kind} is not legal during bidding")
         return _bid(state, seat, move)
@@ -72,6 +76,8 @@ def legal_moves(state: GameState, player_id: PlayerId) -> tuple[Move, ...]:
     """Every move ``player_id`` may make right now; empty when it is not their turn."""
     if state.to_act is None or state.players[state.to_act] != player_id:
         return ()
+    if is_hand_hidden(state, state.to_act):
+        return LookAtHand(player_id), PlaceBid(player_id, 0, blind=True)
     if state.phase is Phase.BIDDING:
         return tuple(PlaceBid(player_id, tricks) for tricks in _legal_bids(state.config))
     return tuple(PlayCard(player_id, card) for card in _playable(state, state.to_act))
@@ -85,6 +91,25 @@ def standing(state: GameState) -> Standing:
         is_over=state.phase is Phase.GAME_OVER,
         scores={team.name.lower(): score.points for team, score in state.scores.items()},
     )
+
+
+def is_hand_hidden(state: GameState, seat: Seat) -> bool:
+    """Whether ``seat`` may not see its own hand yet, because it can still bid blind nil. Its turn
+    comes to bid so or to look."""
+    behind, hand = state.config.blind_nil_behind, state.hand
+    if behind is None or hand is None or state.phase is not Phase.BIDDING:
+        return False
+    if any(bid.bidder is seat for bid in hand.bids) or (hand.has_looked and seat is state.to_act):
+        return False
+    ours = team_of(seat)
+    return state.scores[Team(1 - ours)].points - state.scores[ours].points >= behind
+
+
+def _look(state: GameState, seat: Seat) -> GameState:
+    if not is_hand_hidden(state, seat):
+        raise IllegalMove("you have seen your hand already")
+    assert state.hand is not None
+    return replace(state, hand=replace(state.hand, has_looked=True))
 
 
 def _legal_bids(config: HouseRules) -> range:
@@ -104,10 +129,15 @@ def _playable(state: GameState, seat: Seat) -> tuple[Card, ...]:
 def _bid(state: GameState, seat: Seat, move: PlaceBid) -> GameState:
     hand = state.hand
     assert hand is not None
-    allowed = _legal_bids(state.config)
+    if is_hand_hidden(state, seat):
+        if not move.blind:
+            raise IllegalMove("look at your hand before you bid on it, or bid blind nil")
+    elif move.blind:
+        raise IllegalMove("only somebody who could not see their hand may bid blind")
+    allowed = range(1) if move.blind else _legal_bids(state.config)
     if move.tricks not in allowed:
         raise IllegalMove(f"a bid must be from {allowed[0]} to {allowed[-1]}, not {move.tricks}")
-    bids = (*hand.bids, Bid(seat, move.tricks))
+    bids = (*hand.bids, Bid(seat, move.tricks, move.blind))
     is_last = len(bids) == len(Seat)
     # The last to bid is the dealer, so the next seat is also the one who usually leads.
     to_act = next_seat(seat)
@@ -117,7 +147,7 @@ def _bid(state: GameState, seat: Seat, move: PlaceBid) -> GameState:
     return replace(
         state,
         phase=Phase.PLAYING if is_last else Phase.BIDDING,
-        hand=replace(hand, bids=bids),
+        hand=replace(hand, bids=bids, has_looked=False),
         to_act=to_act,
     )
 

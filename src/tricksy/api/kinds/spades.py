@@ -13,7 +13,7 @@ from tricksy.games.ids import PlayerId
 from tricksy.games.spades.cards import DECK_NAMES, DeckName
 from tricksy.games.spades.cards import parse as parse_card
 from tricksy.games.spades.house_rules import LIMITS, HouseRules
-from tricksy.games.spades.moves import Move, PlaceBid, PlayCard
+from tricksy.games.spades.moves import LookAtHand, Move, PlaceBid, PlayCard
 
 from ..errors import invalid_request
 from .base import Strict, validated
@@ -25,13 +25,24 @@ _USUAL: Final = HouseRules()
 
 
 class BidBody(Strict):
-    """How many tricks, where 0 is nil. Whether nil may be bid is the engine's business."""
+    """How many tricks, where 0 is nil, and whether it is a blind one. When either may be bid is the
+    engine's business."""
 
     kind: Literal["BID"] = "BID"
     tricks: int = Field(ge=0, le=13)
+    blind: bool = False
 
     def to_move(self, actor: PlayerId) -> Move:
-        return PlaceBid(actor=actor, tricks=self.tricks)
+        return PlaceBid(actor=actor, tricks=self.tricks, blind=self.blind)
+
+
+class LookBody(Strict):
+    """To see one's hand, and so give up bidding blind nil on it."""
+
+    kind: Literal["LOOK"] = "LOOK"
+
+    def to_move(self, actor: PlayerId) -> Move:
+        return LookAtHand(actor=actor)
 
 
 class PlayCardBody(Strict):
@@ -50,8 +61,8 @@ class PlayCardBody(Strict):
 
 #: The ``kind`` tags are exactly the ones ``project`` puts on each entry of ``legal_moves``, so a
 #: client can post a legal move straight back.
-_MOVE: Final[TypeAdapter[BidBody | PlayCardBody]] = TypeAdapter(
-    Annotated[BidBody | PlayCardBody, Field(discriminator="kind")]
+_MOVE: Final[TypeAdapter[BidBody | LookBody | PlayCardBody]] = TypeAdapter(
+    Annotated[BidBody | LookBody | PlayCardBody, Field(discriminator="kind")]
 )
 
 
@@ -69,6 +80,7 @@ class HouseRulesRequest(Strict):
     losing_score: int | None = _USUAL.losing_score
     deck: DeckName = _USUAL.deck
     lowest_club_leads: bool = _USUAL.lowest_club_leads
+    blind_nil_behind: int | None = _USUAL.blind_nil_behind
 
     def to_domain(self) -> HouseRules:
         try:
@@ -93,6 +105,7 @@ def house_rules_json(rules: HouseRules) -> dict[str, Any]:
         "losing_score": rules.losing_score,
         "deck": rules.deck,
         "lowest_club_leads": rules.lowest_club_leads,
+        "blind_nil_behind": rules.blind_nil_behind,
     }
 
 

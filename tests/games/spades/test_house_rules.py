@@ -16,6 +16,7 @@ def test_the_defaults() -> None:
         losing_score=None,
         deck="standard",
         lowest_club_leads=False,
+        blind_nil_behind=None,
     )
 
 

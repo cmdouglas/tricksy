@@ -110,4 +110,4 @@ def test_leading_a_spade_too_soon_shows_there_was_nothing_else() -> None:
 
 def test_there_is_nothing_to_know_between_hands() -> None:
     with pytest.raises(ValueError, match="no hand in progress"):
-        read_view({"hand": None}, HouseRules())
+        read_view({"hand": None, "hand_is_hidden": False}, HouseRules())

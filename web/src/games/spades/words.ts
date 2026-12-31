@@ -6,7 +6,8 @@ import type { Bid, FinishedHand, Trick } from "./types";
 
 export { points as scoreName } from "../../game/words";
 
-export const bidName = ({ tricks }: Pick<Bid, "tricks">) => (tricks === 0 ? "nil" : String(tricks));
+export const bidName = ({ tricks, blind }: Pick<Bid, "tricks" | "blind">) =>
+  tricks > 0 ? String(tricks) : blind ? "blind nil" : "nil";
 
 export const signed = (count: number) => (count > 0 ? `+${count}` : String(count));
 
@@ -20,7 +21,7 @@ export const takenBySide = (tricks: Trick[], side: keyof BySide) =>
 export function sideBid(bids: Bid[], side: keyof BySide): string {
   const its = bids.filter((bid) => sideOf(bid.seat) === side);
   const needed = its.reduce((sum, bid) => sum + bid.tricks, 0);
-  const nils = its.filter((bid) => bid.tricks === 0).map(() => "nil");
+  const nils = its.filter((bid) => bid.tricks === 0).map(bidName);
   return [...(needed > 0 ? [String(needed)] : []), ...nils].join(" + ");
 }
 

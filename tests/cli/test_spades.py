@@ -26,10 +26,10 @@ def _trick(winner: int) -> dict[str, Any]:
 
 
 _BIDS = [
-    {"seat": 1, "tricks": 3},
-    {"seat": 2, "tricks": 0},
-    {"seat": 3, "tricks": 2},
-    {"seat": 0, "tricks": 4},
+    {"seat": 1, "tricks": 3, "blind": False},
+    {"seat": 2, "tricks": 0, "blind": False},
+    {"seat": 3, "tricks": 2, "blind": False},
+    {"seat": 0, "tricks": 4, "blind": False},
 ]
 
 _VIEW: dict[str, Any] = {
@@ -44,6 +44,7 @@ _VIEW: dict[str, Any] = {
     },
     "bids": _BIDS,
     "hand": ["2C", "TH", "AS", "KH", "LJ", "3D", "9S"],
+    "hand_is_hidden": False,
     "spades_broken": True,
     "current_trick": {"plays": [{"seat": 3, "card": "QH"}], "winner": None},
     "completed_tricks": [_trick(1), _trick(0), _trick(3)],
@@ -103,8 +104,21 @@ legal moves:
 
 
 def test_bids_are_offered_as_they_are_typed() -> None:
-    commands = [spades.move_command({"kind": "BID", "tricks": n}, "ABCD") for n in (0, 4)]
-    assert commands == ["tricksy bid ABCD nil", "tricksy bid ABCD 4"]
+    commands = [
+        spades.move_command(move, "ABCD")
+        for move in (
+            {"kind": "BID", "tricks": 0, "blind": False},
+            {"kind": "BID", "tricks": 4, "blind": False},
+            {"kind": "LOOK"},
+            {"kind": "BID", "tricks": 0, "blind": True},
+        )
+    ]
+    assert commands == [
+        "tricksy bid ABCD nil",
+        "tricksy bid ABCD 4",
+        "tricksy bid ABCD look",
+        "tricksy bid ABCD blind-nil",
+    ]
 
 
 def test_no_state_of_a_game_fails_to_render_or_shows_a_hidden_card() -> None:
@@ -137,7 +151,7 @@ def test_every_house_rule_has_a_flag() -> None:
     parser = argparse.ArgumentParser()
     spades.add_house_rule_flags(parser)
     typed = "--points 300 --no-nil --bags 5 --bag-penalty 0 --losing-score -200 --deck jokers "
-    typed += "--lowest-club-leads"
+    typed += "--lowest-club-leads --blind-nil 150"
 
     assert spades.house_rules_body(parser.parse_args([])) == {}
     assert spades.house_rules_body(parser.parse_args(typed.split())) == {
@@ -148,6 +162,7 @@ def test_every_house_rule_has_a_flag() -> None:
         "losing_score": -200,
         "deck": "jokers",
         "lowest_club_leads": True,
+        "blind_nil_behind": 150,
     }
 
 
@@ -202,7 +217,7 @@ def test_four_people_play_a_whole_game(cli: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.parametrize(
     ("command", "exit_code", "says"),
     [
-        ("bid {} pass", 2, "expected a number of tricks, or 'nil'"),
+        ("bid {} pass", 2, "expected a number of tricks, 'nil'"),
         ("bid {} 14", 1, "tricks: Input should be less than or equal to 13"),
         ("declare {} trump=fives", 2, "nothing to declare in spades"),
         ("play {} QS --declare fives", 2, "--declare is not for spades"),

@@ -35,6 +35,7 @@ const GAME: Game = {
     losing_score: -100,
     deck: "jokers_and_deuces",
     lowest_club_leads: false,
+    blind_nil_behind: null,
   },
   version: 12,
   view: null,
@@ -123,7 +124,11 @@ test("the end of a hand is told for both sides, with what their bags cost", () =
   expect(
     end({ bid_points: 30, bags: 5, penalty: -100, points: -65 }, { bid_points: 20, points: 20 }),
   ).toEqual(["Bid made", "-65 for us, +20 for them. Bags cost us 100", "bad"]);
-  const nils = [0, 1, 2, 3].map((seat) => ({ seat, tricks: seat % 2 === 1 ? 0 : 4 }));
+  const nils = [0, 1, 2, 3].map((seat) => ({
+    seat,
+    tricks: seat % 2 === 1 ? 0 : 4,
+    blind: false,
+  }));
   expect(end({ nil_points: 200, points: 200 }, { bid_points: 80, points: 80 }, nils)?.[0]).toBe(
     "Nil made",
   );
@@ -144,14 +149,60 @@ test("a hand is laid out by suit, with whatever is a spade in this deck among th
 });
 
 test("a bid is picked and then made, and nil is explained", async () => {
-  const bids = Array.from({ length: 14 }, (_, tricks): Move => ({ kind: "BID", tricks }));
+  const bids = Array.from(
+    { length: 14 },
+    (_, tricks): Move => ({
+      kind: "BID",
+      tricks,
+      blind: false,
+    }),
+  );
   const { user, moves } = show(BIDDING, bids);
   await user.click(await screen.findByRole("button", { name: "Nil" }));
   expect(screen.getByText(/100 points if you take no tricks/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "4" }));
   expect(moves()).toEqual([]);
   await user.click(screen.getByRole("button", { name: "Bid 4" }));
-  expect(moves()).toEqual([{ kind: "BID", tricks: 4 }]);
+  expect(moves()).toEqual([{ kind: "BID", tricks: 4, blind: false }]);
+});
+
+const HIDDEN: View = { ...BIDDING, hand: null, hand_is_hidden: true };
+const LOOK: Move = { kind: "LOOK" };
+const BLIND_NIL: Move = { kind: "BID", tricks: 0, blind: true };
+
+test("a hand stays face down until its player looks or bids blind nil", async () => {
+  const { user, moves } = show(HIDDEN, [LOOK, BLIND_NIL]);
+  expect(await screen.findByRole("img", { name: "13 cards, face down" })).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Cards" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Look at my hand" }));
+  expect(screen.getByText(/you can no longer bid blind nil/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Blind nil" }));
+  expect(screen.getByText(/200 points if you take no tricks/)).toBeTruthy();
+  expect(moves()).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Bid blind nil" }));
+  expect(moves()).toEqual([BLIND_NIL]);
+});
+
+test("a hand that is face down says why, before its player's turn", async () => {
+  show({ ...HIDDEN, to_act: (HIDDEN.seat + 3) % 4 });
+  expect(await screen.findByText(/your hand stays face down until it is your turn/)).toBeTruthy();
+});
+
+test("others' bids are seen one at a time from behind a hidden hand, and looking is seen at once", () => {
+  const bid = (seat: number, tricks: number, blind = false) => ({ seat, tricks, blind });
+  const before = { ...HIDDEN, bids: [], to_act: 2 };
+  const after = { ...HIDDEN, bids: [bid(2, 3), bid(3, 0, true)], to_act: 0 };
+  const steps = stepsBetween(before, after, GAME);
+  expect(steps.map(({ bids, hand_is_hidden }) => [bids.length, hand_is_hidden])).toEqual([
+    [1, true],
+    [2, true],
+  ]);
+  expect(newsBetween(steps[0] as View, after, GAME)).toMatchObject({
+    title: "Blind nil",
+    detail: expect.stringMatching(/bid to take no tricks, without looking$/),
+  });
+  const seen = { ...after, hand: BIDDING.hand, hand_is_hidden: false };
+  expect(stepsBetween(before, seen, GAME)).toEqual([seen]);
 });
 
 test("cards go by their names, and only one that can be played is", async () => {

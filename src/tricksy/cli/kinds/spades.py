@@ -16,6 +16,9 @@ _RANKS: Final = "AKQJT98765432"
 _JOKERS: Final = ("BJ", "LJ")
 _ORDER: Final = (*_JOKERS, *(rank + suit for suit in _SUITS for rank in _RANKS))
 
+#: In place of a hand its own player may not see yet.
+_HIDDEN: Final = "(hidden: when it is your turn, look at it or bid blind-nil)"
+
 _DECKS: Final = ("standard", "jokers", "jokers_and_deuces")
 
 #: Each house rule that is a number: its flag, and what the flag is for.
@@ -24,6 +27,7 @@ _NUMBERS: Final = {
     "bags_per_penalty": ("--bags", "how many bags bring a penalty"),
     "bag_penalty": ("--bag-penalty", "points the penalty costs, or 0 for none"),
     "losing_score": ("--losing-score", "score, such as -200, that loses the game at once"),
+    "blind_nil_behind": ("--blind-nil", "allow blind nil to a side at least N points behind"),
 }
 
 
@@ -49,7 +53,7 @@ def render_view(view: dict[str, Any]) -> str:
         _render_bids(view),
         f"spades broken: {'yes' if view['spades_broken'] else 'no'}",
         "",
-        f"hand: {_render_hand(view['hand'])}",
+        f"hand: {_HIDDEN if view['hand_is_hidden'] else _render_hand(view['hand'])}",
         "",
         "current trick:",
         _render_trick(view["current_trick"]),
@@ -72,17 +76,24 @@ def summarize_house_rules(rules: dict[str, Any]) -> str:
 def move_command(move: dict[str, Any], game_id: str) -> str:
     if move["kind"] == "BID":
         return f"tricksy bid {game_id} {_bid_label(move)}"
+    if move["kind"] == "LOOK":
+        return f"tricksy bid {game_id} look"
     if move["kind"] == "PLAY_CARD":
         return f"tricksy play {game_id} {move['card']}"
     raise ValueError(f"unknown move kind: {move['kind']!r}")
 
 
 def parse_bid(token: str, contract: str | None) -> dict[str, Any]:
-    if contract is None and token.lower() == "nil":
-        return {"kind": "BID", "tricks": 0}
+    named: dict[str, dict[str, Any]] = {
+        "nil": {"kind": "BID", "tricks": 0},
+        "blind-nil": {"kind": "BID", "tricks": 0, "blind": True},
+        "look": {"kind": "LOOK"},
+    }
+    if contract is None and token.lower() in named:
+        return named[token.lower()]
     if contract is None and token.isdecimal():
         return {"kind": "BID", "tricks": int(token)}
-    raise CannotSay("expected a number of tricks, or 'nil'")
+    raise CannotSay("expected a number of tricks, 'nil', 'blind-nil', or 'look' to see your hand")
 
 
 def parse_declaration(what: dict[str, Any]) -> dict[str, Any]:
@@ -123,6 +134,8 @@ def _count(number: int, noun: str) -> str:
 
 
 def _bid_label(bid: dict[str, Any]) -> str:
+    if bid["blind"]:
+        return "blind-nil"
     return "nil" if bid["tricks"] == 0 else str(bid["tricks"])
 
 

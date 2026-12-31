@@ -66,6 +66,33 @@ export interface HandProps {
   onDrop: (piece: string) => Promise<boolean> | null;
 }
 
+interface FaceDownProps extends Pick<HandProps, "noun" | "layout"> {
+  count: number;
+  /** The back of one. */
+  back: ReactNode;
+}
+
+/** A hand that its own player may not see yet, laid out as it will be when they can. */
+export function FaceDown({ count, noun, layout = "row", back }: FaceDownProps) {
+  return (
+    <div
+      role="img"
+      aria-label={`${count} ${noun}s, face down`}
+      className={styles.hand}
+      data-layout={layout}
+      data-many={count > 7 || undefined}
+      style={{ "--held": count } as CSSProperties}
+    >
+      {Array.from({ length: count }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: nothing tells one from another
+        <span key={index} className={styles.piece} data-face-down>
+          {back}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The player's tiles, or cards: "piece" is either. Pressing one picks it, if it can be played, and
  * dragging it to the middle of the table plays it. At any time they can be dragged into another
