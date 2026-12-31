@@ -19,8 +19,8 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, DESIGN.md §15), which can be played through the API, but not yet from the CLI or the
-website, nor by bots. The AWS stack in `infra/`, website included, is written but has never been deployed.
+game, spades (Phase 9, DESIGN.md §15), which can be played through the API and the CLI, but not yet on
+the website, nor by bots. The AWS stack in `infra/`, website included, is written but has never been deployed.
 
 ## Layout
 
@@ -44,7 +44,7 @@ A move's path: `POST /games/{id}/moves` -> `_submit` in `api/app.py` -> the engi
 the bot runner. Every client reads the game through the engine's `project()`.
 
 Each layer has a table of games by `kind`: `ENGINES` (`games/registry.py`), `CODECS` (`storage/codecs/`),
-`KINDS` (`api/kinds/`) and `BOTS` (`bots/`). What differs between games goes behind those.
+`KINDS` (`api/kinds/`, and another in `cli/kinds/`) and `BOTS` (`bots/`). What differs between games goes behind those.
 
 ## Invariants
 
@@ -94,7 +94,7 @@ By area. Each of these has caught somebody out, or would fail quietly.
   `bots/texas42/`.
 
 **What is stored or sent**
-- Outside the four tables of games and what they hold, do not import an engine or branch on `kind`
+- Outside those tables of games and what they hold, do not import an engine or branch on `kind`
   (`tests/test_kinds.py` checks the first).
 - A game missing from `BOTS` is one whose tables take no bots (`create_game` sees to it). Missing from any other
   table, it fails a test.
@@ -119,6 +119,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - Links in emails come only from `web_url()`, never from the request.
 
 **CLI and website**
+- In the CLI, what differs between games is in `cli/kinds/`, one more table by `kind`. All their house-rule flags
+  share a parser, so no two games may use the same flag.
 - Neither decides any rule: they offer `legal_moves` and send the chosen one back. (`web/src/game/Tile.tsx`
   works out which tiles are trumps and count, but only to colour them.) The CLI may not import
   the engine, storage or boto3, so its small name tables are deliberate copies.

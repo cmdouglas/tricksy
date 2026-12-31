@@ -129,6 +129,8 @@ You need [Docker](https://docs.docker.com/get-docker/), running, and
    uv run tricksy --profile local status <code>
    ```
 
+   `create-game --game spades` starts a table of spades instead. No bot plays it yet, so it needs four accounts.
+
 6. Stop it when you are done. Games and accounts are kept for next time; add `-v` to delete them
    all.
 

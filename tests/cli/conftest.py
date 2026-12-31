@@ -28,6 +28,7 @@ from tricksy.api.app import app
 from tricksy.api.deps import get_table
 from tricksy.notifications import get_sender
 
+from .._moto import without_stream
 from ..notifications._helpers import FakeSender
 
 
@@ -43,6 +44,7 @@ def fake_sender() -> FakeSender:
 
 @pytest.fixture
 def cli_app_client(table: Table, fake_sender: FakeSender) -> Iterator[TestClient]:
+    without_stream(table)
     app.dependency_overrides[get_table] = lambda: table
     app.dependency_overrides[get_sender] = lambda: fake_sender
     with TestClient(app) as test_client:

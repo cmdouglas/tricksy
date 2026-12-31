@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from tricksy.cli import render
+from tricksy.cli.kinds import base, texas42
 from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.projection import project
@@ -27,7 +28,7 @@ _SEAT_CASES: tuple[tuple[int | None, str], ...] = (
 
 @pytest.mark.parametrize(("seat", "expected"), _SEAT_CASES)
 def test_seat_name(seat: int | None, expected: str) -> None:
-    assert render._seat_name(seat) == expected
+    assert base.seat_name(seat) == expected
 
 
 _SUIT_CASES: tuple[tuple[int | None, str], ...] = (
@@ -45,7 +46,7 @@ _SUIT_CASES: tuple[tuple[int | None, str], ...] = (
 
 @pytest.mark.parametrize(("suit", "expected"), _SUIT_CASES)
 def test_suit_name(suit: int | None, expected: str) -> None:
-    assert render._suit_name(suit) == expected
+    assert texas42._suit_name(suit) == expected
 
 
 # --- legal moves as commands --------------------------------------------------
@@ -87,16 +88,16 @@ _MOVE_CASES: tuple[tuple[dict[str, Any], str], ...] = (
 
 @pytest.mark.parametrize(("move", "expected"), _MOVE_CASES)
 def test_move_command(move: dict[str, Any], expected: str) -> None:
-    assert render._render_move_command(move, "ABCD") == expected
+    assert texas42.move_command(move, "ABCD") == expected
 
 
 def test_unknown_move_kind_raises() -> None:
     with pytest.raises(ValueError, match="unknown move kind"):
-        render._render_move_command({"kind": "TELEPORT"}, "ABCD")
+        texas42.move_command({"kind": "TELEPORT"}, "ABCD")
 
 
 def test_empty_legal_moves_renders_placeholder() -> None:
-    result = render.render_legal_moves([], "ABCD")
+    result = base.render_legal_moves({"game_id": "ABCD", "legal_moves": []}, texas42.move_command)
     assert "nothing to do" in result
 
 
@@ -105,7 +106,9 @@ def test_legal_moves_renders_one_line_per_move() -> None:
         {"kind": "PASS"},
         {"kind": "BID", "contract": None, "points": 30, "marks": None},
     ]
-    result = render.render_legal_moves(moves, "ABCD")
+    result = base.render_legal_moves(
+        {"game_id": "ABCD", "legal_moves": moves}, texas42.move_command
+    )
     lines = result.splitlines()
     assert lines == ["  tricksy bid ABCD pass", "  tricksy bid ABCD 30"]
 
@@ -145,7 +148,7 @@ def test_lobby_only_shows_open_seats() -> None:
 
 def test_lobby_only_active_status_still_lobby_only_when_not_seated() -> None:
     result = render.render_game(_lobby_game(status="ACTIVE"))
-    assert "Game ABCD - ACTIVE - public" in result
+    assert "Game ABCD - texas42 - ACTIVE - public" in result
     assert "phase:" not in result
 
 
@@ -275,9 +278,9 @@ def test_the_points_each_side_has_and_needs_are_shown() -> None:
         {"plays": [], "declared_suit": None, "winner": w, "points": p} for w, p in _TAKEN
     ]
     needed = {"north_south": 30, "east_west": 13}
-    text = render._render_view(_view(completed_tricks=tricks, points_needed=needed))
+    text = texas42.render_view(_view(completed_tricks=tricks, points_needed=needed))
     assert "points: NS 12/30 - EW 6/13" in text
-    assert "points:" not in render._render_view(_view(completed_tricks=tricks))
+    assert "points:" not in texas42.render_view(_view(completed_tricks=tricks))
 
 
 _TAKEN = ((0, 11), (3, 6), (2, 1))
@@ -375,8 +378,20 @@ def test_declare_contract_confirmation_only_legal_moves() -> None:
 def test_games_list_marks_my_turn() -> None:
     response = {
         "games": [
-            {"game_id": "AAAA", "status": "ACTIVE", "seat": 0, "is_my_turn": True},
-            {"game_id": "BBBB", "status": "ACTIVE", "seat": 1, "is_my_turn": False},
+            {
+                "game_id": "AAAA",
+                "kind": "texas42",
+                "status": "ACTIVE",
+                "seat": 0,
+                "is_my_turn": True,
+            },
+            {
+                "game_id": "BBBB",
+                "kind": "texas42",
+                "status": "ACTIVE",
+                "seat": 1,
+                "is_my_turn": False,
+            },
         ]
     }
     result = render.render_games_list(response)
@@ -647,15 +662,3 @@ def test_the_last_hands_result_takes_one_line(changes: dict[str, Any], expected:
 
 def test_no_line_for_a_last_hand_there_has_not_been() -> None:
     assert "last hand" not in render.render_game(_seated_game(_view(last_hand=None)))
-
-
-def test_another_game_is_named_and_not_drawn_wrongly() -> None:
-    rules = {"points_to_win": 500, "deck": "jokers"}
-    rule_set = {"rule_set_id": "s", "name": "Jokers", "kind": "spades", "house_rules": rules}
-    game = _lobby_game(kind="spades", house_rules=rules, view={"seat": 0, "scores": {}})
-
-    text = render.render_game(game)
-
-    assert "house rules: points_to_win=500, deck=jokers" in text
-    assert text.endswith("cannot show a game of spades yet, except with --json")
-    assert render.render_rule_set_list({"rule_sets": [rule_set]}) == ""

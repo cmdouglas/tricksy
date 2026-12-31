@@ -13,14 +13,17 @@ from tricksy.cli.api import ApiError
 from tricksy.cli.command import Command
 from tricksy.cli.context import build_client, emit
 from tricksy.cli.houserules import (
+    add_game_flag,
     add_house_rule_flags,
     any_house_rule_flag_given,
     house_rules_body,
     parse_seat,
 )
+from tricksy.cli.kinds import CannotSay
 
 
 def _configure_create_game(parser: argparse.ArgumentParser) -> None:
+    add_game_flag(parser)
     parser.add_argument("--seat", type=parse_seat, default=0)
     parser.add_argument("--visibility", choices=("public", "invite_only"), default="public")
     parser.add_argument(
@@ -39,8 +42,7 @@ def _create_game(args: argparse.Namespace) -> int:
         print("error: --rule-set cannot be combined with house-rule flags", file=sys.stderr)
         return 2
 
-    client, _ = build_client(args)
-    body: dict[str, object] = {"seat": args.seat, "visibility": args.visibility}
+    body: dict[str, object] = {"kind": args.game, "seat": args.seat, "visibility": args.visibility}
     if args.review_visibility is not None:
         body["review_visibility"] = args.review_visibility
     if args.no_bots:
@@ -48,7 +50,12 @@ def _create_game(args: argparse.Namespace) -> int:
     if args.rule_set is not None:
         body["rule_set_id"] = args.rule_set
     else:
-        body["house_rules"] = house_rules_body(args)
+        try:
+            body["house_rules"] = house_rules_body(args, args.game)
+        except CannotSay as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    client, _ = build_client(args)
     response = client.request("POST", "/games", json=body)
     emit(args, response, render.render_game)
     return 0
@@ -75,7 +82,7 @@ def _add_bot(args: argparse.Namespace) -> int:
 
 def _open(args: argparse.Namespace) -> int:
     client, _ = build_client(args)
-    response = client.request("GET", "/games/open")
+    response = client.request("GET", f"/games/open?kind={args.game}")
     emit(args, response, render.render_open_games)
     return 0
 
@@ -154,7 +161,7 @@ COMMANDS: tuple[Command, ...] = (
     Command(
         name="open",
         help="browse public tables with a seat free",
-        configure=lambda parser: None,
+        configure=add_game_flag,
         handler=_open,
     ),
     Command(
