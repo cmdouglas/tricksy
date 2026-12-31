@@ -1,7 +1,7 @@
 /** A table in play, for tests of what is on it. */
 
-import type { Game, Move, View } from "../api";
-import { ALICE, open, serve } from "../test-app";
+import { ALICE, open, serve } from "../../test-app";
+import type { Game, Move, View } from "./types";
 
 export const SEATS = [
   { seat: 0, player_id: "p0", username: "bob", is_bot: false },

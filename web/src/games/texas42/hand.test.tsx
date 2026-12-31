@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { arrange } from "./arrangement";
+import { arrange } from "../../game/arrangement";
+import { turned } from "./Tile";
 import { play, show } from "./test-table";
 
 const tiles = () =>
@@ -15,10 +16,10 @@ const pipsOn = (name: string) =>
 
 test("a layout lasts for its own hand, whatever has been played from it", () => {
   const layout = ["1-3", "5-5", "4-6"];
-  expect(arrange(["6-4", "5-5", "3-1"], layout)).toEqual(layout);
-  expect(arrange(["6-4", "3-1"], layout)).toEqual(["1-3", "4-6"]);
+  expect(arrange(["6-4", "5-5", "3-1"], layout, turned)).toEqual(layout);
+  expect(arrange(["6-4", "3-1"], layout, turned)).toEqual(["1-3", "4-6"]);
   // One tile the same, by chance, in the next deal.
-  expect(arrange(["6-4", "2-2", "2-1"], layout)).toEqual(["6-4", "2-2", "2-1"]);
+  expect(arrange(["6-4", "2-2", "2-1"], layout, turned)).toEqual(["6-4", "2-2", "2-1"]);
 });
 
 test("double-clicking a tile turns it round, and it is still played by its own name", async () => {

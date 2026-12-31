@@ -1,9 +1,9 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { ReviewedHand } from "../api";
-import { ALICE, type Answer, NO_GAMES, open, serve } from "../test-app";
+import { ALICE, type Answer, NO_GAMES, open, serve } from "../../test-app";
 import recorded from "./recorded-review.json";
 import { GAME } from "./test-table";
+import type { ReviewedHand } from "./types";
 
 const HANDS = recorded as ReviewedHand[];
 const [FIRST, SECOND] = HANDS as [ReviewedHand, ReviewedHand];

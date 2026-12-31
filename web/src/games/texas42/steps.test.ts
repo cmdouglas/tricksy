@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import type { View } from "../api";
 import recorded from "./recorded-games.json";
 import { stepsBetween } from "./steps";
+import type { View } from "./types";
 
 // Written by tests/web/recorded_games.py: every view one player had of some whole games.
 const GAMES = Object.entries(recorded as unknown as Record<string, View[]>);

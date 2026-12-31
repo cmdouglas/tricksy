@@ -589,6 +589,10 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   from the table or the rule set. Lists and headings now name the game. A hand of spades is sorted by printed suit,
   and the last hand's result is given in its parts, as the server sends them. A malformed request used to be reported
   as "unexpected 422 response", and now says which field is wrong and why.
+- **9.5 (seams in the website)** is complete, and 42 looks and behaves as it did: 42 screenshots, 21 screens at phone and
+  desktop sizes, are the same to the pixel before and after. 42's table, review, playback steps, announcements and
+  rules are in `web/src/games/texas42/`, behind a `Kind` interface. The felt, the hand that is dragged, the list of
+  tricks and the frame of a review were 42's too, and now take what to draw as an argument. Spades is still not shown.
 
 ## Multi-game hedges
 

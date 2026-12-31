@@ -6,7 +6,7 @@
   min-height: 6.5rem;
   padding-top: 0.6rem;
 }
-.tile {
+.piece {
   width: clamp(2.6rem, 11.5vw, 3.6rem);
   min-height: 0;
   padding: 0;
@@ -18,33 +18,33 @@
   -webkit-touch-callout: none;
   transition: transform 120ms;
 }
-.tile[data-unplayable] {
+.piece[data-unplayable] {
   opacity: 0.55;
 }
 /* It can be dragged up to the middle of the table, so here the page must not scroll instead. */
-.tile[aria-disabled="false"] {
+.piece[aria-disabled="false"] {
   touch-action: pinch-zoom;
 }
-.tile[aria-disabled="false"]:hover {
+.piece[aria-disabled="false"]:hover {
   transform: translateY(-3px);
 }
-.tile[aria-pressed="true"] {
+.piece[aria-pressed="true"] {
   border-radius: 0.5rem;
   outline: 3px solid var(--brass);
   outline-offset: 1px;
   transform: translateY(-0.5rem);
 }
-.hand[data-dragging] .tile {
+.hand[data-dragging] .piece {
   transition: translate 120ms;
 }
-.hand[data-dragging] .tile[data-dragged] {
+.hand[data-dragging] .piece[data-dragged] {
   z-index: 1;
   cursor: grabbing;
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tile,
-  .hand[data-dragging] .tile {
+  .piece,
+  .hand[data-dragging] .piece {
     transition: none;
   }
 }

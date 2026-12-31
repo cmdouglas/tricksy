@@ -1,8 +1,10 @@
 import { Fragment, type RefObject, useState } from "react";
-import type { Move, View } from "../api";
-import { type Aim, Hand } from "./Hand";
+import { type Aim, Hand } from "../../game/Hand";
+import { atStart, capital } from "../../game/words";
+import { Tile, turned } from "./Tile";
 import styles from "./Turn.module.css";
-import { atStart, bidName, capital, contractName, suitName } from "./words";
+import type { Move, View } from "./types";
+import { bidName, contractName, suitName } from "./words";
 
 interface Props {
   game: string;
@@ -56,6 +58,9 @@ export function Turn(props: Props) {
       <Hand
         game={`${game}.${view.seat}`}
         hand={view.hand ?? []}
+        noun="tile"
+        draw={(tile) => <Tile domino={tile} />}
+        turned={turned}
         playable={playable}
         picked={domino}
         busy={busy}

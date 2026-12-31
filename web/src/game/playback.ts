@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from "react";
 import type { Game } from "../api";
-import { type News, newsBetween } from "./news";
-import { stepsBetween } from "./steps";
+import type { Kind } from "../games/kind";
+import type { News } from "./news";
 
 /** How long each move stays before the next, in milliseconds. A whole trick takes longer to see. */
 const MOVE = 800;
@@ -23,11 +23,11 @@ const isTrickOver = ({ view }: Game) =>
   !view.current_trick?.plays.length &&
   view.completed_tricks.length > 0;
 
-const newsOf = (before: Game, after: Game) =>
-  before.view && after.view ? newsBetween(before.view, after.view, after) : null;
+const newsOf = (kind: Kind, before: Game, after: Game) =>
+  before.view && after.view ? kind.newsBetween(before.view, after.view, after) : null;
 
-function showing(before: Game, shown: Game, next: Game[]): Playback {
-  const news = newsOf(before, shown);
+function showing(kind: Kind, before: Game, shown: Game, next: Game[]): Playback {
+  const news = newsOf(kind, before, shown);
   // Whoever is to act can do so at once, and see it happen.
   const isWatching = shown.view?.to_act !== shown.view?.seat;
   const held = isTrickOver(shown) ? TRICK : news && isWatching ? news.lasts : 0;
@@ -40,7 +40,7 @@ type Event =
   | { type: "skip" }
   | { type: "said" };
 
-function reduce(state: Playback, event: Event): Playback {
+function reduce(kind: Kind, state: Playback, event: Event): Playback {
   const latest = state.next.at(-1) ?? state.shown;
   switch (event.type) {
     case "skip":
@@ -49,24 +49,25 @@ function reduce(state: Playback, event: Event): Playback {
         next: [],
         held: 0,
         // Of all that was missed, only how the game ended is worth saying late.
-        news: [newsOf(state.shown, latest), state.news].find((news) => news?.isResult) ?? null,
+        news:
+          [newsOf(kind, state.shown, latest), state.news].find((news) => news?.isResult) ?? null,
       };
     case "said":
       return { ...state, news: null };
     case "advance": {
       if (state.shown !== event.from) return state;
       const [shown, ...next] = state.next;
-      return shown ? showing(state.shown, shown, next) : { ...state, held: 0 };
+      return shown ? showing(kind, state.shown, shown, next) : { ...state, held: 0 };
     }
     case "arrived": {
       const { game } = event;
       if (!latest.view || !game.view) return { shown: game, next: [], held: 0, news: null };
       if ((game.version ?? 0) <= (latest.version ?? 0)) return state;
-      const steps = stepsBetween(latest.view, game.view).map((view) => ({ ...game, view }));
+      const steps = kind.stepsBetween(latest.view, game.view).map((view) => ({ ...game, view }));
       const [first, ...rest] = steps;
       return state.held || state.next.length || !first
         ? { ...state, next: [...state.next, ...steps] }
-        : showing(state.shown, first, rest);
+        : showing(kind, state.shown, first, rest);
     }
   }
 }
@@ -75,13 +76,11 @@ function reduce(state: Playback, event: Event): Playback {
  * `game` as the player should see it now: moves made since they last saw it appear one by one, and
  * wait for any news to be said.
  */
-export function usePlayback(game: Game) {
-  const [{ shown, next, held, news }, dispatch] = useReducer(reduce, {
-    shown: game,
-    next: [],
-    held: 0,
-    news: null,
-  });
+export function usePlayback(game: Game, kind: Kind) {
+  const [{ shown, next, held, news }, dispatch] = useReducer(
+    (state: Playback, event: Event) => reduce(kind, state, event),
+    { shown: game, next: [], held: 0, news: null },
+  );
 
   const waiting = next.length > 0;
 

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { GameEntry, Marks } from "./api";
+import type { BySide, GameEntry } from "./api";
 import { ALICE, type Answer, NO_GAMES, open, serve } from "./test-app";
 
 const PEOPLE = ["bob", "alice", "carol", "dave"].map((username, seat) => ({
@@ -24,7 +24,7 @@ const game = (game_id: string, status: GameEntry["status"], more: Partial<GameEn
   ...more,
 });
 
-const score = (north_south: number, east_west: number): { scores: Marks } => ({
+const score = (north_south: number, east_west: number): { scores: BySide } => ({
   scores: { north_south, east_west },
 });
 

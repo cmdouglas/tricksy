@@ -1,11 +1,12 @@
 import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { FinishedHand, Game, Marks, View } from "../api";
-import { FakeWorker } from "../test-worker";
+import type { BySide } from "../../api";
+import { FakeWorker } from "../../test-worker";
 import { newsBetween } from "./news";
 import recorded from "./recorded-games.json";
 import { stepsBetween } from "./steps";
 import { GAME, show, VIEW } from "./test-table";
+import type { FinishedHand, Game, View } from "./types";
 
 const RECORDED = Object.entries(recorded as unknown as Record<string, View[]>);
 
@@ -35,8 +36,8 @@ test.each<[Partial<View>, string, string]>([
   expect(say(view, { phase: "DECLARING" })).toEqual([title, detail, "neutral"]);
 });
 
-const won = (north_south: number, east_west: number): Marks => ({ north_south, east_west });
-const hand = (declarer: number, marks_won: Marks): FinishedHand => ({
+const won = (north_south: number, east_west: number): BySide => ({ north_south, east_west });
+const hand = (declarer: number, marks_won: BySide): FinishedHand => ({
   dealer: 0,
   bids: [],
   high_bid: { seat: declarer, contract: null, points: 32, marks: null },

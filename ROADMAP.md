@@ -1490,7 +1490,7 @@ Until the end, the website offers spades only once its address has said `?spades
 - `create-game --game spades`, `bid <code> 4`, `bid <code> nil`, `play <code> QS`, and flags for its house rules
 - `bid` and `play` read the table first, to know which game it is
 
-### 9.5 Seams in the website, with 42 unchanged
+### 9.5 Seams in the website, with 42 unchanged (done)
 
 - 42's parts move to `web/src/games/texas42/`. The felt, dragging, playback, announcements, polling and ding are
   shared

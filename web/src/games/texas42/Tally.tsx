@@ -1,8 +1,8 @@
 /** Marks as they are kept on paper: each is one stroke of the word ALL, which is seven. */
 
-import { setting } from "../setting";
+import { Switch } from "../../game/Switch";
+import { setting } from "../../setting";
 import styles from "./Tally.module.css";
-import { Switch } from "./Tile";
 
 const TALLY = setting("tricksy.tally", true);
 

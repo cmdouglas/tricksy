@@ -1,7 +1,8 @@
 import { Link } from "react-router";
-import { type GameEntry, TEXAS42 } from "../api";
+import type { GameEntry } from "../api";
+import { kindNamed } from "../games";
 import styles from "./GameGroups.module.css";
-import { marks, otherSide, points, SEATS, sideOf } from "./words";
+import { otherSide, points, SEATS, sideOf } from "./words";
 
 /** In the order that the server lists them, so that a group never starts again further down. */
 const GROUPS: readonly { title: string; holds: (game: GameEntry) => boolean }[] = [
@@ -58,7 +59,7 @@ function Entry({ game }: { game: GameEntry }) {
           </span>
           {scores && (
             <span className={styles.score}>
-              {game.kind === TEXAS42 ? marks(scores[side]) : points(scores[side])}
+              {(kindNamed(game.kind)?.scoreName ?? points)(scores[side])}
             </span>
           )}
         </span>

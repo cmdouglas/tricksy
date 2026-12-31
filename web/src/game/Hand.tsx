@@ -2,6 +2,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useRef,
@@ -9,9 +10,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { animate } from "./animate";
-import { turned, useArrangement } from "./arrangement";
+import { type Turned, useArrangement } from "./arrangement";
 import styles from "./Hand.module.css";
-import { Tile } from "./Tile";
+import { capital } from "./words";
 
 /** How far a pointer moves, in pixels, before a press becomes a drag. */
 const SLIP = 5;
@@ -44,38 +45,44 @@ interface Props {
   /** Tells this hand from those in the player's other games. */
   game: string;
   hand: readonly string[];
+  /** What one of the pieces in it is called: "tile". */
+  noun: string;
+  draw: (piece: string) => ReactNode;
+  /** If a piece can be turned round. */
+  turned?: Turned;
   playable: ReadonlySet<string>;
   picked: string | undefined;
   busy: boolean;
-  onPick: (domino: string) => void;
+  onPick: (piece: string) => void;
   /** The middle of the table, where a tile can be dropped to play it. */
   middle: RefObject<HTMLElement | null>;
   onAim: (aim: Aim) => void;
   /** Plays a tile and says whether that was accepted, or returns null if there is more to ask first. */
-  onDrop: (domino: string) => Promise<boolean> | null;
+  onDrop: (piece: string) => Promise<boolean> | null;
 }
 
 /**
- * The player's tiles. Pressing one picks it, if it can be played, and dragging it to the middle of the
+ * The player's tiles, or cards: "piece" is either. Pressing one picks it, if it can be played, and dragging it to the middle of the
  * table plays it. At any time they can be dragged into another order, and turned round with a
  * double-click.
  */
 export function Hand(props: Props) {
-  const { game, hand, playable, picked, busy, onPick, middle, onAim, onDrop } = props;
-  const [shown, save] = useArrangement(game, hand);
+  const { game, hand, noun, draw, turned, playable, picked, busy } = props;
+  const { onPick, middle, onAim, onDrop } = props;
+  const [shown, save] = useArrangement(game, hand, turned);
   const [drag, setDrag] = useState<Drag | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const pressed = useRef<Point | null>(null);
   const wasDragged = useRef(false);
-  const lastPress = useRef({ domino: "", at: 0 });
+  const lastPress = useRef({ piece: "", at: 0 });
 
   const layout = shown.join(" ");
   const live = drag?.hand === layout ? drag : null;
-  /** The server's name for a tile, whichever way round the player has it. */
-  const nameOf = (tile: string) => (hand.includes(tile) ? tile : turned(tile));
+  /** The server's name for a piece, whichever way round the player has it. */
+  const nameOf = (piece: string) => (hand.includes(piece) || !turned ? piece : turned(piece));
   const tileAt = (index: number) => row.current?.children[index] as HTMLElement | undefined;
 
-  const canPlay = (domino: string) => !busy && playable.has(domino);
+  const canPlay = (piece: string) => !busy && playable.has(piece);
   const dragged = live && !live.isPlayed ? nameOf(shown[live.from] as string) : null;
   const aim = dragged === null || !canPlay(dragged) ? null : live?.isOverMiddle ? "over" : "ready";
   useEffect(() => {
@@ -93,7 +100,8 @@ export function Hand(props: Props) {
   }
 
   function turn(index: number) {
-    save(shown.map((tile, i) => (i === index ? turned(tile) : tile)));
+    if (!turned) return;
+    save(shown.map((piece, i) => (i === index ? turned(piece) : piece)));
     // Half a turn is just what swapping the ends looks like, so it can start from there.
     animate(tileAt(index)?.firstElementChild, { rotate: ["180deg", "360deg"] });
   }
@@ -143,14 +151,13 @@ export function Hand(props: Props) {
     setDrag(null);
   }
 
-  function onClick(event: MouseEvent, index: number, domino: string) {
+  function onClick(event: MouseEvent, index: number, piece: string) {
     if (wasDragged.current) return;
-    if (canPlay(domino)) onPick(domino);
+    if (canPlay(piece)) onPick(piece);
     // Counted here because not every phone reports a double-click. A key press has no `detail`.
     const last = lastPress.current;
-    const isDouble =
-      event.detail > 0 && last.domino === domino && event.timeStamp - last.at < DOUBLE;
-    lastPress.current = { domino: isDouble ? "" : domino, at: event.timeStamp };
+    const isDouble = event.detail > 0 && last.piece === piece && event.timeStamp - last.at < DOUBLE;
+    lastPress.current = { piece: isDouble ? "" : piece, at: event.timeStamp };
     if (isDouble) turn(index);
   }
 
@@ -172,39 +179,39 @@ export function Hand(props: Props) {
       <div
         ref={row}
         role="group"
-        aria-label="Tiles"
+        aria-label={`${capital(noun)}s`}
         aria-describedby="arranging"
         className={styles.hand}
         data-dragging={live !== null || undefined}
       >
-        {shown.map((tile, index) => {
-          const domino = nameOf(tile);
+        {shown.map((held, index) => {
+          const piece = nameOf(held);
           const { x, y } = live ? shift(live, index) : { x: 0, y: 0 };
           return (
             <button
-              key={domino}
+              key={piece}
               type="button"
-              className={styles.tile}
+              className={styles.piece}
               style={live ? { translate: `${x}px ${y}px` } : undefined}
-              aria-label={domino}
-              aria-pressed={domino === picked}
-              aria-disabled={!canPlay(domino)}
-              data-unplayable={(playable.size > 0 && !playable.has(domino)) || undefined}
+              aria-label={piece}
+              aria-pressed={piece === picked}
+              aria-disabled={!canPlay(piece)}
+              data-unplayable={(playable.size > 0 && !playable.has(piece)) || undefined}
               data-dragged={live?.from === index || undefined}
               onPointerDown={onPointerDown}
               onPointerMove={(event) => onPointerMove(event, index)}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
-              onClick={(event) => onClick(event, index, domino)}
+              onClick={(event) => onClick(event, index, piece)}
               onKeyDown={(event) => onKeyDown(event, index)}
             >
-              <Tile domino={tile} />
+              {draw(held)}
             </button>
           );
         })}
       </div>
       <p id="arranging" className="visually-hidden">
-        Shift and an arrow key moves a tile. F turns it round.
+        Shift and an arrow key moves a {noun}.{turned && " F turns it round."}
       </p>
     </>
   );

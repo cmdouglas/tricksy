@@ -22,7 +22,7 @@ from tricksy.games.texas42.state import GameState, Seat
 
 from ..games.texas42._helpers import PLAYERS, drive_to_game_over, player_of, prefer_contract
 
-PATH = Path(__file__).parents[2] / "web/src/game/recorded-games.json"
+PATH = Path(__file__).parents[2] / "web/src/games/texas42/recorded-games.json"
 REVIEW_PATH = PATH.with_name("recorded-review.json")
 
 

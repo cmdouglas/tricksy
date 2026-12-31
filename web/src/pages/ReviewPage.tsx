@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ApiError, TEXAS42 } from "../api";
+import { ApiError } from "../api";
 import { Problem } from "../components/Problem";
 import { NotShown } from "../game/NotShown";
 import { reviewQuery } from "../game/queries";
-import { Review } from "../game/Review";
+import { kindNamed } from "../games";
 import { PageTitle } from "../live/turns";
 import { meQuery } from "../session";
 
@@ -12,12 +12,13 @@ export function ReviewPage() {
   const { id = "" } = useParams();
   const review = useQuery(reviewQuery(id));
   const me = useQuery(meQuery).data;
-  if (review.data && review.data.kind !== TEXAS42) return <NotShown game={review.data} />;
+  const kind = review.data && kindNamed(review.data.kind);
+  if (review.data && !kind) return <NotShown game={review.data} />;
   return (
     <>
       <PageTitle text={`Review of ${id}`} />
-      {review.data ? (
-        <Review key={id} game={review.data} playerId={me?.player_id} />
+      {review.data && kind ? (
+        <kind.Review key={id} game={review.data} playerId={me?.player_id} />
       ) : review.error instanceof ApiError && review.error.status < 500 ? (
         <div className="panel">
           <h1>Nothing to review</h1>

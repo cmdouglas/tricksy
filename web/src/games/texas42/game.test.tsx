@@ -1,8 +1,8 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { Game, Move, View } from "../api";
-import { ALICE, NO_GAMES, open, serve } from "../test-app";
+import { ALICE, NO_GAMES, open, serve } from "../../test-app";
 import { GAME, play, SEATS, show, VIEW } from "./test-table";
+import type { Game, Move, View } from "./types";
 
 test("a play is the server's own move, sent back unchanged and only once confirmed", async () => {
   const { user, moves } = show({ legal_moves: [play("6-4"), play("3-1")] });

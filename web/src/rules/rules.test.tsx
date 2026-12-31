@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { HouseRules, RuleSet } from "../api";
+import type { RuleSet } from "../api";
+import type { HouseRules } from "../games/texas42/types";
 import { ALICE, type Answer, NO_GAMES, open, serve } from "../test-app";
 
 const RULES: HouseRules = {

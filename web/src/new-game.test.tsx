@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { GAME, SEATS, show } from "./game/test-table";
+import { GAME, SEATS, show } from "./games/texas42/test-table";
 import { ALICE, type Answer, NO_GAMES, open, serve } from "./test-app";
 
 const RULES = GAME.house_rules;

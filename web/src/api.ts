@@ -5,9 +5,6 @@ export interface Player {
   username: string;
 }
 
-/** The only game that this site can show so far. The server has spades too. */
-export const TEXAS42 = "texas42";
-
 export interface GameSummary {
   game_id: string;
   /** Which game is played there. */
@@ -25,8 +22,8 @@ export type Which = "active" | "finished";
 export interface GameEntry extends GameSummary {
   seats: Seated[];
   seat_count: number;
-  /** In marks, for a game of 42. `null` until the game is dealt. */
-  scores: Marks | null;
+  /** In whatever the game counts, such as marks. `null` until the game is dealt. */
+  scores: BySide | null;
 }
 
 export interface PageOfGames {
@@ -44,36 +41,14 @@ export interface Seated {
   is_bot: boolean;
 }
 
-export interface HouseRules {
-  enabled_contracts: string[];
-  /** Only the options that differ from the contract's own. */
-  contract_options: Record<string, Record<string, number>>;
-  doubles_are_own_suit: boolean;
-  allow_declared_lead: "never" | "first_trick" | "always";
-  marks_to_win: number;
-}
-
-export interface RuleSet {
+export interface RuleSet<Rules = unknown> {
   rule_set_id: string;
   name: string;
   /** Which game it is for. */
   kind: string;
-  house_rules: HouseRules;
+  house_rules: Rules;
   /** Everybody has it, and nobody can change it. */
   prebuilt: boolean;
-}
-
-/** What a set of house rules may say. */
-export interface RuleChoices {
-  contracts: ContractChoice[];
-  most_marks_to_win: number;
-}
-
-export interface ContractChoice {
-  name: string;
-  /** Played at every table. */
-  required: boolean;
-  options: Record<string, { default: number; minimum: number; maximum: number }>;
 }
 
 /** Who may sit down: anybody with the code, or only people who are invited. */
@@ -97,7 +72,8 @@ export interface NewGame {
   invites: string[];
 }
 
-export interface Game {
+/** What is the same in every game. A game's own types, in `games/`, say what the rest is. */
+export interface Game<Shown extends View = View, Rules = unknown> {
   game_id: string;
   kind: string;
   status: "WAITING" | "ACTIVE" | "COMPLETE";
@@ -106,72 +82,29 @@ export interface Game {
   seats: Seated[];
   seat_count: number;
   allow_bots: boolean;
-  house_rules: HouseRules;
+  house_rules: Rules;
   /** Both `null` until the game is dealt, and always for somebody without a seat. */
   version: number | null;
-  view: View | null;
+  view: Shown | null;
 }
 
-export type Marks = Record<"north_south" | "east_west", number>;
+/** Partners sit opposite, so a side goes by its seats. */
+export type BySide = Record<"north_south" | "east_west", number>;
 
-/** A pass has neither `points` nor `marks`. */
-export interface Bid {
-  seat: number;
-  contract: string | null;
-  points: number | null;
-  marks: number | null;
-}
-
-export interface Trick {
-  plays: { seat: number; domino: string }[];
-  declared_suit: number | null;
-  winner: number | null;
-  /** What it was worth, once somebody has taken it. */
-  points: number | null;
-}
-
-/** What one player may see of a game: the output of `project()` in the engine. */
+/** What one player may see of a game: the output of `project()` in its engine. */
 export interface View {
-  phase: "BIDDING" | "DECLARING" | "PLAYING" | "GAME_OVER";
+  phase: string;
   seat: number;
   dealer: number | null;
   to_act: number | null;
-  marks: Marks;
-  bids: Bid[];
-  high_bid: Bid | null;
-  pending_bid: Bid | null;
-  declined_bids: Bid[];
-  declarer: number | null;
-  contract: string | null;
-  /** To win the hand. Null until there is a contract, and for one that is not won on points. */
-  points_needed: Marks | null;
-  trump: number | null;
-  hand: string[] | null;
-  current_trick: Trick | null;
-  completed_tricks: Trick[];
-  last_hand: FinishedHand | null;
+  current_trick: { plays: unknown[] } | null;
+  completed_tricks: unknown[];
   legal_moves: Move[];
 }
 
-export interface FinishedHand {
-  dealer: number;
-  bids: Bid[];
-  high_bid: Bid;
-  declarer: number;
-  contract: string;
-  points_needed: Marks | null;
-  trump: number | null;
-  completed_tricks: Trick[];
-  marks_won: Marks;
-}
-
-/** A hand of a finished game, with what was not public while it was played. */
-export interface ReviewedHand extends FinishedHand {
-  /** The seven tiles dealt to each seat, in order of seat. */
-  hands: string[][];
-  /** Each side's, before this hand. */
-  marks: Marks;
-  declined_bids: Bid[];
+/** Only ever one the server offered in `legal_moves`, sent back as it came. */
+export interface Move {
+  kind: string;
 }
 
 /** A table that the player has been asked to join. */
@@ -180,18 +113,10 @@ export interface Invitation extends Game {
 }
 
 /** A finished game, for anybody to look back through. */
-export interface GameReview
-  extends Pick<Game, "game_id" | "kind" | "seats" | "seat_count" | "house_rules"> {
-  hands: ReviewedHand[];
+export interface GameReview<Hand = unknown, Rules = unknown>
+  extends Pick<Game<View, Rules>, "game_id" | "kind" | "seats" | "seat_count" | "house_rules"> {
+  hands: Hand[];
 }
-
-/** Only ever one the server offered in `legal_moves`, sent back as it came. */
-export type Move =
-  | { kind: "BID"; contract: string | null; points: number | null; marks: number | null }
-  | { kind: "PASS" }
-  | { kind: "CONFIRM_BID"; accept: boolean }
-  | { kind: "DECLARE_CONTRACT"; contract: string; trump: number | null }
-  | { kind: "PLAY_DOMINO"; domino: string; declared_suit: number | null };
 
 /** A way to reach the player. The site only deals in email, whose `kind` is "email". */
 export interface Contact {
@@ -300,15 +225,12 @@ export const api = {
   /** By somebody at the table, or by the person invited, to decline. */
   removeInvite: (id: string, playerId: string) =>
     request<void>("DELETE", `${gamePath(id)}/invites/${encodeURIComponent(playerId)}`),
-  ruleChoices: () => request<RuleChoices>("GET", "/house-rules"),
-  /** For 42 only, which is all that this site can start a table of. */
+  ruleChoices: () => request<unknown>("GET", "/house-rules"),
   ruleSets: () =>
-    request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) =>
-      r.rule_sets.filter((set) => set.kind === TEXAS42),
-    ),
-  createRuleSet: (name: string, house_rules: HouseRules) =>
+    request<{ rule_sets: RuleSet[] }>("GET", "/players/me/rule-sets").then((r) => r.rule_sets),
+  createRuleSet: (name: string, house_rules: unknown) =>
     request<RuleSet>("POST", "/players/me/rule-sets", { name, house_rules }),
-  replaceRuleSet: (id: string, name: string, house_rules: HouseRules) =>
+  replaceRuleSet: (id: string, name: string, house_rules: unknown) =>
     request<RuleSet>("PUT", ruleSetPath(id), { name, house_rules }),
   deleteRuleSet: (id: string) => request<void>("DELETE", ruleSetPath(id)),
   game: (id: string) => request<Game>("GET", gamePath(id)),

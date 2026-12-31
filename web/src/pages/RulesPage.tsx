@@ -42,7 +42,7 @@ export function RulesPage() {
             .map((set) => (
               <li key={set.rule_set_id}>
                 <h3>{set.name}</h3>
-                <RulesSummary rules={set.house_rules} />
+                <RulesSummary of={set} />
                 <div className={styles.actions}>
                   <CopyLink set={set} />
                 </div>
@@ -76,7 +76,7 @@ function OwnSet({ set }: { set: RuleSet }) {
   return (
     <li>
       <h3>{set.name}</h3>
-      <RulesSummary rules={set.house_rules} />
+      <RulesSummary of={set} />
       {remove.error && (
         <p role="alert" className="error">
           {explain(remove.error, {})}

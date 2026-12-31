@@ -1,7 +1,7 @@
 /** What the house rules are called. The API says which there are, and one not listed here still works. */
 
-import { capital } from "../errors";
-import { contractName, marks } from "../game/words";
+import { capital } from "../../errors";
+import { contractName, marks } from "./words";
 
 export const contractTitle = (contract: string) => capital(contractName(contract));
 

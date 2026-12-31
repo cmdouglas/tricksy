@@ -1,0 +1,69 @@
+.page {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin: -0.5rem auto 0;
+}
+.score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.score table {
+  border-collapse: collapse;
+  line-height: 1.35;
+}
+.score th {
+  padding: 0 0.75rem 0 0;
+  font-weight: 400;
+  text-align: left;
+}
+.score thead th {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.score td {
+  font-weight: 600;
+}
+.needed {
+  font-weight: 400;
+  opacity: 0.8;
+}
+.contract {
+  display: grid;
+  text-align: right;
+}
+.bid {
+  color: var(--brass);
+  font-weight: 600;
+}
+.highBid {
+  display: grid;
+  margin: 0;
+  text-align: center;
+}
+.highBid strong {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+.refusal {
+  margin: 0;
+  text-align: center;
+}
+.tricks summary {
+  cursor: pointer;
+}
+.over {
+  text-align: center;
+}
+.over h2 {
+  margin-top: 0;
+}

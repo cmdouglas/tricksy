@@ -44,3 +44,24 @@ export function NewPasswordField({ label }: { label: string }) {
     />
   );
 }
+
+export function Select(props: {
+  label: string;
+  name: string;
+  options: Record<string, string>;
+  value: string;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <select id={id} name={props.name} defaultValue={props.value}>
+        {Object.entries(props.options).map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
