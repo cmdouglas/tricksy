@@ -18,8 +18,8 @@ One item type, in the same single table as everything else (DESIGN.md §4.1):
 or delete of the set it was created from (DESIGN.md §5.1) - a guarantee proved at the API layer,
 where a game is actually created from a saved set.
 
-**Validated on save**, through the same :func:`tricksy.games.texas42.contracts.validate_house_rules`
-that guards game creation - the reasoning matches the lobby's: an incoherent set that only fails at
+**Validated on save**, through the same check by the game's engine that guards game creation - the
+reasoning matches the lobby's: an incoherent set that only fails at
 the table is a trap saved weeks earlier and since forgotten.
 
 **The id is opaque and the display name is not unique.** Same argument as ``PlayerId`` (DESIGN.md
@@ -40,14 +40,12 @@ from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
 
-from tricksy.games.texas42 import GAME_KIND
-from tricksy.games.texas42.contracts import validate_house_rules
-from tricksy.games.texas42.house_rules import TOURNAMENT_RULES, HouseRules
-from tricksy.games.texas42.state import PlayerId
+from tricksy.games.ids import PlayerId
+from tricksy.games.registry import DEFAULT_KIND, ENGINES
 
 from ._dynamo import as_text, from_dynamo
 from ._ids import typeable_token
-from .codec import decode_house_rules, encode_house_rules
+from .codecs import CODECS
 from .errors import RuleSetNotFound, RuleSetReadOnly
 
 if TYPE_CHECKING:
@@ -80,15 +78,16 @@ class RuleSet:
     rule_set_id: str
     name: str
     kind: str
-    rules: HouseRules
+    rules: Any
     #: ``None`` for a prebuilt set, which nobody created.
     created_at: str | None
 
 
 #: In the order to list them. A saved set's id is random and far longer, so never one of these.
-PREBUILT: Final = (
-    RuleSet("default", "Default", GAME_KIND, HouseRules(), None),
-    RuleSet("tournament", "Tournament", GAME_KIND, TOURNAMENT_RULES, None),
+PREBUILT: Final = tuple(
+    RuleSet(prebuilt.rule_set_id, prebuilt.name, kind, prebuilt.rules, None)
+    for kind, engine in ENGINES.items()
+    for prebuilt in engine.PREBUILT_RULES
 )
 _PREBUILT_BY_ID: Final = {rule_set.rule_set_id: rule_set for rule_set in PREBUILT}
 
@@ -100,11 +99,12 @@ def _refuse_prebuilt(rule_set_id: str) -> None:
 
 def _rule_set_from_item(item: Mapping[str, Any]) -> RuleSet:
     normalized = from_dynamo(item)
+    kind = as_text(normalized.get("kind", DEFAULT_KIND))
     return RuleSet(
         rule_set_id=as_text(normalized["rule_set_id"]),
         name=as_text(normalized["name"]),
-        kind=as_text(normalized.get("kind", GAME_KIND)),
-        rules=decode_house_rules(normalized["rules"]),
+        kind=kind,
+        rules=CODECS[kind].decode_house_rules(normalized["rules"]),
         created_at=as_text(normalized["created_at"]),
     )
 
@@ -113,8 +113,9 @@ def create_rule_set(
     table: Table,
     player_id: PlayerId,
     name: str,
-    rules: HouseRules,
+    rules: Any,
     *,
+    kind: str = DEFAULT_KIND,
     now: Callable[[], datetime] = _utcnow,
 ) -> RuleSet:
     """Saves a named rule set under ``player_id``.
@@ -122,7 +123,7 @@ def create_rule_set(
     Validates ``rules`` here, through the same check ``new_game`` runs, rather than deferring to
     the moment a game is created from it - see the module docstring.
     """
-    validate_house_rules(rules)
+    ENGINES[kind].validate_house_rules(rules)
     rule_set_id = typeable_token(_RULE_SET_ID_BYTES)
     timestamp = now().isoformat()
     table.put_item(
@@ -131,15 +132,13 @@ def create_rule_set(
             "SK": _rule_set_sk(rule_set_id),
             "rule_set_id": rule_set_id,
             "name": name,
-            "kind": GAME_KIND,
-            "rules": encode_house_rules(rules),
+            "kind": kind,
+            "rules": CODECS[kind].encode_house_rules(rules),
             "created_at": timestamp,
         },
         ConditionExpression="attribute_not_exists(SK)",
     )
-    return RuleSet(
-        rule_set_id=rule_set_id, name=name, kind=GAME_KIND, rules=rules, created_at=timestamp
-    )
+    return RuleSet(rule_set_id=rule_set_id, name=name, kind=kind, rules=rules, created_at=timestamp)
 
 
 def get_rule_set(table: Table, player_id: PlayerId, rule_set_id: str) -> RuleSet:
@@ -168,23 +167,33 @@ def list_rule_sets(table: Table, player_id: PlayerId) -> tuple[RuleSet, ...]:
 
 
 def update_rule_set(
-    table: Table, player_id: PlayerId, rule_set_id: str, name: str, rules: HouseRules
+    table: Table,
+    player_id: PlayerId,
+    rule_set_id: str,
+    name: str,
+    rules: Any,
+    *,
+    kind: str = DEFAULT_KIND,
 ) -> RuleSet:
-    """Replaces ``rule_set_id``'s name and rules wholesale.
+    """Replaces ``rule_set_id``'s name and rules wholesale. ``kind`` is the one it was saved with,
+    which never changes.
 
     Conditioned on the item already existing, so editing something already deleted is an error
     rather than a resurrection. Does not touch any game already created from this set - see the
     module docstring's copy-not-reference guarantee.
     """
     _refuse_prebuilt(rule_set_id)
-    validate_house_rules(rules)
+    ENGINES[kind].validate_house_rules(rules)
     try:
         table.update_item(
             Key={"PK": _player_pk(player_id), "SK": _rule_set_sk(rule_set_id)},
             UpdateExpression="SET #name = :name, #rules = :rules",
             ConditionExpression="attribute_exists(SK)",
             ExpressionAttributeNames={"#name": "name", "#rules": "rules"},
-            ExpressionAttributeValues={":name": name, ":rules": encode_house_rules(rules)},
+            ExpressionAttributeValues={
+                ":name": name,
+                ":rules": CODECS[kind].encode_house_rules(rules),
+            },
         )
     except ClientError as exc:
         if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":

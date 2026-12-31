@@ -22,16 +22,12 @@ from typing import TYPE_CHECKING, Any
 
 from botocore.exceptions import ClientError
 
-from tricksy.games.texas42 import GAME_KIND
-from tricksy.games.texas42.events import Event
-from tricksy.games.texas42.game import new_game
-from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.state import GameId, GameState, Phase, PlayerId, Seat, Team
+from tricksy.games.ids import GameId, PlayerId
+from tricksy.games.registry import DEFAULT_KIND, ENGINES
 
 from ._dynamo import from_dynamo, is_transaction_cancelled, query_all, transact_write
-from .codec import decode_event, decode_game_state, encode_event, encode_game_state
+from .codecs import CODECS
 from .errors import GameAlreadyStarted, GameNotFound, VersionConflict
-from .events import hand_dealt_event
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.service_resource import Table
@@ -65,7 +61,7 @@ class GameStatus(StrEnum):
     """Where a game sits in its lifecycle (DESIGN.md §4.1). Lives on the ``META`` item and is
     denormalized onto each ``PLAYER#`` item so "my games" is one query.
 
-    This is storage's business, not the engine's: ``GameState.phase`` describes a game that has
+    This is storage's business, not the engine's: a state's own ``phase`` describes a game that has
     been dealt, and has no way to say "still waiting for players" (invariant 1).
     """
 
@@ -77,37 +73,28 @@ class GameStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class StoredGame:
     """What a read returns: the decoded state plus the ``version`` ``append`` must be given back
-    to write the next event. ``version`` lives here, not on ``GameState`` - optimistic-concurrency
+    to write the next event. ``version`` lives here, not on the state - optimistic-concurrency
     bookkeeping is a storage concern, not a rules concern (invariant 1).
 
     ``kind`` says which engine produced ``state``. It is carried on the ``STATE`` item itself, not
     only on ``META``, so a read that decodes state never has to fetch a second item to know what it
     is holding (DESIGN.md §11)."""
 
-    state: GameState
+    state: Any
     version: int
-    kind: str = GAME_KIND
-
-
-def _scores(state: GameState) -> dict[str, int]:
-    """``META.scores``: denormalized so that the score can be read without ``STATE``, which holds
-    everybody's hands.
-
-    Written as an open ``{label: score}`` map keyed on the scoring side's own name, not as a fixed
-    pair of keys, so whatever reads it needs no notion of partnerships (DESIGN.md §11). For 42 the
-    labels are ``north_south``/``east_west``."""
-    return {team.name.lower(): state.marks.get(team, 0) for team in Team}
+    kind: str = DEFAULT_KIND
 
 
 def start_game(
     table: Table,
     game_id: GameId,
-    players: Mapping[Seat, PlayerId],
-    config: HouseRules,
+    players: Mapping[Any, PlayerId],
+    config: Any,
     rng: Random,
     *,
+    kind: str = DEFAULT_KIND,
     now: Callable[[], datetime] = _utcnow,
-) -> GameState:
+) -> Any:
     """Deals the first hand into a game whose lobby has just filled (ROADMAP.md 2.2).
 
     Writes the opening ``HAND_DEALT`` event and ``STATE`` (``version=1``), and flips ``META`` from
@@ -119,9 +106,9 @@ def start_game(
     The ``PLAYER#`` items already exist - :func:`tricksy.storage.lobby.join_seat` writes one per
     seat as players arrive - so this updates their turn and status rather than creating them.
     """
-    state = new_game(game_id, players, config, rng=rng)
-    assert state.hand is not None
-    event = hand_dealt_event(state.hand)
+    engine, codec = ENGINES[kind], CODECS[kind]
+    state = engine.new_game(game_id, players, config, rng=rng)
+    standing = engine.standing(state)
     timestamp = now().isoformat()
 
     transact_items: list[dict[str, Any]] = [
@@ -143,7 +130,7 @@ def start_game(
                     ":active": GameStatus.ACTIVE.value,
                     ":waiting": GameStatus.WAITING.value,
                     ":ts": timestamp,
-                    ":scores": _scores(state),
+                    ":scores": dict(standing.scores),
                 },
             }
         },
@@ -155,7 +142,7 @@ def start_game(
                     "SK": _event_sk(0),
                     "seq": 0,
                     "timestamp": timestamp,
-                    **encode_event(event),
+                    **codec.encode_event(engine.opening_event(state)),
                 },
                 "ConditionExpression": "attribute_not_exists(SK)",
             }
@@ -166,9 +153,9 @@ def start_game(
                 "Item": {
                     "PK": _game_pk(game_id),
                     "SK": "STATE",
-                    "kind": GAME_KIND,
+                    "kind": kind,
                     "version": 1,
-                    "state": encode_game_state(state),
+                    "state": codec.encode_game_state(state),
                 },
                 "ConditionExpression": "attribute_not_exists(SK)",
             }
@@ -184,14 +171,14 @@ def start_game(
                     ),
                     "ExpressionAttributeNames": {"#status": "status"},
                     "ExpressionAttributeValues": {
-                        ":turn": seat == state.to_act,
+                        ":turn": seat == standing.to_act,
                         ":active": GameStatus.ACTIVE.value,
                         ":v": 1,
                         ":ts": timestamp,
                     },
                 }
             }
-            for seat, player_id in players.items()
+            for seat, player_id in standing.players.items()
         ),
     ]
 
@@ -219,18 +206,20 @@ def get_state(table: Table, game_id: GameId) -> StoredGame:
     if item is None:
         raise GameNotFound(game_id)
     normalized = from_dynamo(item)
+    kind = str(normalized.get("kind", DEFAULT_KIND))
     return StoredGame(
-        state=decode_game_state(normalized["state"]),
+        state=CODECS[kind].decode_game_state(normalized["state"]),
         version=normalized["version"],
-        kind=str(normalized.get("kind", GAME_KIND)),
+        kind=kind,
     )
 
 
-def list_events(table: Table, game_id: GameId) -> tuple[Event, ...]:
-    """The game's whole log, in order. Strongly consistent, or a game that has just ended could come
-    back without its last move."""
+def list_events(table: Table, game_id: GameId, *, kind: str = DEFAULT_KIND) -> tuple[Any, ...]:
+    """The game's whole log, in order. ``kind`` has to be said, since no event says it.
+
+    Strongly consistent, or a game that has just ended could come back without its last move."""
     items = query_all(table, _game_pk(game_id), "EVENT#", consistent=True)
-    return tuple(decode_event(from_dynamo(item)) for item in items)
+    return tuple(CODECS[kind].decode_event(from_dynamo(item)) for item in items)
 
 
 def find_request(table: Table, game_id: GameId, request_id: str) -> int | None:
@@ -255,10 +244,11 @@ def find_request(table: Table, game_id: GameId, request_id: str) -> int | None:
 def append(
     table: Table,
     game_id: GameId,
-    events: Sequence[Event],
-    new_state: GameState,
+    events: Sequence[Any],
+    new_state: Any,
     expected_version: int,
     *,
+    kind: str = DEFAULT_KIND,
     request_id: str | None = None,
     now: Callable[[], datetime] = _utcnow,
 ) -> int:
@@ -276,6 +266,7 @@ def append(
     even with a now-stale ``expected_version``, as a real client retry would send - finds that
     marker already present, and returns its recorded version as a no-op rather than raising
     ``VersionConflict`` or applying ``events`` twice."""
+    codec, standing = CODECS[kind], ENGINES[kind].standing(new_state)
     timestamp = now().isoformat()
     new_version = expected_version + len(events)
 
@@ -288,7 +279,7 @@ def append(
                     "SK": _event_sk(expected_version + i),
                     "seq": expected_version + i,
                     "timestamp": timestamp,
-                    **encode_event(event),
+                    **codec.encode_event(event),
                 },
                 "ConditionExpression": "attribute_not_exists(SK)",
             }
@@ -304,7 +295,7 @@ def append(
                 "ConditionExpression": "#version = :expected_version",
                 "ExpressionAttributeNames": {"#state": "state", "#version": "version"},
                 "ExpressionAttributeValues": {
-                    ":state": encode_game_state(new_state),
+                    ":state": codec.encode_game_state(new_state),
                     ":new_version": new_version,
                     ":expected_version": expected_version,
                 },
@@ -313,8 +304,7 @@ def append(
     )
     # The move that ends the game retires it from every "my games" listing in the same
     # transaction that records it, so no listing can ever show a finished game as still waiting.
-    game_over = new_state.phase is Phase.GAME_OVER
-    status = (GameStatus.COMPLETE if game_over else GameStatus.ACTIVE).value
+    status = (GameStatus.COMPLETE if standing.is_over else GameStatus.ACTIVE).value
     transact_items.append(
         {
             "Update": {
@@ -327,7 +317,7 @@ def append(
                 "ExpressionAttributeValues": {
                     ":ts": timestamp,
                     ":status": status,
-                    ":scores": _scores(new_state),
+                    ":scores": dict(standing.scores),
                 },
             }
         }
@@ -343,14 +333,14 @@ def append(
                 ),
                 "ExpressionAttributeNames": {"#status": "status"},
                 "ExpressionAttributeValues": {
-                    ":turn": seat == new_state.to_act,
+                    ":turn": seat == standing.to_act,
                     ":status": status,
                     ":v": new_version,
                     ":ts": timestamp,
                 },
             }
         }
-        for seat, player_id in new_state.players.items()
+        for seat, player_id in standing.players.items()
     )
     if request_id is not None:
         transact_items.append(

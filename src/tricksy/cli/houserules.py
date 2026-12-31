@@ -3,7 +3,7 @@ DESIGN.md §5.1, §7).
 
 ``add_house_rule_flags`` wires the flags; :func:`house_rules_body` turns parsed args into a
 request body. The body includes a key **only** when its flag was actually given, leaving
-everything else absent so the server's own ``HouseRulesRequest`` field defaults apply - the CLI
+everything else absent so the server's own defaults apply - the CLI
 never restates a default (the same reasoning ``CreateGameRequest``/``model_fields_set`` already
 applies one level up, to ``house_rules`` vs. ``rule_set_id``).
 

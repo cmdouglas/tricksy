@@ -1,6 +1,6 @@
 """Errors raised by the repository (ROADMAP.md 1.3).
 
-Mirrors ``tricksy.games.texas42.errors``'s style: a base class plus specific subclasses, raised
+Mirrors ``tricksy.games.errors``'s style: a base class plus specific subclasses, raised
 rather than returned, so callers can catch the one they care about or ``StorageError`` for all of
 them.
 """

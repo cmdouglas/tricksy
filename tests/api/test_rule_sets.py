@@ -6,6 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from mypy_boto3_dynamodb.service_resource import Table
 
+from tricksy.games.texas42 import GAME_KIND
+from tricksy.storage.codecs import CODECS
+
 from ._helpers import Client
 
 
@@ -24,7 +27,7 @@ def test_saving_a_set_returns_it(alice: Client) -> None:
 
 def test_an_incoherent_set_is_a_400_not_a_422(alice: Client) -> None:
     """A well-formed body the domain rejects on its own terms - the same distinction
-    ``HouseRulesRequest.to_domain`` draws for game creation (DESIGN.md §5.1)."""
+    ``parse_house_rules`` draws for game creation (DESIGN.md §5.1)."""
     response = alice.post(
         "/players/me/rule-sets",
         {
@@ -157,11 +160,12 @@ def test_a_rule_set_reports_the_game_it_is_for(alice: Client) -> None:
 
 
 def test_a_rule_set_for_another_game_is_refused_at_game_creation(
-    alice: Client, table: Table
+    alice: Client, table: Table, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With one registered game this cannot happen through the API, so the item is doctored
     directly. The check still has to exist: it is the only place a stored rule set meets a table
     (DESIGN.md §11)."""
+    monkeypatch.setitem(CODECS, "spades", CODECS[GAME_KIND])  # written as 42 is, to be readable
     created = alice.post("/players/me/rule-sets", {"name": "x", "house_rules": {}}).json()
     table.update_item(
         Key={"PK": f"PLAYER#{alice.player_id}", "SK": f"RULESET#{created['rule_set_id']}"},
@@ -281,3 +285,15 @@ def test_house_rules_says_what_a_set_may_contain(alice: Client) -> None:
                 assert (
                     save(enabled_contracts=["standard", name], contract_options=options) == status
                 )
+
+
+@pytest.mark.parametrize("path", ["/games", "/players/me/rule-sets"])
+def test_malformed_house_rules_say_which_field_is_wrong(alice: Client, path: str) -> None:
+    body = {"house_rules": {"marks_to_win": 0}} | ({} if path == "/games" else {"name": "x"})
+
+    response = alice.post(path, body)
+
+    assert response.status_code == 422
+    assert [error["loc"] for error in response.json()["detail"]] == [
+        ["body", "house_rules", "marks_to_win"]
+    ]

@@ -20,19 +20,13 @@ bug, the second is ordinary gameplay - trying to renege is a 400, not a malforme
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Final
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from tricksy.games.texas42.errors import (
-    GameNotOver,
-    IllegalMove,
-    OutOfTurn,
-    RulesError,
-    UnknownContract,
-)
+from tricksy.games.errors import GameNotOver, IllegalMove, OutOfTurn, RulesError
 from tricksy.notifications import EmailRefused
 from tricksy.storage.errors import (
     AlreadySeated,
@@ -142,7 +136,6 @@ _MAPPING: Final[tuple[tuple[type[Exception], int, str], ...]] = (
     (TooManyDevices, status.HTTP_409_CONFLICT, "TOO_MANY_DEVICES"),
     (EmailRefused, status.HTTP_409_CONFLICT, "EMAIL_REFUSED"),
     # 400 - well-formed, but the rules say no
-    (UnknownContract, status.HTTP_400_BAD_REQUEST, "UNKNOWN_CONTRACT"),
     (IllegalMove, status.HTTP_400_BAD_REQUEST, "ILLEGAL_MOVE"),
     (RulesError, status.HTTP_400_BAD_REQUEST, "RULES_ERROR"),
 )
@@ -154,8 +147,11 @@ def _response(status_code: int, code: str, message: str) -> JSONResponse:
     )
 
 
-def install_error_handlers(app: FastAPI) -> None:
-    """Wire every domain exception to its status code. Called once, from ``app.py``."""
+def install_error_handlers(
+    app: FastAPI, of_games: Iterable[tuple[type[Exception], int, str]]
+) -> None:
+    """Wire every domain exception to its status code, with ``of_games`` the ones that a single
+    game's engine raises. Called once, from ``app.py``."""
 
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: Exception) -> JSONResponse:
@@ -170,5 +166,5 @@ def install_error_handlers(app: FastAPI) -> None:
 
         return handle
 
-    for exc_type, status_code, code in _MAPPING:
+    for exc_type, status_code, code in (*_MAPPING, *of_games):
         app.add_exception_handler(exc_type, _handler(status_code, code))

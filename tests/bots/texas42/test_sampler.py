@@ -11,9 +11,9 @@ from random import Random
 
 import pytest
 
-from tricksy.bots.knowledge import Knowledge, read_view
-from tricksy.bots.sampler import DealSampler
-from tricksy.bots.tiles import mask_of, tiles_in
+from tricksy.bots.texas42.knowledge import Knowledge, read_view
+from tricksy.bots.texas42.sampler import DealSampler
+from tricksy.bots.texas42.tiles import mask_of, tiles_in
 from tricksy.games.texas42.contracts import get as get_contract
 from tricksy.games.texas42.dominoes import FULL_SET, Domino
 from tricksy.games.texas42.errors import IllegalMove
@@ -23,7 +23,7 @@ from tricksy.games.texas42.moves import ConfirmBid, DeclareContract, Pass, Place
 from tricksy.games.texas42.projection import project
 from tricksy.games.texas42.state import Bid, GameState, PendingBid, Seat, Trick
 
-from ..games.texas42._helpers import PLAYERS, player_of
+from ...games.texas42._helpers import PLAYERS, player_of
 from ._helpers import CONTRACTS, config_for, random_hand
 
 #: Plunge and splash need three doubles here, so bidding one says something about the hand.

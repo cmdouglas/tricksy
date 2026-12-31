@@ -8,9 +8,9 @@ from random import Random
 
 import pytest
 
-from tricksy.bots.rules import _MADE, DECLARED, hand_rules
-from tricksy.bots.simulator import Table, play_out
-from tricksy.bots.tiles import index_of, mask_of
+from tricksy.bots.texas42.rules import _MADE, DECLARED, hand_rules
+from tricksy.bots.texas42.simulator import Table, play_out
+from tricksy.bots.texas42.tiles import index_of, mask_of
 from tricksy.games.texas42.dominoes import FULL_SET
 from tricksy.games.texas42.game import apply_move, legal_moves
 from tricksy.games.texas42.house_rules import HouseRules
@@ -18,7 +18,7 @@ from tricksy.games.texas42.moves import PlayDomino
 from tricksy.games.texas42.state import GameState, Seat, Team, team_of
 from tricksy.games.texas42.suits import Suit
 
-from ..games.texas42._helpers import player_of
+from ...games.texas42._helpers import player_of
 from ._helpers import CONFIGS, CONTRACTS, config_for, hand_ready_to_play
 
 

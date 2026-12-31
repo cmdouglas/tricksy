@@ -9,14 +9,13 @@ from typing import Any
 import pytest
 from mypy_boto3_dynamodb.service_resource import Table
 
-from tricksy.games.texas42.events import Event
+from tricksy.games.texas42.events import Event, events_for_move, hand_dealt_event
 from tricksy.games.texas42.game import apply_move, legal_moves
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState, Seat, Team
 from tricksy.storage.accounts import create_player, issue_token, player_for_token
 from tricksy.storage.errors import GameAlreadyExists, GameNotFound, VersionConflict
-from tricksy.storage.events import events_for_move, hand_dealt_event
 from tricksy.storage.lobby import create_pending_game, get_lobby
 from tricksy.storage.replay import replay
 from tricksy.storage.repository import append, find_request, get_state

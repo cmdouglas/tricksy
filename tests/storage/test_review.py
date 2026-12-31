@@ -11,13 +11,18 @@ import pytest
 
 from tricksy.games.texas42 import contracts
 from tricksy.games.texas42.errors import GameNotOver, IllegalMove
-from tricksy.games.texas42.events import DominoPlayed, Event, HandDealt
+from tricksy.games.texas42.events import (
+    DominoPlayed,
+    Event,
+    HandDealt,
+    events_for_move,
+    hand_dealt_event,
+)
 from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.projection import project, review
 from tricksy.games.texas42.state import GameState, Phase
-from tricksy.storage.events import events_for_move, hand_dealt_event
 from tricksy.storage.replay import replay
 
 from ..games.texas42._helpers import PLAYERS, drive_to_game_over, prefer_contract

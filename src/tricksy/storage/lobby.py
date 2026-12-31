@@ -3,7 +3,7 @@
 DESIGN.md §6 creates a game and then has players join seats one at a time, but the rules engine
 has no notion of a partially seated game - ``new_game`` takes four seats and deals immediately.
 Rather than teach it one, which would put lobby bookkeeping inside the pure engine and make
-``GameState.players`` optional for every module downstream, the whole lifecycle lives here:
+a state's ``players`` optional for every module downstream, the whole lifecycle lives here:
 
 ``WAITING``
     ``META`` exists with a partial ``seats`` map and the house rules. No ``STATE`` item yet, so
@@ -13,7 +13,7 @@ Rather than teach it one, which would put lobby bookkeeping inside the pure engi
     The join that filled the fourth seat called :func:`tricksy.storage.repository.start_game`, which
     dealt the first hand and flipped the status in one conditional transaction.
 ``COMPLETE``
-    ``append`` set it when the final move produced ``Phase.GAME_OVER``.
+    ``append`` set it when the final move ended the game.
 
 **Why the seat claim is a conditional update rather than a read-then-write.** Four people invited
 to the same game will click join at the same time. Each claim is a single ``UpdateItem``
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -34,10 +35,8 @@ from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
 
-from tricksy.games.texas42 import GAME_KIND
-from tricksy.games.texas42.contracts import validate_house_rules
-from tricksy.games.texas42.house_rules import HouseRules
-from tricksy.games.texas42.state import GameId, GameState, PlayerId, Seat
+from tricksy.games.ids import GameId, PlayerId
+from tricksy.games.registry import DEFAULT_KIND, ENGINES
 
 from ._dynamo import (
     as_text,
@@ -47,7 +46,7 @@ from ._dynamo import (
     query_all,
     transact_write,
 )
-from .codec import decode_house_rules, encode_house_rules
+from .codecs import CODECS
 from .errors import (
     AlreadySeated,
     GameAlreadyExists,
@@ -104,7 +103,7 @@ def new_game_code() -> GameId:
 class Visibility(StrEnum):
     """Who may take a seat at a table (DESIGN.md §6.2). Lives here rather than next to
     ``GameStatus`` in ``repository.py`` because it is purely a lobby-lifecycle concept - nothing
-    about it survives into ``GameState`` or the engine."""
+    about it survives into a game's state or its engine."""
 
     PUBLIC = "public"
     INVITE_ONLY = "invite_only"
@@ -140,11 +139,9 @@ class Lobby:
     """The ``META`` item, decoded. Everything about a game that is true before it is dealt, and
     stays true after.
 
-    Seats are plain ``int`` here, not :class:`~tricksy.games.texas42.state.Seat`, and how many there
-    are is read from the item rather than from ``len(Seat)``. Nothing this module does with a seat
-    needs to know what the engine calls it - claiming one is a conditional update on a map key, and
-    "is this table full" is a count. The one place the engine's own seat type is required is
-    :func:`_deal`, which is the call into the engine. See DESIGN.md §11.
+    Seats are plain ``int`` here, and how many there are is read from the item. Nothing this module
+    does with a seat needs to know what the engine calls it - claiming one is a conditional update
+    on a map key, and "is this table full" is a count.
     """
 
     game_id: GameId
@@ -152,7 +149,8 @@ class Lobby:
     status: GameStatus
     visibility: Visibility
     review_visibility: ReviewVisibility
-    config: HouseRules
+    #: The house rules, in the type that ``kind``'s engine has for them.
+    config: Any
     seats: Mapping[int, SeatAssignment]
     seat_count: int
     created_at: str
@@ -235,8 +233,9 @@ def create_pending_game(
     creator: PlayerId,
     username: str,
     seat: int,
-    config: HouseRules,
+    config: Any,
     *,
+    kind: str = DEFAULT_KIND,
     visibility: Visibility = Visibility.PUBLIC,
     review_visibility: ReviewVisibility | None = None,
     allow_bots: bool = True,
@@ -253,7 +252,8 @@ def create_pending_game(
 
     Raises :class:`~tricksy.storage.errors.GameAlreadyExists` if the code is in use.
     """
-    validate_house_rules(config)
+    engine = ENGINES[kind]
+    engine.validate_house_rules(config)
     review_visibility = review_visibility or ReviewVisibility.usual(visibility)
     timestamp = now().isoformat()
     seats = {seat: SeatAssignment(player_id=creator, username=username)}
@@ -261,21 +261,21 @@ def create_pending_game(
     item: dict[str, Any] = {
         "PK": _game_pk(game_id),
         "SK": "META",
-        "kind": GAME_KIND,
+        "kind": kind,
         "status": GameStatus.WAITING.value,
         "visibility": visibility.value,
         "review_visibility": review_visibility.value,
         "allow_bots": allow_bots,
         "seats": _encode_seats(seats),
-        "seat_count": len(Seat),
-        "config": encode_house_rules(config),
+        "seat_count": engine.SEAT_COUNT,
+        "config": CODECS[kind].encode_house_rules(config),
         "created_at": timestamp,
         "last_activity_at": timestamp,
     }
     if visibility is Visibility.PUBLIC:
         # The ``OpenGames`` GSI (DESIGN.md §4.1): sparse, so only a public game ever carries
         # these, and ``start_game`` removes them the moment the game leaves ``WAITING``.
-        item["GSI1PK"] = _open_gsi_pk(GAME_KIND)
+        item["GSI1PK"] = _open_gsi_pk(kind)
         item["GSI1SK"] = timestamp
 
     try:
@@ -289,7 +289,7 @@ def create_pending_game(
                         "ConditionExpression": "attribute_not_exists(PK)",
                     }
                 },
-                _player_game_put(table, game_id, creator, seat, timestamp),
+                _player_game_put(table, game_id, kind, creator, seat, timestamp),
             ],
         )
     except ClientError as exc:
@@ -299,13 +299,13 @@ def create_pending_game(
 
     return Lobby(
         game_id=game_id,
-        kind=GAME_KIND,
+        kind=kind,
         status=GameStatus.WAITING,
         visibility=visibility,
         review_visibility=review_visibility,
         config=config,
         seats=seats,
-        seat_count=len(Seat),
+        seat_count=engine.SEAT_COUNT,
         created_at=timestamp,
         last_activity_at=timestamp,
         allow_bots=allow_bots,
@@ -313,7 +313,7 @@ def create_pending_game(
 
 
 def _player_game_put(
-    table: Table, game_id: GameId, player_id: PlayerId, seat: int, timestamp: str
+    table: Table, game_id: GameId, kind: str, player_id: PlayerId, seat: int, timestamp: str
 ) -> dict[str, Any]:
     """A ``TransactWriteItems`` ``Put`` for the ``PLAYER#/GAME#`` item (ROADMAP.md 5.0: this and the
     ``META`` write used to be two separate, non-transactional calls, which could leave a held seat
@@ -329,7 +329,7 @@ def _player_game_put(
                 "PK": _player_pk(player_id),
                 "SK": _game_sk(game_id),
                 "game_id": game_id,
-                "kind": GAME_KIND,
+                "kind": kind,
                 "seat": seat,
                 "status": GameStatus.WAITING.value,
                 "is_my_turn": False,
@@ -362,17 +362,18 @@ def _lobby_from_item(item: Mapping[str, Any]) -> Lobby:
     """
     normalized = from_dynamo(item)
     visibility = Visibility(normalized["visibility"])
+    kind = as_text(normalized.get("kind", DEFAULT_KIND))
     return Lobby(
         game_id=as_text(normalized["PK"]).removeprefix("GAME#"),
-        kind=as_text(normalized.get("kind", GAME_KIND)),
+        kind=kind,
         status=GameStatus(normalized["status"]),
         visibility=visibility,
         review_visibility=ReviewVisibility(
             normalized.get("review_visibility", ReviewVisibility.usual(visibility))
         ),
-        config=decode_house_rules(normalized["config"]),
+        config=CODECS[kind].decode_house_rules(normalized["config"]),
         seats=_decode_seats(normalized["seats"]),
-        seat_count=int(from_dynamo(normalized.get("seat_count", len(Seat)))),
+        seat_count=int(from_dynamo(normalized.get("seat_count", ENGINES[DEFAULT_KIND].SEAT_COUNT))),
         created_at=as_text(normalized["created_at"]),
         last_activity_at=as_text(normalized["last_activity_at"]),
         allow_bots=bool(normalized.get("allow_bots", True)),
@@ -380,7 +381,9 @@ def _lobby_from_item(item: Mapping[str, Any]) -> Lobby:
     )
 
 
-def list_open_games(table: Table, *, kind: str = GAME_KIND, limit: int = 50) -> tuple[Lobby, ...]:
+def list_open_games(
+    table: Table, *, kind: str = DEFAULT_KIND, limit: int = 50
+) -> tuple[Lobby, ...]:
     """Public tables of one ``kind`` still ``WAITING``, newest first (DESIGN.md §4.1,
     ROADMAP.md 2.7.3).
 
@@ -465,7 +468,7 @@ def join_seat(
                         },
                     }
                 },
-                _player_game_put(table, game_id, player_id, seat, timestamp),
+                _player_game_put(table, game_id, lobby.kind, player_id, seat, timestamp),
             ],
         )
     except ClientError as exc:
@@ -494,20 +497,12 @@ def join_seat(
     return lobby
 
 
-def _deal(
-    table: Table, lobby: Lobby, *, rng: Random, now: Callable[[], datetime]
-) -> GameState | None:
-    """Deals a full lobby. Returns ``None`` if somebody else dealt it first, which is a benign
-    outcome rather than an error: the caller wanted a dealt game and there is one.
-
-    The one place this module converts its plain ``int`` seats back into the engine's own
-    :class:`~tricksy.games.texas42.state.Seat`, because this is the call into the engine.
-    """
-    players = {Seat(seat): assignment.player_id for seat, assignment in lobby.seats.items()}
-    try:
-        return start_game(table, lobby.game_id, players, lobby.config, rng, now=now)
-    except GameAlreadyStarted:
-        return None
+def _deal(table: Table, lobby: Lobby, *, rng: Random, now: Callable[[], datetime]) -> None:
+    """Deals a full lobby. Somebody else having dealt it first is no error: the caller wanted a
+    dealt game and there is one."""
+    players = {seat: assignment.player_id for seat, assignment in lobby.seats.items()}
+    with suppress(GameAlreadyStarted):
+        start_game(table, lobby.game_id, players, lobby.config, rng, kind=lobby.kind, now=now)
 
 
 def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummary, ...]:
@@ -525,7 +520,7 @@ def list_games_for_player(table: Table, player_id: PlayerId) -> tuple[GameSummar
     summaries = [
         GameSummary(
             game_id=as_text(item["game_id"]),
-            kind=as_text(item.get("kind", GAME_KIND)),
+            kind=as_text(item.get("kind", DEFAULT_KIND)),
             status=GameStatus(as_text(item["status"])),
             seat=int(from_dynamo(item["seat"])),
             is_my_turn=bool(item["is_my_turn"]),

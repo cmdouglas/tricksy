@@ -1,10 +1,10 @@
 """The game-kind discriminator and the stored seat count (DESIGN.md §11).
 
-Neither one does anything yet - there is exactly one engine and nothing dispatches on ``kind``.
-What these tests protect is that both are *written*, that both are read back tolerantly, and that
-the lobby's notion of a full table comes from the item rather than from ``len(Seat)``. That is the
-whole point of adding them before anything is deployed: a discriminator missing from an immutable
-event log is a backfill, not an edit.
+``kind`` says which engine and codec an item belongs to. What these tests protect is that both are
+*written*, that both are read back tolerantly, and that the lobby's notion of a full table comes
+from the item rather than from ``len(Seat)``. That is the whole point of having added them before
+anything was deployed: a discriminator missing from an immutable event log is a backfill, not an
+edit.
 """
 
 from __future__ import annotations
@@ -12,11 +12,13 @@ from __future__ import annotations
 from random import Random
 from typing import Any
 
+import pytest
 from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42 import GAME_KIND
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.state import Seat
+from tricksy.storage.codecs import CODECS
 from tricksy.storage.lobby import (
     Lobby,
     ReviewVisibility,
@@ -195,8 +197,9 @@ def test_open_seats_follows_the_stored_seat_count() -> None:
 # ------------------------------------------------------------------------- the open-games browse
 
 
-def test_open_games_is_scoped_to_one_kind(table: Table) -> None:
+def test_open_games_is_scoped_to_one_kind(table: Table, monkeypatch: pytest.MonkeyPatch) -> None:
     """The ``OpenGames`` GSI partition is ``OPEN#<kind>``, so browsing never mixes games."""
+    monkeypatch.setitem(CODECS, "spades", CODECS[GAME_KIND])  # written as 42 is, to be readable
     _open_lobby(table, "g1")
     foreign = _meta(table, "g1")
     foreign["PK"] = "GAME#g2"

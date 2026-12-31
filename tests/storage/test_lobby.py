@@ -10,6 +10,7 @@ import pytest
 from mypy_boto3_dynamodb.service_resource import Table
 
 from tricksy.games.texas42.errors import UnknownContract
+from tricksy.games.texas42.events import events_for_move
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.state import GameState, Phase, Seat
@@ -22,7 +23,6 @@ from tricksy.storage.errors import (
     GameNotJoinable,
     SeatTaken,
 )
-from tricksy.storage.events import events_for_move
 from tricksy.storage.lobby import (
     ReviewVisibility,
     Visibility,

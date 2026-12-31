@@ -1,8 +1,7 @@
 """DynamoDB event log + materialized state (DESIGN.md §4.1, Phases 1 and 2).
 
-``codec`` translates engine dataclasses to and from the plain attribute maps the storage layer
-persists. ``events`` translates an accepted move (and the deal it may trigger) into the event that
-gets appended to the log. ``replay`` rebuilds a ``GameState`` from that log. ``repository`` writes
+``codecs`` has each game's translation of its dataclasses to and from the plain attribute maps the
+storage layer persists. ``replay`` rebuilds a game's state from its log. ``repository`` writes
 games to DynamoDB - ``start_game``, ``get_state`` and ``append`` - with optimistic concurrency via
 ``STATE.version`` and idempotency via ``REQUEST#`` markers.
 
@@ -25,14 +24,6 @@ from .accounts import (
     player_for_token,
     revoke_token,
 )
-from .codec import (
-    decode_event,
-    decode_game_state,
-    decode_house_rules,
-    encode_event,
-    encode_game_state,
-    encode_house_rules,
-)
 from .errors import (
     AlreadySeated,
     GameAlreadyExists,
@@ -46,7 +37,6 @@ from .errors import (
     UsernameTaken,
     VersionConflict,
 )
-from .events import event_for_move, events_for_move, hand_dealt_event
 from .lobby import (
     GamesPage,
     GameSummary,
@@ -87,18 +77,9 @@ __all__ = [
     "authenticate",
     "create_pending_game",
     "create_player",
-    "decode_event",
-    "decode_game_state",
-    "decode_house_rules",
-    "encode_event",
-    "encode_game_state",
-    "encode_house_rules",
-    "event_for_move",
-    "events_for_move",
     "get_lobby",
     "get_player",
     "get_state",
-    "hand_dealt_event",
     "hash_token",
     "issue_token",
     "join_seat",

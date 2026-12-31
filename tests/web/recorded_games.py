@@ -13,13 +13,12 @@ from pathlib import Path
 from random import Random
 from typing import Any
 
-from tricksy.games.texas42.events import Event
+from tricksy.games.texas42.events import Event, events_for_move, hand_dealt_event
 from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
 from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.projection import project, review
 from tricksy.games.texas42.state import GameState, Seat
-from tricksy.storage.events import events_for_move, hand_dealt_event
 
 from ..games.texas42._helpers import PLAYERS, drive_to_game_over, player_of, prefer_contract
 

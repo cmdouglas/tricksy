@@ -691,7 +691,7 @@ The Phase 3 CLI is the first test of this claim rather than a restatement of it,
 
 ### 11.1 Notes for a second game
 
-The extensibility axis above is *clients*. A different game (Spades, Hearts, another domino game) is a different axis. **Supporting one was not a goal when this section was written. It now is: spades is planned as Phase 9, and section 15 says how.** The rest of this section describes the code as it stands until then. Section 5.1's non-goal is unaffected: `HouseRules` selects among registered contracts and is not an extension language. There is no `Game` protocol, no game registry, and nothing dispatches on which game is being played.
+The extensibility axis above is *clients*. A different game (Spades, Hearts, another domino game) is a different axis. **Supporting one was not a goal when this section was written. It now is: section 15 says how, and since ROADMAP.md 9.2 the server has a registry of games.** The rest of this section says how it was prepared for, and where it says there is no registry it describes the code before that. Section 5.1's non-goal is unaffected: `HouseRules` selects among registered contracts and is not an extension language. There is no `Game` protocol, no game registry, and nothing dispatches on which game is being played.
 
 What was done instead, while nothing was yet deployed, is a small set of hedges chosen on one rule:
 
@@ -942,7 +942,7 @@ deals by how well they explain the auction is the natural next step.
 
 ### 13.3 Where it lives
 
-A new top-level package, `tricksy.bots`. It may import the rules from `tricksy.games.texas42`,
+A new top-level package, `tricksy.bots`. It may import the rules from `tricksy.games`,
 because rules are not secret, but nothing from `tricksy.storage`, and it never handles a real
 `GameState`. An import test enforces the first, the same way `tricksy.cli` and
 `tricksy.notifications` are checked; `choose` taking only the view enforces the second.
@@ -1070,7 +1070,7 @@ a structured-logging framework.
 
 ## 15. Spades, the second game (in progress)
 
-The engine is built, and nothing uses it yet. ROADMAP.md Phase 9 has the steps. Four players in two
+The engine is built, and the server is ready for a second game but does not list this one yet. ROADMAP.md Phase 9 has the steps. Four players in two
 partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 
 ### 15.1 The rules
@@ -1116,18 +1116,22 @@ kind is in all of them.
 
 | Layer | What each game supplies |
 |---|---|
-| `games/registry.py` | `new_game`, `apply_move`, `project`, `review`, `validate_house_rules`, `events_for_move`, the move an event came from, and `standing(state)`: whose turn it is, whether the game is over, and the scores by label |
+| `games/<kind>/`, in `games/registry.py` | what `games/engine.py` asks for: `new_game`, `apply_move`, `project`, `review`, `validate_house_rules`, the way from moves to events and back, prebuilt rule sets, and `standing(state)`: who is playing, whose turn it is, whether the game is over, and the scores by label |
 | `storage/codecs/<kind>.py` | encoding and decoding of state, house rules and events |
-| `api/kinds/<kind>.py` | request models for moves and house rules, the answer to `GET /house-rules`, prebuilt rule sets |
+| `api/kinds/<kind>.py` | request models for moves and house rules, the answer to `GET /house-rules`, and the errors only this engine raises |
 | `bots/<kind>/` | `choose(view, house_rules, rng)` |
 | `cli/kinds/<kind>.py` | rendering, and parsing of `bid`, `play` and the house-rule flags |
 | `web/src/games/<kind>/` | table, review, playback steps, announcements, rules form and summary |
 
+- **A game's module is its adapter.** Each table maps a `kind` to a module or package, and a `Protocol` beside the
+  table says what it must have, which mypy checks. There are no adapter classes. States, moves and rules are `Any`
+  between the layers, since whoever holds one only hands it back to the same game, and real types within each.
 - **The engines share no rules.** Spades has its own `Seat`, state and trick code. Only what is neutral moves up
-  into `tricksy.games`: `PlayerId`, `GameId` and the base errors.
+  into `tricksy.games`: `PlayerId`, `GameId`, the base errors and the `Engine` protocol.
 - Nothing outside those tables may branch on `kind`. An item without one is a game of 42.
 - `POST /games/{id}/moves` has to read the table before it knows which moves are valid, so it checks the body
-  itself, with the same 422 as before.
+  itself, with the same 422 as before. A request about a table the caller cannot play at is refused before its body
+  is looked at.
 - **Bots keep the method of section 13.2 but not its question.** 42 asks whether the bid was made. Spades needs
   the expected effect on the score: bids, bags, nil, and how near each side is to winning or losing.
 

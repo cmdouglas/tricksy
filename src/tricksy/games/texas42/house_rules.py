@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from tricksy.games.engine import PrebuiltRules
+
 from .errors import UnknownContract
 
 STANDARD_CONTRACT: Final = "standard"
@@ -93,4 +95,9 @@ TOURNAMENT_RULES: Final = HouseRules(
     doubles_are_own_suit=False,
     allow_declared_lead="never",
     marks_to_win=7,
+)
+
+PREBUILT_RULES: Final = (
+    PrebuiltRules("default", "Default", HouseRules()),
+    PrebuiltRules("tournament", "Tournament", TOURNAMENT_RULES),
 )

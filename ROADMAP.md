@@ -1471,7 +1471,7 @@ Until the end, the website offers spades only once its address has said `?spades
   `{"kind":"PLAY_CARD","card":"QS"}`
 - One `rng.shuffle` a hand, sliced in seat order, since replay depends on it
 
-### 9.2 Seams in the server, with 42 unchanged
+### 9.2 Seams in the server, with 42 unchanged (done)
 
 - The registry, storage codecs and API adapters, holding only 42. `storage/` and `api/` stop importing `texas42`
 - 42's bots move to `bots/texas42/`, and the runner picks a bot by the game's `kind`

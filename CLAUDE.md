@@ -19,7 +19,7 @@ the wrong player, and support for long-running asynchronous play. Real-time spee
 - [README.md](README.md): running it locally, and deploying it.
 
 **Status**: everything is built except hardening (Phase 7, which includes login rate limiting) and a second
-game, spades (Phase 9, DESIGN.md §15), of which only the engine is done and nothing uses it. The AWS stack in
+game, spades (Phase 9, DESIGN.md §15), which has an engine but is not in the registry yet. The AWS stack in
 `infra/`, website included, is written but has never been deployed.
 
 ## Layout
@@ -41,7 +41,10 @@ tests/               mirrors src/tricksy/, plus infra/ and web/ (records games f
 
 A move's path: `POST /games/{id}/moves` -> `_submit` in `api/app.py` -> the engine's `apply_move` ->
 `repository.append` (events and new state in one transaction) -> the table's stream -> the notifier and
-the bot runner. Every client reads the game through `projection.project()`.
+the bot runner. Every client reads the game through the engine's `project()`.
+
+Each layer has a table of games by `kind`: `ENGINES` (`games/registry.py`), `CODECS` (`storage/codecs/`),
+`KINDS` (`api/kinds/`) and `BOTS` (`bots/`). What differs between games goes behind those.
 
 ## Invariants
 
@@ -87,17 +90,19 @@ By area. Each of these has caught somebody out, or would fail quietly.
   out. Do not have it use `replay()` or `legal_plays`.
 - An option's range goes in the contract's `option_limits()`, which clients are shown, not in
   `validate_options`.
-- A new contract also needs entries in `_MADE` (`bots/rules.py`) and `PLAYOUTS` (`bots/heuristics.py`).
+- A new contract also needs entries in `_MADE` (`rules.py`) and `PLAYOUTS` (`heuristics.py`) in
+  `bots/texas42/`.
 
 **What is stored or sent**
-- Hedge for a second game on disk and on the wire, never in code shape (DESIGN.md §11.1). Items carry
-  `kind` (`GAME_KIND`, `"texas42"`), but nothing dispatches on it. Do not add a `Game` protocol
-  or registry ahead of Phase 9, which settles their shape (DESIGN.md §15.2).
+- Outside the four tables of games and what they hold, do not import an engine or branch on `kind`
+  (`tests/test_kinds.py` checks the first).
+- Storage functions that take `kind` default to 42, for tests. A caller must pass the table's own: an event in the
+  log does not say which game it is from.
 - A field added to stored state needs a default when decoded, since older items lack it.
 - The table is declared twice, in `storage/schema.py` and `infra/stack.py`; a parity test compares them.
 - Reads that decide something (`get_state`, `get_lobby`, `get_rule_set`, `find_request`,
   `player_for_token`) must stay strongly consistent. No local test can catch a stale one.
-- `codec.py` and `projection.py` have separate encoders on purpose: a storage format and a client's view.
+- `storage/codecs/` and `projection.py` have separate encoders on purpose: a storage format and a client's view.
 - `lobby._player_game_put` is conditional: that is what stops one player taking two seats at once.
 - `Lobby.review_visibility` is checked in `review_game`, before any hand is read: a new way to see a finished
   game needs the same check.

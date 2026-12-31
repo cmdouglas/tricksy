@@ -136,6 +136,27 @@ def test_a_malformed_body_is_422(players: list[Client], game: str) -> None:
     assert player.post(f"/games/{game}/moves", {"kind": "PLAY_DOMINO"}).status_code == 422
 
 
+def test_a_malformed_move_is_described_as_any_malformed_body_is(
+    players: list[Client], game: str
+) -> None:
+    """The move is checked by hand, once it is known which game it is for, and a client should not
+    be able to tell."""
+    player, _ = whose_turn(players, game)
+
+    response = player.post(f"/games/{game}/moves", {"kind": "PLAY_DOMINO", "domino": 5})
+
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "string_type",
+                "loc": ["body", "PLAY_DOMINO", "domino"],
+                "msg": "Input should be a valid string",
+                "input": 5,
+            }
+        ]
+    }
+
+
 # --------------------------------------------------------------------------------- out of turn
 
 

@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING, Any, Final
 import boto3
 from botocore.exceptions import ClientError
 
-from tricksy.games.texas42.state import PlayerId
+from tricksy.games.ids import PlayerId
 
 from ._dynamo import as_text, is_transaction_cancelled, transact_write
 from ._ids import typeable_token
@@ -397,7 +397,7 @@ def list_missing_usernames(table: Table) -> int:
 
 def get_player(table: Table, player_id: PlayerId) -> Player:
     """The profile behind ``player_id``. Raises ``KeyError`` if there is none, matching
-    :func:`tricksy.games.texas42.state.seat_of`'s convention for an unknown player."""
+    an engine's ``seat_of``'s convention for an unknown player."""
     item = table.get_item(Key={"PK": _player_pk(player_id), "SK": "PROFILE"}).get("Item")
     if item is None:
         raise KeyError(f"no player with id {player_id!r}")

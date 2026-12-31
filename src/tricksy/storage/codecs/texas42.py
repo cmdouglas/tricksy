@@ -1,4 +1,4 @@
-"""Codec between engine dataclasses and plain DynamoDB attribute maps (DESIGN.md §4.1).
+"""Codec between 42's dataclasses and plain DynamoDB attribute maps (DESIGN.md §4.1).
 
 Encodes ``GameState``, ``HouseRules`` and every ``Event`` to the native Python shapes boto3's
 resource-level ``Table`` API accepts directly (``dict``/``list``/``str``/``int``/``bool``/``None``)
@@ -37,10 +37,7 @@ from tricksy.games.texas42.state import (
 )
 from tricksy.games.texas42.suits import Suit
 
-#: A plain, JSON-shaped attribute map - the boundary this module exists to draw. ``Any`` is
-#: deliberate here: everywhere else in the engine trades it for real types, but this is the wire
-#: format itself.
-type AttributeMap = dict[str, Any]
+from .base import AttributeMap
 
 
 def _encode_domino(domino: Domino) -> str:
