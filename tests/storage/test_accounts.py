@@ -199,6 +199,24 @@ def test_revoking_twice_is_a_no_op(table: Table) -> None:
     assert list_tokens(table, player.player_id) == ()
 
 
+def test_a_token_revoked_while_in_use_stays_revoked(table: Table) -> None:
+    """The stamp once wrote back part of an item that had just been deleted, and every later
+    ``list_tokens`` failed on it, which kept a bot from ever signing in again."""
+    player = create_player(table, "charlie", "pw")
+    token = issue_token(table, player.player_id)
+
+    def revoked_meanwhile() -> datetime:
+        revoke_token(table, player.player_id, hash_token(token))
+        return datetime.now(UTC) + timedelta(days=1)
+
+    with pytest.raises(InvalidToken):
+        player_for_token(table, token, now=revoked_meanwhile)
+
+    assert list_tokens(table, player.player_id) == ()
+    with pytest.raises(InvalidToken):
+        player_for_token(table, token)
+
+
 def test_issue_token_rejects_past_the_device_cap(table: Table) -> None:
     """ROADMAP.md 5.0: nothing expires a bearer token, so an unbounded mint loop could otherwise
     grow a player's ``PLAYER#`` partition without limit. Doesn't assert the exact cap value - just
