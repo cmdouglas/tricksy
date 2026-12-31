@@ -13,6 +13,8 @@ from pathlib import Path
 from random import Random
 from typing import Any
 
+from tricksy.games.spades import projection as spades
+from tricksy.games.spades.house_rules import HouseRules as SpadesRules
 from tricksy.games.texas42.events import Event, events_for_move, hand_dealt_event
 from tricksy.games.texas42.game import new_game
 from tricksy.games.texas42.house_rules import HouseRules
@@ -20,10 +22,14 @@ from tricksy.games.texas42.moves import Move
 from tricksy.games.texas42.projection import project, review
 from tricksy.games.texas42.state import GameState, Seat
 
+from ..games.spades import _helpers as spades_helpers
 from ..games.texas42._helpers import PLAYERS, drive_to_game_over, player_of, prefer_contract
 
 PATH = Path(__file__).parents[2] / "web/src/games/texas42/recorded-games.json"
 REVIEW_PATH = PATH.with_name("recorded-review.json")
+#: Chosen for a game of two hands, in which a nil is bid.
+SPADES_SEED = 0
+SPADES_PATH = PATH.parents[1] / "spades/recorded-game.json"
 
 
 def record() -> str:
@@ -45,6 +51,17 @@ def record_review() -> str:
     return json.dumps(review(final, events), separators=(",", ":")) + "\n"
 
 
+def record_spades() -> str:
+    """One short game with every view of it, and what may be seen of it afterwards. Its deck is the
+    one where a diamond is a spade."""
+    rules = SpadesRules(points_to_win=100, losing_score=-100, deck="jokers_and_deuces")
+    states, log = spades_helpers.random_game(rules, seed=SPADES_SEED)
+    east = next(name for seat, name in spades_helpers.PLAYERS.items() if seat.name == "EAST")
+    views = [spades.project(state, east) | {"legal_moves": []} for state in states]
+    game = {"views": views, "review": spades.review(states[-1], log)}
+    return json.dumps(game, separators=(",", ":")) + "\n"
+
+
 def _record(contract: str) -> list[dict[str, Any]]:
     # Anybody may plunge, or no hand dealt here would. Two hands or more, to cross a deal.
     rules = HouseRules(
@@ -62,3 +79,4 @@ def _record(contract: str) -> list[dict[str, Any]]:
 if __name__ == "__main__":
     PATH.write_text(record())
     REVIEW_PATH.write_text(record_review())
+    SPADES_PATH.write_text(record_spades())

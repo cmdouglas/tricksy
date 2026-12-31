@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   anotherPlayer,
   complaints,
@@ -6,9 +6,11 @@ import {
   expectTrickToBeMine,
   expectTrickToBeSpreadOut,
   isOver,
+  middleOf,
   register,
   statusOf,
   takeTurn,
+  touch,
 } from "./player";
 
 /** The default is seven marks, which takes minutes. */
@@ -255,37 +257,6 @@ test("a tile can be played by dropping it on the table", async ({ page }, testIn
       .first(),
   ).toBeAttached();
 });
-
-async function middleOf(tile: Locator) {
-  const box = await tile.boundingBox();
-  if (!box) throw new Error("the tile is not on the page");
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/** A finger that works like Playwright's mouse, which has no touch that drags. */
-async function touch(page: Page) {
-  const browser = await page.context().newCDPSession(page);
-  let [x, y, isDown] = [0, 0, false];
-  const send = (type: "touchStart" | "touchMove" | "touchEnd") =>
-    browser.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
-    });
-  return {
-    move: async (toX: number, toY: number) => {
-      [x, y] = [toX, toY];
-      if (isDown) await send("touchMove");
-    },
-    down: async () => {
-      isDown = true;
-      await send("touchStart");
-    },
-    up: async () => {
-      isDown = false;
-      await send("touchEnd");
-    },
-  };
-}
 
 test("a table can be opened by its code, and a wrong one says so", async ({
   page,

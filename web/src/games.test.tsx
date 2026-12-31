@@ -72,7 +72,7 @@ test("each game says who is playing, the score and how it ended", async () => {
     "BBBBBBalice & open seatopen seat & bob",
     "AAAAAAYou wonalice & dave7 markscarol & bob3 marks",
     "EEEEEEYou lostalice & dave6 markscarol & bob7 marks",
-    "FFFFFFYou wonalice & dave512 pointscarol & bob1 point",
+    "FFFFFFSpadesYou wonalice & dave512 pointscarol & bob1 point",
   ]);
   expect(screen.queryByRole("link", { name: /^Show all/ })).toBeNull();
 });

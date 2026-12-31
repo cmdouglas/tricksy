@@ -1,4 +1,4 @@
-import styles from "./RulesSummary.module.css";
+import styles from "../../rules/RulesSummary.module.css";
 import { contractTitle, DECLARED_LEADS, DOUBLES, optionSays } from "./rule-words";
 import type { HouseRules } from "./types";
 import { contractName, marks } from "./words";

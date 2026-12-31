@@ -33,7 +33,9 @@ interface Props<Hand extends AnyHand> {
   /** What one of the pieces in a hand is called: "tile". */
   noun: string;
   tricksOf: (hand: Hand) => ShownTrick[];
-  draw: (piece: string, hand: Hand) => ReactNode;
+  /** `isSmall` for the other seats. */
+  draw: (piece: string, hand: Hand, isSmall: boolean) => ReactNode;
+  say?: ((piece: string) => string) | undefined;
   /** A piece face down. */
   back: ReactNode;
   titleOf: (hand: Hand, name: (seat: number) => string) => string;
@@ -41,7 +43,7 @@ interface Props<Hand extends AnyHand> {
   felt: (moment: Moment<Hand>) => ReactNode;
   /** What happened in the trick, or before the first. */
   story: (moment: Moment<Hand>) => string;
-  switches: ReactNode;
+  switches?: ReactNode;
 }
 
 /**
@@ -93,7 +95,8 @@ export function Review<Hand extends AnyHand>(props: Props<Hand>) {
         .map(({ plays }) => plays.find((play) => play.seat === of)?.piece)}
       isShown={isShown}
       label={`${name(of)}'s ${noun}s`}
-      draw={(piece) => props.draw(piece, hand)}
+      draw={(piece) => props.draw(piece, hand, of !== seat)}
+      say={props.say}
       back={props.back}
     />
   );
@@ -241,9 +244,10 @@ function Held(props: {
   isShown: boolean;
   label: string;
   draw: (piece: string) => ReactNode;
+  say: ((piece: string) => string) | undefined;
   back: ReactNode;
 }) {
-  const { dealt, isShown, label, draw, back } = props;
+  const { dealt, isShown, label, draw, say = (piece) => piece, back } = props;
   const now = props.played.at(-1);
   const gone = props.played.slice(0, -1);
   const held = dealt.filter((piece) => !gone.includes(piece));
@@ -262,7 +266,7 @@ function Held(props: {
       {held.map((piece) => (
         <li key={piece} data-played={piece === now || undefined}>
           <span className="visually-hidden">
-            {piece}
+            {say(piece)}
             {piece === now && ", played"}
           </span>
           {draw(piece)}

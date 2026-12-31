@@ -1,0 +1,21 @@
+/* How wide a card is on the felt, and in a list of tricks. */
+.cards {
+  --piece: 3.3rem;
+  --small-piece: 1.7rem;
+  /* In a review, beside four columns of numbers. */
+  --side-name: min(8rem, 22vw);
+  /* Thirteen to a row, or seven on a phone, and as tall with none left. */
+  --own-piece: clamp(2.6rem, 11.5vw, 2.8rem);
+  --own-height: 7.9rem;
+}
+.cards .score {
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.cards .score > :last-child {
+  margin-left: auto;
+}
+.cards .sideBid {
+  padding-right: 0.75rem;
+  white-space: nowrap;
+}

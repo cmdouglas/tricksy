@@ -32,7 +32,7 @@ function readAll(): [game: string, layout: Layout][] {
   }
 }
 
-export function useArrangement(game: string, hand: Layout, turned?: Turned) {
+export function useArrangement(game: string, hand: Layout, turned: Turned | undefined) {
   const [layout, setLayout] = useState<Layout>(
     () => readAll().find(([stored]) => stored === game)?.[1] ?? [],
   );

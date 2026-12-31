@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import { api, type RuleSet } from "../api";
 import { Problem } from "../components/Problem";
 import { explain } from "../errors";
+import { kindNamed } from "../games";
+import { useOffered } from "../games/offered";
 import { PageTitle } from "../live/turns";
 import { ruleSetsKey, ruleSetsQuery } from "../rules/queries";
 import { RulesSummary } from "../rules/RulesSummary";
@@ -11,8 +13,9 @@ import styles from "./RulesPage.module.css";
 
 export function RulesPage() {
   const ruleSets = useQuery(ruleSetsQuery);
+  const offered = useOffered();
   if (!ruleSets.data) return ruleSets.isError ? <Problem onRetry={ruleSets.refetch} /> : null;
-  const own = ruleSets.data.filter((set) => !set.prebuilt);
+  const all = ruleSets.data;
   return (
     <div className={styles.page}>
       <PageTitle text="House rules" />
@@ -21,7 +24,33 @@ export function RulesPage() {
         Choose any of these when you start a table. A table keeps the rules it started with, even if
         you change or delete them here.
       </p>
-      <Link to="/rules/new" className="button">
+      {offered.map((kind) => (
+        <SetsOf
+          key={kind}
+          kind={kind}
+          title={offered.length > 1 ? kindNamed(kind)?.name : undefined}
+          sets={all.filter((set) => set.kind === kind)}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One game's, under its name if there is more than one game. */
+function SetsOf({
+  kind,
+  title,
+  sets,
+}: {
+  kind: string;
+  title: string | undefined;
+  sets: RuleSet[];
+}) {
+  const own = sets.filter((set) => !set.prebuilt);
+  return (
+    <>
+      {title && <h2 className={styles.game}>{title}</h2>}
+      <Link to={`/rules/new?game=${kind}`} className="button">
         New rule set
       </Link>
       {own.length > 0 && (
@@ -37,7 +66,7 @@ export function RulesPage() {
       <section>
         <h2>For everybody</h2>
         <ul className={styles.sets}>
-          {ruleSets.data
+          {sets
             .filter((set) => set.prebuilt)
             .map((set) => (
               <li key={set.rule_set_id}>
@@ -50,7 +79,7 @@ export function RulesPage() {
             ))}
         </ul>
       </section>
-    </div>
+    </>
   );
 }
 

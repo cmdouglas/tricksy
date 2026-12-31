@@ -593,6 +593,11 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
   desktop sizes, are the same to the pixel before and after. 42's table, review, playback steps, announcements and
   rules are in `web/src/games/texas42/`, behind a `Kind` interface. The felt, the hand that is dragged, the list of
   tricks and the frame of a review were 42's too, and now take what to draw as an argument. Spades is still not shown.
+- **9.6 (spades on the website)** is complete, behind `?spades=on`. Thirteen cards in one row of a phone left 25 pixels
+  of each to press, so they take two overlapping rows there, which leaves about 49. The page around a game, the turn
+  and the putting back together of missed moves were still 42's, and moved to `web/src/game/` once spades needed them.
+  Steps between two views are now given the house rules, since whether spades are broken depends on the deck. The
+  browser tests play a whole game with three people who are only API clients, there being no bots.
 
 ## Multi-game hedges
 

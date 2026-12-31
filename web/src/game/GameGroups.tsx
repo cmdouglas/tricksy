@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { GameEntry } from "../api";
-import { kindNamed } from "../games";
+import { kindNamed, labelOf } from "../games";
 import styles from "./GameGroups.module.css";
 import { otherSide, points, SEATS, sideOf } from "./words";
 
@@ -33,6 +33,7 @@ export function GameGroups({ games }: { games: GameEntry[] }) {
 function Entry({ game }: { game: GameEntry }) {
   const us = sideOf(game.seat);
   const { scores } = game;
+  const label = labelOf(game.kind);
   const result =
     game.status === "COMPLETE" &&
     scores &&
@@ -40,7 +41,10 @@ function Entry({ game }: { game: GameEntry }) {
   return (
     <Link to={`/games/${game.game_id}`} className={styles.entry}>
       <span className={styles.top}>
-        <span className="code">{game.game_id}</span>
+        <span>
+          <span className="code">{game.game_id}</span>
+          {label && <span className={styles.kind}>{label}</span>}
+        </span>
         {result && (
           <span className={styles.result} data-won={result === "You won"}>
             {result}

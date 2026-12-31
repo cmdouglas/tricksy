@@ -2,6 +2,11 @@
   max-width: 40rem;
   margin: 0 auto;
 }
+/* Larger than the headings of the lists under it. */
+.game {
+  margin-top: 2.5rem;
+  font-size: 1.5rem;
+}
 .sets {
   display: grid;
   gap: 0.75rem;

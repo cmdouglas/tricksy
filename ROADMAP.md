@@ -1495,7 +1495,7 @@ Until the end, the website offers spades only once its address has said `?spades
 - 42's parts move to `web/src/games/texas42/`. The felt, dragging, playback, announcements, polling and ding are
   shared
 
-### 9.6 Spades on the website
+### 9.6 Spades on the website (done)
 
 - Cards drawn as SVG, with suits told apart by shape as well as colour
 - 13 cards on a phone is the hardest layout: an overlapping fan, sorted by suit, still easy to press and drag

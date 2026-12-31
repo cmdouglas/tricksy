@@ -1,0 +1,10 @@
+.bids {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  width: 100%;
+}
+.bids button {
+  min-width: 0;
+  padding-inline: 0;
+}

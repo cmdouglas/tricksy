@@ -6,6 +6,7 @@ import { Problem } from "../components/Problem";
 import { GameGroups } from "../game/GameGroups";
 import { invitationsKey, invitationsQuery, pageOfGamesQuery } from "../game/queries";
 import { capital } from "../game/words";
+import { labelOf } from "../games";
 import { usePolling } from "../live/polling";
 import { PageTitle } from "../live/turns";
 import { meQuery } from "../session";
@@ -139,10 +140,11 @@ function Invitations() {
     <section>
       <h2>Invitations</h2>
       <ul className={styles.invitations}>
-        {invitations.map(({ game_id, invited_by, seats, seat_count }) => (
+        {invitations.map(({ game_id, kind, invited_by, seats, seat_count }) => (
           <li key={game_id}>
             <span>
               <strong>{invited_by}</strong> has invited you to{" "}
+              {labelOf(kind) && `${labelOf(kind)} at `}
               <span className="code">{game_id}</span>
               <small>
                 {seat_count - seats.length === 1

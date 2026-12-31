@@ -43,3 +43,7 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+.kind {
+  margin-left: 0.6rem;
+  color: var(--muted);
+}

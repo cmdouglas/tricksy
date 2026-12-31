@@ -265,15 +265,15 @@ test.each([
 });
 
 test("a game that the site cannot show says so, in play or finished", async () => {
-  const spades = { ...GAME, kind: "spades", house_rules: { deck: "standard" } };
-  const text = /7F3AKM is a game of spades, which this site cannot show yet/;
+  const hearts = { ...GAME, kind: "hearts", house_rules: { deck: "standard" } };
+  const text = /7F3AKM is a game of hearts, which this site cannot show yet/;
   const says = () => screen.findByText((_, el) => el?.tagName === "P" && text.test(el.textContent));
   const answers = { "GET /api/players/me": ALICE, "GET /api/players/me/games": NO_GAMES };
-  serve({ ...answers, "GET /api/games/7F3AKM": [200, spades] });
+  serve({ ...answers, "GET /api/games/7F3AKM": [200, hearts] });
   open("/games/7F3AKM");
   expect(await says()).toBeTruthy();
   cleanup();
-  serve({ ...answers, "GET /api/games/7F3AKM/review": [200, { ...spades, hands: [] }] });
+  serve({ ...answers, "GET /api/games/7F3AKM/review": [200, { ...hearts, hands: [] }] });
   open("/games/7F3AKM/review");
   expect(await says()).toBeTruthy();
 });

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Problem } from "./components/Problem";
+import { useOfferSwitch } from "./games/offered";
 import { AccountPage } from "./pages/AccountPage";
 import { AuthPage } from "./pages/AuthPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
@@ -16,6 +17,7 @@ import { ResetPasswordPage, VerifyEmailPage } from "./pages/TokenPages";
 import { meQuery } from "./session";
 
 export function App() {
+  useOfferSwitch();
   return (
     <Routes>
       <Route element={<Layout />}>

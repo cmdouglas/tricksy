@@ -1072,7 +1072,7 @@ a structured-logging framework.
 
 ## 15. Spades, the second game (in progress)
 
-Four people can play a whole game through the API or the CLI. The website and the bots come next: ROADMAP.md Phase 9
+Four people can play a whole game through the API, the CLI or the website. The bots come next: ROADMAP.md Phase 9
 has the steps. Four players in two
 partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 
@@ -1151,4 +1151,5 @@ carry it along, and `?spades=off` puts it back.
   otherwise an invitation would lead to a page that says nothing.
 - **It is not a permission.** The server neither knows of it nor checks it. `kind` is an ordinary argument to the API,
   and `--game spades` to the CLI, where nobody meets it by accident.
-- One function in `web/` answers whether it is on, so that turning spades on for everybody is deleting it.
+- `useOffered()` in `web/src/games/offered.ts` is the one place that answers which games are offered, so that turning
+  spades on for everybody is a change to it alone.

@@ -7,7 +7,8 @@
       "!test-results",
       "!playwright-report",
       "!src/games/texas42/recorded-games.json",
-      "!src/games/texas42/recorded-review.json"
+      "!src/games/texas42/recorded-review.json",
+      "!src/games/spades/recorded-game.json"
     ]
   },
   "formatter": {
@@ -31,7 +32,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/games/*", "**/games/*/**", "!**/games/kind"],
+                    "group": ["**/games/*", "**/games/*/**", "!**/games/kind", "!**/games/offered"],
                     "message": "Ask kindNamed() for what differs between games."
                   }
                 ]

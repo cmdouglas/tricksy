@@ -7,10 +7,11 @@ interface Props {
   tricks: ShownTrick[];
   name: (seat: number) => string;
   draw: (piece: string) => ReactNode;
+  say?: ((piece: string) => string) | undefined;
 }
 
 /** Finished tricks in small, with who took each. */
-export function Tricks({ tricks, name, draw }: Props) {
+export function Tricks({ tricks, name, draw, say = (piece) => piece }: Props) {
   return (
     <ol className={styles.tricks}>
       {tricks.map((trick) => (
@@ -20,7 +21,7 @@ export function Tricks({ tricks, name, draw }: Props) {
               <span
                 key={piece}
                 role="img"
-                aria-label={`${name(seat)} ${piece}`}
+                aria-label={`${name(seat)} ${say(piece)}`}
                 data-won={seat === trick.winner || undefined}
               >
                 {draw(piece)}
