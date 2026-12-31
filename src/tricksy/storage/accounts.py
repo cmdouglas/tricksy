@@ -522,16 +522,23 @@ def player_for_token(
     if current - datetime.fromisoformat(as_text(item["last_used_at"])) < _LAST_USED_PRECISION:
         return player_id
     timestamp = current.isoformat()
-    table.update_item(
-        Key={"PK": _token_pk(digest), "SK": "TOKEN"},
-        UpdateExpression="SET last_used_at = :ts",
-        ExpressionAttributeValues={":ts": timestamp},
-    )
-    table.update_item(
-        Key={"PK": _player_pk(player_id), "SK": _token_sk(digest)},
-        UpdateExpression="SET last_used_at = :ts",
-        ExpressionAttributeValues={":ts": timestamp},
-    )
+    try:
+        for key in (
+            {"PK": _token_pk(digest), "SK": "TOKEN"},
+            {"PK": _player_pk(player_id), "SK": _token_sk(digest)},
+        ):
+            table.update_item(
+                Key=key,
+                UpdateExpression="SET last_used_at = :ts",
+                # Without this, a token revoked since the read above comes back as an item holding
+                # nothing but the stamp.
+                ConditionExpression="attribute_exists(SK)",
+                ExpressionAttributeValues={":ts": timestamp},
+            )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise InvalidToken from exc
+        raise
     return player_id
 
 
