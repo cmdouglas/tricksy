@@ -335,7 +335,7 @@ test("each turn that comes round dings once, however many tabs are open", async 
   while (!(await isOver(page))) {
     if ((await statusOf(page)).includes("Your turn") && !titled) {
       await expect(page).toHaveTitle("\u25cf Your turn");
-      await expect(page).toHaveTitle(/ - Tricksy$/);
+      await expect(page).toHaveTitle(/ - The Tricks Parlor$/);
       titled = true;
     }
     if (!(await takeTurn(page))) await page.waitForTimeout(100);

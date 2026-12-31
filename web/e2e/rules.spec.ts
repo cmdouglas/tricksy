@@ -41,7 +41,7 @@ test("write a set of house rules, play by it, change it and delete it", async ({
   // Leaving at once could start a table before the change arrives.
   await expect(page.getByRole("heading", { name: "Thursday nights" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Tricksy" }).click();
+  await page.getByRole("link", { name: "The Tricks Parlor" }).click();
   await page.getByRole("link", { name: "New table" }).click();
   await page.getByLabel("House rules").selectOption("Thursday nights");
   await page.getByRole("button", { name: "Start the table" }).click();

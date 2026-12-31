@@ -72,5 +72,5 @@ export function PageTitle({ text, game }: { text: string; game?: { id: string; m
   const waiting = game?.mine || games?.some((g) => g.is_my_turn && g.game_id !== game?.id) || false;
   const [flash, setFlash] = useState(false);
   useTick(() => setFlash((on) => !on), waiting);
-  return <title>{waiting && flash ? "● Your turn" : `${text} - Tricksy`}</title>;
+  return <title>{waiting && flash ? "● Your turn" : `${text} - The Tricks Parlor`}</title>;
 }

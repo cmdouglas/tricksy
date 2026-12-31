@@ -41,7 +41,7 @@ export function VerifyEmailPage() {
   if (verify.isSuccess)
     return (
       <Page title="Address verified">
-        <p>Tricksy can now email you there.</p>
+        <p>The Tricks Parlor can now email you there.</p>
         <p>
           <Link to="/">Go to your games</Link>
         </p>
@@ -49,7 +49,7 @@ export function VerifyEmailPage() {
     );
   return (
     <Page title="Verify your address">
-      <p>Press the button to let Tricksy send email to this address.</p>
+      <p>Press the button to let the Tricks Parlor send email to this address.</p>
       {verify.error && (
         <Alert>
           {explain(verify.error, {

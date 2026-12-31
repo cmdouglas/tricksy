@@ -8,6 +8,7 @@
 }
 .name {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.6rem;
   color: var(--on-felt);
@@ -15,6 +16,16 @@
   font-size: 1.5rem;
   font-weight: 600;
   text-decoration: none;
+}
+/* Two lines on a phone, "The Tricks" over "Parlor", which leaves room for the player's name. */
+@media (max-width: 36rem) {
+  .name {
+    font-size: 1.15rem;
+    line-height: 1.05;
+  }
+  .name span {
+    width: min-content;
+  }
 }
 .logo {
   width: 1.1rem;

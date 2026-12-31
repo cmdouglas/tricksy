@@ -34,8 +34,8 @@ driven off the table's stream.
 - **Phase 5, deployment.** The whole stack provisioned from code with AWS CDK (DESIGN.md section 14).
   It is written but has never been deployed; everything runs locally, in Docker.
 - **Phase 6, bot players.** Anybody at a table can fill a seat with a bot.
-- **Phase 8, a website.** Make an account, start a table, play a whole game against bots or people,
-  and look back through it afterwards.
+- **Phase 8, a website.** It goes by "The Tricks Parlor". Make an account, start a table, play a whole
+  game against bots or people, and look back through it afterwards.
 
 Still to come: **Phase 7**, hardening, and **Phase 9**, spades as a second game.
 
