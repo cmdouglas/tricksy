@@ -1068,10 +1068,10 @@ Deliberately absent, and each a thing to add when operating this asks for it rat
 deploy pipeline, a second environment, a custom API domain, X-Ray, dashboards, custom metrics, and
 a structured-logging framework.
 
-## 15. Spades, the second game (planned)
+## 15. Spades, the second game (in progress)
 
-Not built. ROADMAP.md Phase 9 has the steps. Four players in two partnerships, seated as in 42, so the lobby,
-invitations and emails work as they are.
+The engine is built, and nothing uses it yet. ROADMAP.md Phase 9 has the steps. Four players in two
+partnerships, seated as in 42, so the lobby, invitations and emails work as they are.
 
 ### 15.1 The rules
 
@@ -1085,18 +1085,19 @@ is a house rule of ours.
 - A side's bid is its two bids added up. Made, it is worth 10 a trick, plus 1 for each extra trick (a bag).
   Missed, it costs 10 a trick bid.
 - Nil is worth 100 on its own, won or lost. The tricks of a failed nil do not help the partner's bid, but they
-  are bags.
+  are bags, even when the partner's bid is missed. Two nils on one side are each worth their own 100.
+- A spade led from a hand with nothing else does not count as played on another suit, so spades stay unbroken.
 - Every tenth bag costs 100, and the count carries on from there. Bags have a count of their own and are never
   read off the last digit of the score.
 - The game ends when a side reaches the target or falls to the losing score. The higher score wins, and a tie
-  means another hand.
+  means another hand, at the losing score as at the target.
 - All 13 tricks are always played, because bags count to the end. A 42 hand stops once it is decided.
 
 | House rule | Default | Choices |
 |---|---|---|
 | `points_to_win` | 500 | 100 to 1000 |
 | `nil` | on | on, off |
-| `bags_per_penalty`, `bag_penalty` | 10, 100 | a penalty of 0 turns it off |
+| `bags_per_penalty`, `bag_penalty` | 10, 100 | 5 to 20 bags, and 0 to 200 points; a penalty of 0 turns it off |
 | `losing_score` | none | none, or -100 to -1000 |
 | `deck` | `standard` | `jokers`: big, little, 2♠, A♠ and down. `jokers_and_deuces`: big, little, 2♦, 2♠, A♠ and down |
 
@@ -1129,3 +1130,16 @@ kind is in all of them.
   itself, with the same 422 as before.
 - **Bots keep the method of section 13.2 but not its question.** 42 asks whether the bid was made. Spades needs
   the expected effect on the score: bids, bags, nil, and how near each side is to winning or losing.
+
+### 15.3 Hidden until it is finished
+
+Steps are merged as they are done, so until the last one **the website offers spades only to somebody who asks
+for it in the address**: `?spades=on` on any page. The browser remembers it, since links within the site do not
+carry it along, and `?spades=off` puts it back.
+
+- **It hides the offer, not the game.** Off, "New table" does not ask which game, and the lists of open tables and
+  rule sets have only 42's. Somebody invited to a spades table, or sent a link to one, can play at it regardless:
+  otherwise an invitation would lead to a page that says nothing.
+- **It is not a permission.** The server neither knows of it nor checks it. `kind` is an ordinary argument to the API,
+  and `--game spades` to the CLI, where nobody meets it by accident.
+- One function in `web/` answers whether it is on, so that turning spades on for everybody is deleting it.

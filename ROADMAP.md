@@ -1455,13 +1455,15 @@ Not planned. Asked for after playing: nobody wants to play out a hand that is al
 
 ## Phase 9: Spades, a second game
 
-Planned, not started. DESIGN.md §15 has the rules and the shape of the code. Somebody starting a table chooses
+In progress. DESIGN.md §15 has the rules and the shape of the code. Somebody starting a table chooses
 42 or spades, and everything else works for both. Stored data needs no migration.
 
 Each step is its own pull request, merged before the next. 9.2 and 9.5 move many files, so they are best done
 with no other branch open.
 
-### 9.1 The spades engine
+Until the end, the website offers spades only once its address has said `?spades=on` (DESIGN.md §15.3).
+
+### 9.1 The spades engine (done)
 
 - `games/spades/`, laid out like `games/texas42/`, with every house rule and all three decks. Nothing uses it yet
 - It comes before the refactor so that the seams fit two real games and not a guess
@@ -1499,7 +1501,9 @@ with no other branch open.
 - 13 cards on a phone is the hardest layout: an overlapping fan, sorted by suit, still easy to press and drag
 - Bids and tricks taken at each seat, points and bags in the score, and announcements for spades broken, nil, a
   bid made or set, and a bag penalty
-- "New table" asks for the game first. Rules, lists and review show each game in its own terms
+- The `?spades=on` flag. With it, "New table" asks for the game first; without it, nothing offers spades. A link or
+  an invitation to a spades table works either way
+- Rules, lists and review show each game in its own terms
 
 ### 9.7 Spades bots
 
@@ -1507,6 +1511,7 @@ with no other branch open.
 - Bids and plays are judged by their expected effect on the score. The bot avoids bags, protects a partner's nil
   and attacks an opponent's
 - `tests/bots/tournament.py` covers both games. Then spades tables accept bots
+- Remove the flag, once the exit criteria are met and spades is wanted for everybody
 
 ### Exit criteria
 
