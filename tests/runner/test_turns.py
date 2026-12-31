@@ -24,8 +24,9 @@ from ._helpers import play_with_bots, table_of_bots
     ("rules", "move"),
     [
         ({"marks_to_win": 1}, 0),
-        # The last bid on offer is all thirteen tricks, which loses the game in one hand.
-        ({"kind": "spades", "points_to_win": 100, "losing_score": -100}, -1),
+        # The last bid on offer is all thirteen tricks, which loses the game in one hand, as long as
+        # no partner can make up for it with a nil.
+        ({"kind": "spades", "points_to_win": 100, "losing_score": -100, "nil": False}, -1),
     ],
     ids=["texas42", "spades"],
 )

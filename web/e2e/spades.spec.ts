@@ -51,8 +51,8 @@ function camera(page: Page, testInfo: TestInfo) {
   };
 }
 
-/** Plays to the end of the game and returns the number of cards played. A bid of thirteen all but
- * ends it in one hand, if the game is lost at -100. */
+/** Plays to the end of the game and returns the number of cards played. A bid of thirteen
+ * ends it in one hand if the game is lost at -100, unless a partner keeps a nil. */
 async function bidThirteenAndPlay(
   page: Page,
   testInfo: TestInfo,
@@ -155,8 +155,10 @@ test("one person plays a game of spades with three bots", async ({ page }, testI
   const problems = complaints(page, /401/);
   const shoot = camera(page, testInfo);
   await register(page);
+  // Without nil, which a partner could keep for 100 points, and so save the game for another hand.
+  const house_rules = { points_to_win: 100, losing_score: -100, nil: false };
   const created = await page.request.post("/api/games", {
-    data: { kind: "spades", seat: 0, house_rules: { points_to_win: 100, losing_score: -100 } },
+    data: { kind: "spades", seat: 0, house_rules },
   });
   const { game_id } = await created.json();
   await page.goto(`/games/${game_id}`);
