@@ -18,6 +18,10 @@
   -webkit-touch-callout: none;
   transition: transform 120ms;
 }
+.piece[data-face-down] {
+  cursor: auto;
+  touch-action: auto;
+}
 .piece[data-unplayable] {
   opacity: 0.55;
 }

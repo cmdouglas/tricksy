@@ -35,7 +35,9 @@ def reviewed_hands(state: GameState, events: Sequence[Event]) -> tuple[ReviewedH
     for start, end in zip(starts, [*starts[1:], len(events)], strict=True):
         deal, moves = events[start], events[start + 1 : end]
         assert isinstance(deal, HandDealt)
-        bids = tuple(Bid(seats[e.actor], e.tricks) for e in moves if isinstance(e, BidPlaced))
+        bids = tuple(
+            Bid(seats[e.actor], e.tricks, e.blind) for e in moves if isinstance(e, BidPlaced)
+        )
         plays = [PlayedCard(seats[e.actor], e.card) for e in moves if isinstance(e, CardPlayed)]
         tricks = tuple(
             replace(trick, winner=trick_winner(trick, state.config.deck))

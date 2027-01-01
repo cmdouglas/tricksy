@@ -61,7 +61,7 @@ def taken_by(counts: Mapping[Seat, int]) -> tuple[Trick, ...]:
 def sensible(state: GameState, options: Sequence[Move], rng: Random) -> Move:
     """Any card, but a bid near what a hand takes, so that scores climb and games end."""
     if state.phase is Phase.BIDDING:
-        near = [move for move in options if isinstance(move, PlaceBid) and move.tricks <= 3]
+        near = [m for m in options if not isinstance(m, PlaceBid) or m.tricks <= 3]
         return rng.choice(near)
     return rng.choice(options)
 

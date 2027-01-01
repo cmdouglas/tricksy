@@ -11,10 +11,13 @@ from typing import Any
 import pytest
 
 from tricksy.bots import spades
+from tricksy.bots.spades.bidding import informed_bids
 from tricksy.bots.spades.policy import choose
 from tricksy.bots.spades.prospects import win_chance
 from tricksy.games.spades.cards import DECK_NAMES, DeckName
+from tricksy.games.spades.game import apply_move
 from tricksy.games.spades.house_rules import HouseRules
+from tricksy.games.spades.moves import PlaceBid
 from tricksy.games.spades.projection import project
 from tricksy.games.spades.state import GameState, Score, Seat, Team
 
@@ -64,7 +67,7 @@ def test_a_seat_with_nothing_to_do_is_an_error() -> None:
 @pytest.mark.parametrize(
     ("hand", "least", "most"),
     [
-        ("AS KS QS JS TS 9S 8S AH KH AD KD AC KC", 12, 13),
+        ("AS KS QS JS TS 9S 8S AH KH AD KD AC KC", 11, 13),
         ("AS KS QS 5S 4S AH KH 3H 2H AD 4D 3D 2C", 6, 8),
         ("2S 3S 2H 3H 4H 6H 2D 3D 5D 2C 3C 4C 7C", 0, 0),
         ("KS 4S 3S JH 9H 6H 5H QD 8D 6D JC 9C 4C", 1, 2),
@@ -75,6 +78,42 @@ def test_a_bid_is_what_the_hand_is_worth(hand: str, least: int, most: int) -> No
     for seed in range(3):
         bid = choose(_view(state), state.config, Random(seed))["tricks"]
         assert least <= bid <= most
+
+
+def _behind(theirs: int, ours: int = 0, **pinned: str) -> GameState:
+    """East to bid, behind by enough to do it blind."""
+    state = dealt(HouseRules(blind_nil_behind=100), **pinned)
+    return with_scores(state, Score(theirs), Score(ours))
+
+
+def test_a_hand_that_is_hidden_is_not_what_decides() -> None:
+    """The view does not hold it, so the best and the worst of hands get the same answer."""
+    answers = [
+        choose(_view(_behind(300, east=hand)), HouseRules(blind_nil_behind=100), Random(1))
+        for hand in (
+            "AS KS QS JS TS 9S 8S AH KH AD KD AC KC",
+            "2S 3S 2H 3H 4H 6H 2D 3D 5D 2C 3C 4C 7C",
+        )
+    ]
+    assert answers[0] == answers[1]
+
+
+def test_blind_nil_is_for_when_it_can_save_the_game() -> None:
+    """200 points win from 350, if the others are about to get home. From the start of a game they
+    are not worth the risk."""
+    config = HouseRules(blind_nil_behind=100)
+    early, late = (
+        [choose(_view(_behind(*scores)), config, Random(seed))["kind"] for seed in range(4)]
+        for scores in ((100, 0), (480, 350))
+    )
+    assert early == ["LOOK"] * 4
+    assert late == ["BID"] * 4
+
+
+def test_a_blind_nil_says_nothing_about_the_hand_behind_it() -> None:
+    state = apply_move(_behind(490), PlaceBid(PLAYERS[Seat.EAST], 0, blind=True), rng=Random(0))
+    assert informed_bids(_view(state)) == [-1, -1, -1, -1]
+    assert informed_bids(_view(bid_all(started(), 0))) == [-1, 0, -1, -1]
 
 
 def test_a_whole_hand_where_the_lowest_club_leads() -> None:

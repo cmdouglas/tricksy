@@ -30,6 +30,7 @@ def two_hands() -> Callable[[list[dict[str, Any]]], dict[str, Any]]:
     bids = iter([3] * 4 + [13] * 4)
 
     def choose(moves: list[dict[str, Any]]) -> dict[str, Any]:
+        # Which includes looking at a hand that is hidden.
         if moves[0]["kind"] != "BID":
             return moves[0]
         tricks = next(bids)
@@ -51,9 +52,11 @@ def _cards_in(value: Any) -> list[str]:
 
 
 def test_a_whole_game_shows_nobody_a_card_they_should_not_see(players: list[Client]) -> None:
-    """Invariant 5 at the wire, as ``test_moves.py`` has it for 42."""
-    game = seated_game(players, **SHORT)
+    """Invariant 5 at the wire, as ``test_moves.py`` has it for 42. Everybody may bid blind nil on
+    the first hand, so nobody's own hand may be sent to them until they look."""
+    game = seated_game(players, **SHORT, blind_nil_behind=0)
     hands_seen = 0
+    hidden: set[str] = set()
 
     def check(player: Client, body: dict[str, Any]) -> None:
         nonlocal hands_seen
@@ -65,17 +68,25 @@ def test_a_whole_game_shows_nobody_a_card_they_should_not_see(players: list[Clie
             hands_seen += 1
         public = _cards_in(view["current_trick"]) + _cards_in(view["completed_tricks"])
         assert set(_cards_in(body)) <= {*(view["hand"] or ()), *public}
-        refused = player.get(f"/games/{game}/review")
-        if body["status"] != "COMPLETE":
-            assert refused.json()["error"]["code"] == "GAME_NOT_OVER"
-            assert not _cards_in(refused.json())
+        if view["hand_is_hidden"]:
+            assert not _cards_in(body)
+            hidden.add(player.username)
 
     def everybody_checks(mover: Client, body: dict[str, Any]) -> None:
         check(mover, body)
         if not body["view"]["current_trick"] or not body["view"]["current_trick"]["plays"]:
             for player in players:
                 check(player, player.view(game))
+            if body["status"] != "COMPLETE":
+                # Not for every view: it reads the whole log, which soon makes for a slow test.
+                refused = mover.get(f"/games/{game}/review").json()
+                assert refused["error"]["code"] == "GAME_NOT_OVER"
+                assert not _cards_in(refused)
 
+    # Before anything happens too: the first move is the first bidder looking at their hand.
+    for player in players:
+        check(player, player.view(game))
+    assert len(hidden) == 4
     body = play_until(players, game, choose=two_hands(), on_response=everybody_checks)
 
     assert body["kind"] == "spades"
@@ -122,6 +133,23 @@ def test_a_move_no_game_like_this_allows(
     player, _ = whose_turn(players, game)
 
     assert player.post(f"/games/{game}/moves", move).status_code == status
+
+
+def test_a_blind_nil_is_bid_on_a_hand_that_has_not_been_sent(players: list[Client]) -> None:
+    game = seated_game(players, **SHORT, blind_nil_behind=0)
+    player, view = whose_turn(players, game)
+    assert (view["hand"], view["hand_is_hidden"]) == (None, True)
+    look, blind_nil = view["legal_moves"]
+    assert player.post(f"/games/{game}/moves", {"kind": "BID", "tricks": 3}).status_code == 400
+
+    view = submit(player, game, blind_nil).json()["view"]
+    assert view["bids"] == [{"seat": view["seat"], "tricks": 0, "blind": True}]
+    assert (len(view["hand"]), view["hand_is_hidden"]) == (13, False)
+
+    player, _ = whose_turn(players, game)
+    view = submit(player, game, look).json()["view"]
+    assert (len(view["hand"]), len(view["legal_moves"])) == (13, 14)
+    assert player.post(f"/games/{game}/moves", blind_nil).status_code == 400
 
 
 def test_a_move_of_spades_is_no_move_of_42(players: list[Client]) -> None:

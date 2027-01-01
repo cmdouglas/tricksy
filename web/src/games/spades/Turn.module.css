@@ -8,3 +8,9 @@
   min-width: 0;
   padding-inline: 0;
 }
+.unseen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  width: 100%;
+}

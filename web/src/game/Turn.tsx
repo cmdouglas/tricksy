@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import type { Move, View } from "../api";
-import { Hand, type HandProps } from "./Hand";
+import { FaceDown, Hand, type HandProps } from "./Hand";
 import type { TurnProps } from "./TablePage";
 import styles from "./Turn.module.css";
 import { atStart } from "./words";
@@ -21,6 +21,8 @@ interface Props
   status: string;
   isMine: boolean;
   plays: Play[];
+  /** In place of the hand, if the player may not see it yet. */
+  faceDown?: { count: number; back: ReactNode } | false;
   /** Whatever else they can do now. It is drawn afresh at each version. */
   children: ReactNode;
 }
@@ -31,7 +33,7 @@ interface Props
  */
 export function Turn(props: Props) {
   const { game, version, seat, status, isMine, plays, busy, onMove, middle, onAim } = props;
-  const { hand, noun, draw, say = (piece) => piece, turned, layout, children } = props;
+  const { hand, noun, draw, say = (piece) => piece, turned, layout, faceDown, children } = props;
   const playable = new Set(plays.map((play) => play.piece));
   // A new version is a new question, so what was picked for the last one is forgotten.
   const [picked, setPicked] = useState({ version, piece: "" });
@@ -53,22 +55,26 @@ export function Turn(props: Props) {
       <p role="status" className={styles.status} data-mine={isMine || undefined}>
         {status}
       </p>
-      <Hand
-        game={`${game}.${seat}`}
-        hand={hand}
-        noun={noun}
-        draw={draw}
-        say={say}
-        turned={turned}
-        layout={layout}
-        playable={playable}
-        picked={chosen}
-        busy={busy}
-        onPick={(piece) => setPicked({ version, piece })}
-        middle={middle}
-        onAim={onAim}
-        onDrop={drop}
-      />
+      {faceDown ? (
+        <FaceDown {...faceDown} noun={noun} layout={layout} />
+      ) : (
+        <Hand
+          game={`${game}.${seat}`}
+          hand={hand}
+          noun={noun}
+          draw={draw}
+          say={say}
+          turned={turned}
+          layout={layout}
+          playable={playable}
+          picked={chosen}
+          busy={busy}
+          onPick={(piece) => setPicked({ version, piece })}
+          middle={middle}
+          onAim={onAim}
+          onDrop={drop}
+        />
+      )}
       {plays.length > 0 && (
         <div className={styles.actions}>
           {ways.length === 0 && <span>{`Pick a ${noun}, or drag it to the table.`}</span>}

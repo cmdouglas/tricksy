@@ -67,7 +67,16 @@ async function bidThirteenAndPlay(
     // Not there for long, so it may have gone by the time it is asked what it says.
     if (await news.isVisible()) await shoot("news");
     const status = await statusOf(page);
-    if (status.includes("Your turn to bid")) {
+    const look = page.getByRole("button", { name: "Look at my hand" });
+    if (status.includes("Your turn to bid") && (await look.isVisible())) {
+      await expect(page.getByRole("img", { name: "13 cards, face down" })).toBeVisible();
+      await expect(cards).toHaveCount(0);
+      await page.getByRole("button", { name: "Blind nil", exact: true }).click();
+      await shoot("face-down");
+      await look.click();
+      await page.getByRole("button", { name: "Look", exact: true }).click();
+      await expect(look).toHaveCount(0);
+    } else if (status.includes("Your turn to bid")) {
       await expect(cards).toHaveCount(13);
       await page.getByRole("button", { name: "13", exact: true }).click();
       await shoot("bidding");
@@ -116,6 +125,8 @@ test("four people play a game of spades, set up in the browser", async ({
   await page.getByRole("textbox", { name: "Name" }).fill("Short");
   await page.getByLabel("Points to win").fill("100");
   await page.getByLabel("Losing score").fill("-100");
+  // Nobody is behind at the start, so everybody may bid it, and nobody sees their hand at once.
+  await page.getByLabel("Points behind for blind nil").fill("0");
   await page.getByLabel("First lead").selectOption("The lowest club, whoever has it");
   await shoot("rules");
   await page.getByRole("button", { name: "Save" }).click();
@@ -134,6 +145,7 @@ test("four people play a game of spades, set up in the browser", async ({
 
   const turns = await bidThirteenAndPlay(page, testInfo, shoot);
   await playing;
+  await expect(page.getByText(/blind nil/i).first()).toBeAttached();
   expect(turns).toBe(13);
   await expect(page.getByText(/^-260 points to -?\d+\.$/)).toBeVisible();
   await expect(page.locator("[data-news]")).toHaveCount(0);

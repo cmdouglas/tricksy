@@ -9,7 +9,7 @@ from tricksy.games.errors import IllegalMove, OutOfTurn
 from tricksy.games.spades.cards import DECK_NAMES, DECKS, DeckName, parse
 from tricksy.games.spades.game import apply_move, legal_moves, new_game
 from tricksy.games.spades.house_rules import HouseRules
-from tricksy.games.spades.moves import PlaceBid, PlayCard
+from tricksy.games.spades.moves import LookAtHand, PlaceBid, PlayCard
 from tricksy.games.spades.state import GameState, Phase, Score, Seat, Team
 
 from ._helpers import PLAYERS, bid_all, dealt, random_game, started, with_scores
@@ -133,6 +133,35 @@ def test_only_the_first_lead_is_special() -> None:
     state = play(bid_all(state, 3, 3, 3, 3), "2C", "AC", "2S", "7D")
     assert state.to_act is Seat.SOUTH
     assert len(legal_moves(state, PLAYERS[Seat.SOUTH])) == 12
+
+
+@pytest.mark.parametrize(
+    ("behind", "score", "may"),
+    [(None, 500, False), (100, 99, False), (100, 100, True), (0, 0, True), (0, -10, False)],
+)
+def test_who_may_bid_blind_nil(behind: int | None, score: int, may: bool) -> None:
+    """East is to bid, with no points to the other side's ``score``."""
+    config = HouseRules(blind_nil_behind=behind, points_to_win=1000, nil=False)
+    state = with_scores(started(config), Score(score), Score(0))
+    moves = legal_moves(state, "east")
+    assert (moves == (LookAtHand("east"), PlaceBid("east", 0, blind=True))) is may
+    if may:
+        with pytest.raises(IllegalMove, match="look at your hand before"):
+            apply_move(state, PlaceBid("east", 3), rng=Random(0))
+        state = apply_move(state, LookAtHand("east"), rng=Random(0))
+        assert state.to_act is Seat.EAST
+        assert legal_moves(state, "east") == tuple(PlaceBid("east", n) for n in range(1, 14))
+    # Having seen it, there is no going back.
+    with pytest.raises(IllegalMove, match="may bid blind"):
+        apply_move(state, PlaceBid("east", 0, blind=True), rng=Random(0))
+    with pytest.raises(IllegalMove, match="seen your hand"):
+        apply_move(state, LookAtHand("east"), rng=Random(0))
+
+
+def test_only_nil_may_be_bid_blind() -> None:
+    state = started(HouseRules(blind_nil_behind=0))
+    with pytest.raises(IllegalMove, match="from 0 to 0, not 4"):
+        apply_move(state, PlaceBid("east", 4, blind=True), rng=Random(0))
 
 
 def finish_hand(state: GameState) -> GameState:

@@ -18,6 +18,8 @@ export interface HouseRules {
   deck: Deck;
   /** Whether whoever holds the lowest club leads it to the first trick. */
   lowest_club_leads: boolean;
+  /** How far behind a side must be to bid blind nil, or null if nobody may. */
+  blind_nil_behind: number | null;
 }
 
 /** What a set of house rules may say. */
@@ -31,6 +33,8 @@ export interface RuleChoices {
 export interface Bid {
   seat: number;
   tricks: number;
+  /** Made before seeing the hand. Only a nil can be. */
+  blind: boolean;
 }
 
 export interface Trick {
@@ -51,6 +55,8 @@ export interface View extends Shared.View {
   scores: BySide<Score>;
   bids: Bid[];
   hand: string[] | null;
+  /** Whether there is a hand that the player may not see yet, as they can still bid blind nil. */
+  hand_is_hidden: boolean;
   spades_broken: boolean;
   current_trick: Trick | null;
   completed_tricks: Trick[];
@@ -83,4 +89,7 @@ export interface ReviewedHand extends FinishedHand {
   scores: BySide<Score>;
 }
 
-export type Move = { kind: "BID"; tricks: number } | { kind: "PLAY_CARD"; card: string };
+export type Move =
+  | { kind: "BID"; tricks: number; blind: boolean }
+  | { kind: "LOOK" }
+  | { kind: "PLAY_CARD"; card: string };

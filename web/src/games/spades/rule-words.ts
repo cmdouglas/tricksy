@@ -18,6 +18,12 @@ export const NIL = {
   off: "Everybody must bid at least 1",
 };
 
+/** Who may bid blind nil. */
+export const blindNil = (behind: number) =>
+  behind > 0
+    ? `A side at least ${behind} points behind may bid blind nil, for 200 points`
+    : "A side that is not ahead may bid blind nil, for 200 points";
+
 export const FIRST_LEAD = {
   off: "The player to the dealer's left",
   on: "The lowest club, whoever has it",

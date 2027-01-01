@@ -25,8 +25,9 @@ from .simulator import Table
 
 def read_view(view: Mapping[str, Any], config: HouseRules) -> tuple[Table, Knowledge, list[int]]:
     """The table, what the view's own seat can work out, and what each seat has played. The bids of
-    seats still to bid are given as -1. Raises ``ValueError`` when there is no hand in progress."""
-    if view["hand"] is None:
+    seats still to bid are given as -1. A hand the seat may not see yet counts as empty, so all the
+    cards are unseen. Raises ``ValueError`` when there is no hand in progress."""
+    if view["hand"] is None and not view["hand_is_hidden"]:
         raise ValueError("there is no hand in progress to know anything about")
     deck = deck_named(config.deck)
     bids = [-1] * SEATS
@@ -55,7 +56,7 @@ def read_view(view: Mapping[str, Any], config: HouseRules) -> tuple[Table, Knowl
             table.play(card)
             played_by[seat] |= 1 << card
 
-    hand = deck.mask_of(view["hand"])
+    hand = deck.mask_of(view["hand"] or ())
     knowledge = Knowledge(
         seat=view["seat"],
         hand=hand,

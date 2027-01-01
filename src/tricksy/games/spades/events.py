@@ -12,7 +12,7 @@ from typing import Literal
 from tricksy.games.ids import PlayerId
 
 from .cards import Card
-from .moves import Move, PlaceBid, PlayCard
+from .moves import LookAtHand, Move, PlaceBid, PlayCard
 from .state import GameState, HandState, Seat
 
 
@@ -29,7 +29,16 @@ class HandDealt:
 class BidPlaced:
     actor: PlayerId
     tricks: int
+    blind: bool = False
     type: Literal["BID"] = "BID"
+
+
+@dataclass(frozen=True, slots=True)
+class HandSeen:
+    """A player who could have bid blind nil looked at their hand instead."""
+
+    actor: PlayerId
+    type: Literal["LOOK"] = "LOOK"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +48,7 @@ class CardPlayed:
     type: Literal["PLAY_CARD"] = "PLAY_CARD"
 
 
-type Event = HandDealt | BidPlaced | CardPlayed
+type Event = HandDealt | BidPlaced | HandSeen | CardPlayed
 
 
 def hand_dealt_event(hand: HandState) -> HandDealt:
@@ -59,7 +68,9 @@ def events_for_move(before: GameState, move: Move, after: GameState) -> tuple[Ev
     event: Event
     match move:
         case PlaceBid():
-            event = BidPlaced(actor=move.actor, tricks=move.tricks)
+            event = BidPlaced(actor=move.actor, tricks=move.tricks, blind=move.blind)
+        case LookAtHand():
+            event = HandSeen(actor=move.actor)
         case PlayCard():
             event = CardPlayed(actor=move.actor, card=move.card)
     if after.hand is None or (before.hand and before.hand.dealer == after.hand.dealer):
@@ -71,7 +82,9 @@ def move_for_event(event: Event) -> Move | None:
     """The move ``event`` records, or ``None`` for a deal."""
     match event:
         case BidPlaced():
-            return PlaceBid(actor=event.actor, tricks=event.tricks)
+            return PlaceBid(actor=event.actor, tricks=event.tricks, blind=event.blind)
+        case HandSeen():
+            return LookAtHand(actor=event.actor)
         case CardPlayed():
             return PlayCard(actor=event.actor, card=event.card)
         case HandDealt():

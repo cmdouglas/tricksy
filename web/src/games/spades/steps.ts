@@ -15,6 +15,8 @@ interface Hand {
 
 export function stepsBetween(before: View, after: View, game: Pick<Game, "house_rules">): View[] {
   const { deck } = game.house_rules;
+  // They have just looked, or have moved somewhere else: there is nothing to wait for.
+  if (before.hand_is_hidden && !after.hand_is_hidden) return [after];
   return stepsOf(before, after, {
     current: handIn,
     last: lastIn,
@@ -25,7 +27,7 @@ export function stepsBetween(before: View, after: View, game: Pick<Game, "house_
 }
 
 function handIn(view: View): Hand | null {
-  if (!view.hand) return null;
+  if (!view.hand && !view.hand_is_hidden) return null;
   const { current_trick: current, completed_tricks: completed } = view;
   return { ...view, tricks: current?.plays.length ? [...completed, current] : completed };
 }
@@ -37,7 +39,10 @@ const playsOf = (hand: Hand) => hand.tricks.flatMap((trick) => trick.plays);
 
 function dealt(view: View, hand: Hand, deck: Deck): View {
   const mine = playsOf(hand).filter((play) => play.seat === view.seat);
-  return { ...view, hand: inOrder([...(view.hand ?? []), ...mine.map((p) => p.card)], deck) };
+  return {
+    ...view,
+    hand: view.hand && inOrder([...view.hand, ...mine.map((p) => p.card)], deck),
+  };
 }
 
 function viewAt(hand: Hand, count: number, base: View, deck: Deck): View {

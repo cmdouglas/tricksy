@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from tricksy.games.spades.cards import Card, parse
-from tricksy.games.spades.events import BidPlaced, CardPlayed, Event, HandDealt
+from tricksy.games.spades.events import BidPlaced, CardPlayed, Event, HandDealt, HandSeen
 from tricksy.games.spades.house_rules import HouseRules
 from tricksy.games.spades.state import (
     Bid,
@@ -38,11 +38,11 @@ def _decode_cards(data: list[str]) -> tuple[Card, ...]:
 
 
 def _encode_bid(bid: Bid) -> AttributeMap:
-    return {"bidder": bid.bidder.value, "tricks": bid.tricks}
+    return {"bidder": bid.bidder.value, "tricks": bid.tricks, "blind": bid.blind}
 
 
 def _decode_bid(data: Mapping[str, Any]) -> Bid:
-    return Bid(bidder=Seat(data["bidder"]), tricks=data["tricks"])
+    return Bid(Seat(data["bidder"]), data["tricks"], blind=data.get("blind", False))
 
 
 def _encode_trick(trick: Trick) -> AttributeMap:
@@ -67,6 +67,7 @@ def _encode_hand_state(hand: HandState) -> AttributeMap:
         "bids": [_encode_bid(bid) for bid in hand.bids],
         "completed_tricks": [_encode_trick(trick) for trick in hand.completed_tricks],
         "current_trick": _encode_trick(hand.current_trick),
+        "has_looked": hand.has_looked,
     }
 
 
@@ -77,6 +78,7 @@ def _decode_hand_state(data: Mapping[str, Any]) -> HandState:
         bids=tuple(_decode_bid(bid) for bid in data["bids"]),
         completed_tricks=tuple(_decode_trick(trick) for trick in data["completed_tricks"]),
         current_trick=_decode_trick(data["current_trick"]),
+        has_looked=data.get("has_looked", False),
     )
 
 
@@ -125,6 +127,7 @@ def encode_house_rules(rules: HouseRules) -> AttributeMap:
         "losing_score": rules.losing_score,
         "deck": rules.deck,
         "lowest_club_leads": rules.lowest_club_leads,
+        "blind_nil_behind": rules.blind_nil_behind,
     }
 
 
@@ -137,6 +140,7 @@ def decode_house_rules(data: Mapping[str, Any]) -> HouseRules:
         losing_score=data["losing_score"],
         deck=data["deck"],
         lowest_club_leads=data.get("lowest_club_leads", False),
+        blind_nil_behind=data.get("blind_nil_behind"),
     )
 
 
@@ -184,7 +188,14 @@ def encode_event(event: Event) -> AttributeMap:
                 "dealer": event.dealer.value,
             }
         case BidPlaced():
-            return {"type": event.type, "actor": event.actor, "tricks": event.tricks}
+            return {
+                "type": event.type,
+                "actor": event.actor,
+                "tricks": event.tricks,
+                "blind": event.blind,
+            }
+        case HandSeen():
+            return {"type": event.type, "actor": event.actor}
         case CardPlayed():
             return {"type": event.type, "actor": event.actor, "card": str(event.card)}
 
@@ -197,7 +208,9 @@ def decode_event(data: Mapping[str, Any]) -> Event:
                 dealer=Seat(data["dealer"]),
             )
         case "BID":
-            return BidPlaced(actor=data["actor"], tricks=data["tricks"])
+            return BidPlaced(data["actor"], data["tricks"], blind=data.get("blind", False))
+        case "LOOK":
+            return HandSeen(actor=data["actor"])
         case "PLAY_CARD":
             return CardPlayed(actor=data["actor"], card=parse(data["card"]))
         case unknown:

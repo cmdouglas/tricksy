@@ -9,7 +9,7 @@ The score itself is the engine's own arithmetic, so the rules for it are written
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from math import exp, sqrt
 from typing import Any, Final
 
@@ -31,14 +31,18 @@ class Prospects:
         self._team = Team(view["seat"] % 2)
         self._config = config
         self._before = {team: Score(**view["scores"][team.name.lower()]) for team in Team}
-        self._known: dict[tuple[tuple[int, ...], tuple[int, ...]], float] = {}
+        self._blind = frozenset(bid["seat"] for bid in view["bids"] if bid["blind"])
+        self._known: dict[tuple[tuple[int, ...], tuple[int, ...], frozenset[int]], float] = {}
 
-    def after(self, bids: Sequence[int], taken: Sequence[int]) -> float:
-        """The chance of winning the game once the seats have taken this many tricks each."""
-        key = tuple(bids), tuple(taken)
+    def after(
+        self, bids: Sequence[int], taken: Sequence[int], *, blind: Collection[int] = ()
+    ) -> float:
+        """The chance of winning the game once the seats have taken this many tricks each. ``blind``
+        are seats imagined bidding blind nil, besides those that have."""
+        key = tuple(bids), tuple(taken), self._blind.union(blind)
         if key not in self._known:
             tricks = [Trick(winner=seat) for seat in Seat for _ in range(taken[seat])]
-            made = [Bid(seat, bids[seat]) for seat in Seat]
+            made = [Bid(seat, bids[seat], seat in key[2]) for seat in Seat]
             results = score_hand(made, tricks, self._before, self._config)
             self._known[key] = win_chance(
                 {

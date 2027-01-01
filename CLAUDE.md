@@ -111,6 +111,8 @@ By area. Each of these has caught somebody out, or would fail quietly.
 - `is_bot` is for showing people. Do not branch on it in the engine, lobby or repository.
 
 **API**
+- In spades a player's own hand can be secret from them: `hand` is `null` while `hand_is_hidden`. Do not take a `null` hand
+  to mean that none has been dealt.
 - `_submit` is the only write path for moves. It checks the idempotency key before the move and again
   after a rejection; both are needed.
 - A projected `legal_moves` entry is a valid request body as it stands. Keep it so: every client relies on it.

@@ -1104,6 +1104,7 @@ is a house rule of ours.
 | `losing_score` | none | none, or -100 to -1000 |
 | `deck` | `standard` | `jokers`: big, little, 2♠, A♠ and down. `jokers_and_deuces`: big, little, 2♦, 2♠, A♠ and down |
 | `lowest_club_leads` | off | on: whoever holds the 2♣, or the 3♣ in a deck without it, leads it to the first trick |
+| `blind_nil_behind` | none | none, or 0 to 500 (usually 100): how far behind a side must be to bid blind nil |
 
 Both decks with jokers leave out 2♣ and 2♥, to stay at 52 cards. The jokers, and 2♦ in the last, are spades in
 every way, including for following suit. The prebuilt rule sets are `spades-default` and `spades-jokers`.
@@ -1111,15 +1112,20 @@ every way, including for following suit. The prebuilt rule sets are `spades-defa
 With `lowest_club_leads` the bidding still starts at the dealer's left, and the rest of the first trick is an ordinary
 one: somebody without a club may play a spade, which wins it and breaks spades.
 
-**Being added** (ROADMAP.md Phase 10), both off by default:
+**Blind nil** is a nil bid by a player who has not seen their hand, and is worth 200, won or lost. With
+`blind_nil_behind` a player whose side is at least that many points behind gets no hand in their view, only
+`hand_is_hidden`, until they have either bid it or taken a turn to look (`LOOK`). Looking gives it up. The order of
+bidding stays as it is, and what the table is told is the same whether somebody has looked or not. It does not depend
+on `nil`: either may be on without the other.
 
-- **Blind nil**, a nil bid by a player who has not seen their hand, is worth 200, won or lost. A house rule says how far
-  behind a side must be, from 0 to 500, with 100 usual. A player who may bid it gets no hand in their view until they
-  have either bid it or chosen to look.
-- **Passing cards** to a partner is off, `nil` or `every_hand`. With `nil`, two cards are exchanged after the bidding:
-  whoever bid nil gives first, and their partner has seen those before giving two back. With `every_hand`, all four pass
-  three before the bidding, and nobody sees what they were given until their partner has passed too. Somebody bidding
-  blind nil then has to say so before the passing, since choosing what to pass means looking.
+**Being added** (ROADMAP.md Phase 10): passing cards to a partner, off by default.
+
+- `passing` is off, `nil` or `every_hand`. With `nil`, cards are exchanged after the bidding: whoever bid nil gives
+  first, and their partner has seen those before giving the same number back. With `every_hand`, all four pass before
+  the bidding, and nobody sees what they were given until their partner has passed too. Somebody bidding blind nil then
+  has to say so before the passing, since choosing what to pass means looking.
+- How many cards are passed is a house rule, from 1 to 3. How many when a partner has bid blind nil is another, also
+  from 1 to 3, or else the same as usual.
 
 **Left for later**: solo play, and tables of other sizes. Playing a forced card automatically would shorten a hand
 of 56 turns, but could reveal what somebody holds, so it needs its own decision.
@@ -1181,6 +1187,9 @@ asks of the result, and what it reads into the bids.
   that. A nil is kept, a partner's covered and an opponent's attacked. The attack matters most: with a weak one the
   bot forecasts nils that real opponents would break.
 - **It does not bid what it expects to miss**, as in 42, since a partner takes a bid at its word. Nil is exempt.
+- **A blind nil is weighed over hands it might have.** It deals itself one with everybody else's, and compares bidding
+  blind with bidding on that hand as anybody would. That makes blind nil rare, and mostly for a game about to be lost
+  that 200 points could save. Somebody else's blind nil says nothing of their hand.
 
 It imagines 100 deals for a card and 200 for a bid. On a laptop a bid takes about 85 ms and a card about 12 ms. It has
 the weaknesses section 13.2 accepts: it does not signal, and it draws nothing from discards.

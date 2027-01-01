@@ -16,7 +16,10 @@ LIMITS: Final[Mapping[str, tuple[int, int]]] = {
     "bags_per_penalty": (5, 20),
     "bag_penalty": (0, 200),
     "losing_score": (-1000, -100),
+    "blind_nil_behind": (0, 500),
 }
+#: Those that may be ``None``, which leaves the rule out.
+OPTIONAL: Final = frozenset({"losing_score", "blind_nil_behind"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,11 +36,14 @@ class HouseRules:
     #: Whether whoever holds the lowest club leads it to the first trick, rather than the player to
     #: the dealer's left leading what they like.
     lowest_club_leads: bool = False
+    #: How many points behind a side must be for its players to bid blind nil: a nil bid before
+    #: seeing one's hand. ``None`` for no blind nil. It does not depend on ``nil``.
+    blind_nil_behind: int | None = None
 
     def __post_init__(self) -> None:
         for name, (least, most) in LIMITS.items():
             value = getattr(self, name)
-            if value is None and name == "losing_score":
+            if value is None and name in OPTIONAL:
                 continue
             if not least <= value <= most:
                 raise ValueError(f"{name} must be from {least} to {most}, got {value}")

@@ -1534,7 +1534,7 @@ included, so that no table can be set up that a bot cannot play at.
 
 - The 2♣, or the 3♣ in a deck with jokers, leads the first trick from whichever hand holds it
 
-### 10.2 Blind nil
+### 10.2 Blind nil (done)
 
 - A move to look at one's hand, and a bid that says it is blind. Until one or the other, `project()` keeps the hand from
   its own player, and says only that it is hidden
@@ -1545,6 +1545,7 @@ included, so that no table can be set up that a bot cannot play at.
 
 - A phase between bidding and play, and an event for the cards passed. Only the two partners may ever see them, until the
   game can be reviewed
+- How many cards, from 1 to 3, is a house rule, and so is whether a blind nil has a number of its own
 - What was passed is something a bot knows about its partner's hand
 
 ### 10.4 Passing in every hand

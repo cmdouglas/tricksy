@@ -610,6 +610,9 @@ Phase 8 (web client) was built ahead of Phase 7; see DESIGN.md §11.2 and ROADMA
 
 - **10.1 (the lowest club leads)** is complete. Who leads is no longer known from the dealer, so the bot finds the leader
   of each deal it imagines while bidding, and reads it from the view after that.
+- **10.2 (blind nil)** is complete. It is the first rule that keeps something from the player it belongs to, so `hand` is
+  now `null` in a view for two reasons, and `hand_is_hidden` tells them apart. A look and the bid after it are two moves
+  by one seat, which the bot runner already allowed for: winning a trick and leading the next is the same.
 
 ## Multi-game hedges
 

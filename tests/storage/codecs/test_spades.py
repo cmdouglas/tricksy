@@ -28,7 +28,7 @@ def _stored(data: dict[str, Any]) -> Any:
 
 @pytest.mark.parametrize("deck", DECK_NAMES)
 def test_a_whole_game_round_trips(deck: DeckName) -> None:
-    config = HouseRules(points_to_win=200, losing_score=-200, deck=deck)
+    config = HouseRules(points_to_win=200, losing_score=-200, deck=deck, blind_nil_behind=50)
     states, log = random_game(config, seed=6)
 
     assert len(states) > 2 * 56, "a hand has to follow another, for last_hand"
@@ -50,6 +50,7 @@ def test_a_whole_game_round_trips(deck: DeckName) -> None:
             losing_score=-100,
             deck="jokers_and_deuces",
             lowest_club_leads=True,
+            blind_nil_behind=0,
         ),
     ],
 )
@@ -59,8 +60,24 @@ def test_house_rules_round_trip(rules: HouseRules) -> None:
 
 def test_rules_stored_before_a_rule_was_added_have_it_off() -> None:
     stored = _stored(encode_house_rules(HouseRules()))
-    del stored["lowest_club_leads"]
+    del stored["lowest_club_leads"], stored["blind_nil_behind"]
     assert decode_house_rules(stored) == HouseRules()
+
+
+def test_a_game_stored_before_blind_nil_still_opens() -> None:
+    states, log = random_game(HouseRules(points_to_win=100, losing_score=-100), seed=1)
+    for state in states:
+        stored = _stored(encode_game_state(state))
+        for hand in (stored["hand"], stored["last_hand"]):
+            for bid in hand["bids"] if hand else ():
+                del bid["blind"]
+        if stored["hand"]:
+            del stored["hand"]["has_looked"]
+        assert decode_game_state(stored) == state
+    bid = next(event for event in log if event.type == "BID")
+    stored = _stored(encode_event(bid))
+    del stored["blind"]
+    assert decode_event(stored) == bid
 
 
 def test_an_unknown_event_is_refused() -> None:

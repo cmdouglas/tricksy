@@ -3,10 +3,11 @@ import type { TurnProps } from "../../game/TablePage";
 import { Turn as AnyTurn, statusOf } from "../../game/Turn";
 import turnStyles from "../../game/Turn.module.css";
 import { capital } from "../../game/words";
+import { CardBack } from "./Card";
 import { cardName, inOrder } from "./cards";
 import { drawCard } from "./Table";
 import styles from "./Turn.module.css";
-import type { HouseRules, View } from "./types";
+import type { HouseRules, Move, View } from "./types";
 import { bidName } from "./words";
 
 interface Props extends TurnProps {
@@ -28,6 +29,7 @@ export function Turn(props: Props) {
       draw={drawCard(rules.deck, false)}
       say={cardName}
       layout="fan"
+      faceDown={view.hand_is_hidden && { count: 13, back: <CardBack /> }}
       plays={view.legal_moves.flatMap((move) =>
         move.kind === "PLAY_CARD" ? [{ piece: move.card, move }] : [],
       )}
@@ -37,39 +39,56 @@ export function Turn(props: Props) {
   );
 }
 
+type Choice = Exclude<Move, { kind: "PLAY_CARD" }>;
+
+const nameOf = (choice: Choice) => (choice.kind === "LOOK" ? "look at my hand" : bidName(choice));
+
+function hintOn(picked: Choice | null, { bids, seat }: View): string {
+  if (picked?.kind === "LOOK") return "Once you have looked, you can no longer bid blind nil.";
+  if (picked?.tricks === 0) {
+    const worth = picked.blind ? 200 : 100;
+    return `${capital(bidName(picked))}: ${worth} points if you take no tricks at all, and ${worth} lost if you take any.`;
+  }
+  const partner = bids.find((bid) => bid.seat === (seat + 2) % 4);
+  return partner ? `Your partner bid ${bidName(partner)}.` : "Your partner has not bid yet.";
+}
+
 function Bidding({ view, busy, onMove }: Props) {
-  const bids = view.legal_moves.filter((move) => move.kind === "BID");
-  const [picked, setPicked] = useState<(typeof bids)[number] | null>(null);
-  if (bids.length === 0) return null;
-  const partner = view.bids.find((bid) => bid.seat === (view.seat + 2) % 4);
+  const choices = view.legal_moves.filter((move) => move.kind !== "PLAY_CARD");
+  const [picked, setPicked] = useState<Choice | null>(null);
+  if (choices.length === 0)
+    return view.hand_is_hidden ? (
+      <p className={turnStyles.hint}>
+        Your side is far enough behind to bid blind nil, so your hand stays face down until it is
+        your turn.
+      </p>
+    ) : null;
   return (
     <div className={turnStyles.panel}>
       <fieldset disabled={busy}>
-        <legend>How many tricks will you take?</legend>
-        <div className={styles.bids}>
-          {bids.map((bid) => (
+        <legend>
+          {view.hand_is_hidden
+            ? "Look at your hand, or bid blind nil?"
+            : "How many tricks will you take?"}
+        </legend>
+        <div className={view.hand_is_hidden ? styles.unseen : styles.bids}>
+          {choices.map((choice) => (
             <button
-              key={bid.tricks}
+              key={nameOf(choice)}
               type="button"
               className={turnStyles.choice}
-              aria-pressed={bid === picked}
-              onClick={() => setPicked(bid)}
+              aria-pressed={choice === picked}
+              onClick={() => setPicked(choice)}
             >
-              {capital(bidName(bid))}
+              {capital(nameOf(choice))}
             </button>
           ))}
         </div>
       </fieldset>
-      <p className={turnStyles.hint}>
-        {picked?.tricks === 0
-          ? "Nil: 100 points if you take no tricks at all, and 100 lost if you take any."
-          : partner
-            ? `Your partner bid ${bidName(partner)}.`
-            : "Your partner has not bid yet."}
-      </p>
+      <p className={turnStyles.hint}>{hintOn(picked, view)}</p>
       <div className={turnStyles.actions}>
         <button type="button" disabled={busy || !picked} onClick={() => picked && onMove(picked)}>
-          Bid {picked && bidName(picked)}
+          {picked?.kind === "LOOK" ? "Look" : "Bid"} {picked?.kind === "BID" && bidName(picked)}
         </button>
       </div>
     </div>
