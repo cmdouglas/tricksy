@@ -71,23 +71,27 @@ def test_a_whole_game_shows_nobody_a_card_they_should_not_see(players: list[Clie
         if view["hand_is_hidden"]:
             assert not _cards_in(body)
             hidden.add(player.username)
-        refused = player.get(f"/games/{game}/review")
-        if body["status"] != "COMPLETE":
-            assert refused.json()["error"]["code"] == "GAME_NOT_OVER"
-            assert not _cards_in(refused.json())
 
     def everybody_checks(mover: Client, body: dict[str, Any]) -> None:
         check(mover, body)
         if not body["view"]["current_trick"] or not body["view"]["current_trick"]["plays"]:
             for player in players:
                 check(player, player.view(game))
+            if body["status"] != "COMPLETE":
+                # Not for every view: it reads the whole log, which soon makes for a slow test.
+                refused = mover.get(f"/games/{game}/review").json()
+                assert refused["error"]["code"] == "GAME_NOT_OVER"
+                assert not _cards_in(refused)
 
+    # Before anything happens too: the first move is the first bidder looking at their hand.
+    for player in players:
+        check(player, player.view(game))
+    assert len(hidden) == 4
     body = play_until(players, game, choose=two_hands(), on_response=everybody_checks)
 
     assert body["kind"] == "spades"
     assert body["status"] == "COMPLETE"
     assert hands_seen > 4
-    assert len(hidden) == 4
 
     review = players[1].get(f"/games/{game}/review").json()
     assert review["kind"] == "spades"
